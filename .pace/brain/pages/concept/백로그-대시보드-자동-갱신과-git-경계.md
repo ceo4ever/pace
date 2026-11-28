@@ -6,7 +6,7 @@ tags: []
 sources: [code:src/project/dashboard.ts, code:src/project/dashboard-init.ts, code:src/cli.ts, code:src/project/harness.ts, test:test/dashboard-init.test.ts, code:src/project/adopt-opal.ts, test:test/backlog-dashboard.test.ts, test:test/project-harness.test.ts, doc:skills/pace-project-init/SKILL.md, doc:docs/DASHBOARD.md, code:src/dashboard/backlog/core.js, code:src/dashboard/backlog/app.js, doc:templates/backlog/BACKLOG.md, doc:skills/pace-project-init/references/backlog-format.md, code:src/project/dashboard-layout.ts]
 related: [작업-하네스-흐름]
 created: 2026-11-07
-updated: 2026-11-26
+updated: 2026-11-29
 status: active
 ---
 
@@ -63,3 +63,7 @@ v1(설치본 file URL을 직접 담음)은 판별용으로만 남는다. 경로�
 ## 근거 변경 대조 (2026-11-24)
 
 현재 CLI/harness의 refreshDashboard 호출과 guardDashboardDrafts 경로를 대조했다. 팀/소통 start·finish의 추가 거부는 기존 상태 전환 뒤 refresh 및 초안 보호를 대체하지 않는다. P009 원본 문서의 직접 갱신 뒤 backlog refresh를 실제 사용하며 data.js를 재생성한다. 기존 플랫폼/잠금의 미실측 한계를 유지한다.
+
+## 0.1.6 근거 대조 (2026-11-29)
+
+skills/pace-project-init/SKILL.md의 변경은 분석 단계의 서브에이전트 분할 기준 한 문장이며 대시보드 init·refresh 안내 문단은 그대로다. test/project-harness.test.ts의 변경은 P017의 TASK 구현 후 reviewer 줄 fixture와 그 줄의 check·done 시험 추가다. 대시보드 최초 생성과 Git 자료 갱신의 경계에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

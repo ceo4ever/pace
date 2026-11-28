@@ -6,7 +6,7 @@ tags: [pace-intent, intent, planning, pitfalls]
 sources: [code:src/intent/, doc:skills/pace-intent/SKILL.md, doc:skills/pace-intent/references/handoff.md, doc:skills/pace-canvas-skills/canvas-wireframe/SKILL.md, doc:skills/pace-project-dev/references/document-shape.md, doc:skills/pace-intent/references/preview.md, code:src/intent/preview.ts, doc:skills/pace-project-dev/references/decision-rights.md, doc:skills/pace-team/references/required-roles.md]
 related: [pace-scout-기회-탐색-구조와-함정, 작업-하네스-실측-함정]
 created: 2026-10-29
-updated: 2026-11-28
+updated: 2026-11-29
 status: active
 ---
 
@@ -66,3 +66,7 @@ pace intent preview는 명시한 제품 프레임·요소 ID를 읽어 이미지
 ## 근거 변경 대조 (2026-11-28)
 
 현재 decision-rights A-1/A-3 및 B1을 대조했다. 합의 범위의 작성·정정과 독립 검토는 진행하고 실제 합의 변경이나 검증 생략·완화만 owner에게 올리는 인계 경계를 유지한다. [근거: skills/pace-project-dev/references/decision-rights.md]
+
+## 0.1.6 근거 대조 (2026-11-29)
+
+skills/pace-intent/SKILL.md는 중복된 ⑨ 가운데 Feedback and memory를 ⑩으로 바로잡고 결정 번호 태그를 지웠다. references/handoff.md 제목은 SKILL.md ⑨를 가리키게 고쳤다. 인계가 ⑨이고 교차 검토가 ⑧이라는 이 페이지의 서술은 그대로 맞다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

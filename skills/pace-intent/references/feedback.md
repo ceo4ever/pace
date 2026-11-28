@@ -1,4 +1,4 @@
-# Feedback and memory (SKILL.md ⑨)
+# Feedback and memory (SKILL.md ⑩)
 
 Two layers (D6): what the skill learns about the **user** is saved to memory after the user confirms; what it learns about **itself** (process, lenses, proof) is never applied by the skill — it becomes an improvement idea that a project fixes later.
 
@@ -11,7 +11,7 @@ At the start of every request, before the collection summary:
 
 Apply every stated preference as a default and say so in the collection summary (`기억한 선호: 단계마다 진행 — 프로필 메모리`). Never ask a question a saved preference answers. If the user's words in this request contradict a saved preference, the words win for this request; offer to update the memory.
 
-## Save lasting preferences (⑨)
+## Save lasting preferences (⑩)
 
 Lasting = it would apply to the next request too: output form (HTML documents or text only), mode (한 번에 · 단계마다), stack, approval policy (what needs confirmation), document language or tone. Not lasting: anything about this one plan.
 

@@ -73,7 +73,7 @@ main에서 worktree 파일을 절대 경로로 고치지 않는다 — 프로젝
 ✋ **merge**는 허브가 main에서 실행한다. `pace project merge P###`의 미리보기 대상과 owner 승인 원문을 [실행 전 확인](references/decision-rights.md#실행-전-승인-확인)으로 대조한 뒤 `--yes`를 입력한다. Orca 작업자면 finish 통과 뒤 `worker_done`으로 끝낸다.
 6. ✋ 배포가 있으면 같은 정본으로 배포 대상의 별도 승인을 확인한다.
 
-## 5. 기준 문서 고르기 (D3)
+## 5. 기준 문서 고르기
 
 [standards.md](references/standards.md)에서 이번에 바꿀 경로에 맞는 기준 문서와 우선순위(기계 설정 > `AGENTS.md` > 기준 문서 > 주변 코드 > 교본 > PACE 기본값)를 고른다. 보안·성능 문제·새 모듈이면 교본을 따른다.
 

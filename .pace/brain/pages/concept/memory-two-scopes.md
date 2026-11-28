@@ -6,7 +6,7 @@ tags: [memory, design-history]
 sources: [code:src/memory/memory.ts, 대화:2026-10-22, code:src/boot.ts, code:src/project/secrets.ts, code:src/core/fsutil.ts]
 related: [situational-boot-greeting]
 created: 2026-10-22
-updated: 2026-11-16
+updated: 2026-11-29
 status: active
 ---
 
@@ -50,3 +50,7 @@ status: active
 ## 디자인 토큰의 오탐 판정
 
 2026-11-14 비밀 검사 변경을 대조했다. 비밀 원문은 계속 거부하며, HTML의 제한된 디자인 경로를 자격증명으로 오인하던 경우만 비밀이 아닌 것으로 판정한다. 전역 자격증명 패턴은 먼저 검사하고 마스킹에도 같은 속성 판정을 적용하므로 메모리 비밀 가드의 제거 원칙은 유지된다. 파일 제외·증거 수정 대신 판정을 좁힌 이유와 실측은 [[작업-하네스-실측-함정]]의 HTML 디자인 토큰 절을 본다.
+
+## 0.1.6 근거 대조 (2026-11-29)
+
+src/boot.ts의 변경은 정의 없는 프로젝트의 첫 응답 안내에서 정의서 이름을 PROJECT.md에서 docs/README.md 정의서로 바꾼 한 줄이다. 프로필·프로젝트 두 범위의 메모리 주입과 구분에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

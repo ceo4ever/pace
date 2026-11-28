@@ -181,3 +181,17 @@
 ## [2026-11-28] update | 작업 하네스 흐름 (.pace/brain/pages/flow/작업-하네스-흐름.md)
 ## [2026-11-28] update | pace-intent 의도 파악 기획 구조와 함정 (.pace/brain/pages/synthesis/pace-intent-의도-파악-기획-구조와-함정.md)
 ## [2026-11-28] lint | decision-rights 정본 변경과 관련 위키 네 페이지의 결정·위임·재검증·승인 경계를 대조하고 확인 근거를 갱신했다.
+## [2026-11-29] update | LLM은 먼저 말할 수 없다 — 화면 인사와 pace onboard (.pace/brain/pages/concept/llm-cannot-speak-first.md)
+## [2026-11-29] update | 메모리 두 영역 — 프로필과 프로젝트 (.pace/brain/pages/concept/memory-two-scopes.md)
+## [2026-11-29] update | 세션 부트는 시작 훅 + 대체 규칙 (.pace/brain/pages/concept/session-boot-via-hooks.md)
+## [2026-11-29] update | 상황별 부트 — 위치를 판별해 사실을 넘긴다 (.pace/brain/pages/concept/situational-boot-greeting.md)
+## [2026-11-29] update | OPAL 가져오기 adopt opal 결정과 함정 (.pace/brain/pages/concept/opal-가져오기-adopt-opal-결정과-함정.md)
+## [2026-11-29] update | 변경 기반 검사와 실행 선언 신뢰 경계 (.pace/brain/pages/concept/변경-기반-검사와-실행-선언-신뢰-경계.md)
+## [2026-11-29] update | 정의서 크기·분리 기준과 다운사이즈 검증 (.pace/brain/pages/concept/정의서-크기-분리-기준과-다운사이즈-검증.md)
+## [2026-11-29] update | 백로그 대시보드 자동 갱신과 Git 경계 (.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md)
+## [2026-11-29] update | 설치·실행 함정 모음 (.pace/brain/pages/concept/install-and-launch-pitfalls.md)
+## [2026-11-29] update | 작업 하네스 실측 함정 (.pace/brain/pages/concept/작업-하네스-실측-함정.md)
+## [2026-11-29] update | 작업 하네스 흐름 (.pace/brain/pages/flow/작업-하네스-흐름.md)
+## [2026-11-29] update | pace-intent 의도 파악 기획 구조와 함정 (.pace/brain/pages/synthesis/pace-intent-의도-파악-기획-구조와-함정.md)
+## [2026-11-29] update | 프로젝트 지표 해석과 세션 기록 함정 (.pace/brain/pages/synthesis/프로젝트-지표-해석과-세션-기록-함정.md)
+## [2026-11-29] lint | 0.1.6 릴리즈와 프롬프트 감사 반영 뒤 stale-source 19건(13개 페이지)을 근거 diff와 대조했다. 주장 변경은 없고 정의서 크기 실측 18,497바이트를 기록했다.

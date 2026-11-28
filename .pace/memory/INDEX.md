@@ -10,7 +10,6 @@
 
 - [Orca 안 전체 검사는 브라우저 E2E 끔](orca-안-전체-검사는-브라우저-e2e-끔.md) — Orca 터미널에서 npm run check는 PACE_SKIP_BROWSER_E2E=1로 돌린다 — playbook E2E 4개가 Orca 브라우저 탭을 열어 사용자 화면을 어지럽힌다. 브라우저 동작을 바꾼 일만 켠다
 - [검토 소진·공동 시도마다 문제 해결자 호출](검토-소진-공동-시도마다-문제-해결자-호출.md) — 백로그·태스크 검토가 예산 소진·공동 시도에 이르거나 같은 영역이 2회 이상 재지적되면 허브가 직접 진단하기 전에 pace-troubleshooter를 먼저 부른다
-- [구판 호환 설계 금지](구판-호환-설계-금지.md) — PACE 변경에 구판 CLI 호환 장치(별도 경로·표지·이중 판독)를 만들지 말고 신판 하나로 고친다
 - [by user 기록 변경은 먼저 허브에](by-user-기록-변경은-먼저-허브에.md) — by user waiver·decision의 해시·내용 변경은 바꾸기 전에 허브에 묻는다
 
 ## 열린 이슈
@@ -26,7 +25,6 @@
 - [Windows 감시 채널 인증 실패 테스트](windows-감시-채널-인증-실패-테스트.md) — Windows 감시자 제어 채널의 인증 실패와 중복 연결을 실패 주입으로 회귀 검증한다
 - [Windows 설치 스킬 교체 EPERM](windows-설치-스킬-교체-eperm.md) — Windows 설치가 스킬 폴더 교체 중 EPERM으로 실패하면 잠근 프로세스를 확인하고 재시도·이름 바꾼 뒤 지우기를 검토한다
 - [Windows 실제 ACP 세션 환경 검증](windows-실제-acp-세션-환경-검증.md) — Windows 실제 Claude ACP 세션에서 Git Bash 위치 환경과 요청 흐름을 검증한다
-- [daemon-store S-15 간헐 실패 — Windows 제외 포트 범위](daemon-store-s-15-간헐-실패-windows-제외-포트-범위.md) — 임시 PACE_HOME의 해시 인스턴스 포트가 Windows 제외 범위면 listen EACCES 실패 — 다음 후보 포트로 넘어가게 고침
 - [main 직접 finish 브레인 반영 검사 모순](main-직접-finish-브레인-반영-검사-모순.md) — main 직접 프로젝트 finish가 커밋 안 한 변경만 보고 브레인 반영을 판정해, 브레인을 고친 main 직접 프로젝트는 통과 불가 — 프로젝트 번호 커밋도 보게 고친다
 - [playbook-guard 임시 폴더 시험 병렬 경합](playbook-guard-임시-폴더-시험-병렬-경합.md) — playbook-guard 저장 경계 시험이 공용 tmpdir의 pace-playbook-* 증가로 판정해 병렬 실행 때 다른 시험 파일의 임시 폴더를 잡고 실패 — 시험 전용 임시 루트로 격리
 - [Canvas 미리보기 소유 Chrome 관찰 간헐 실패](canvas-미리보기-소유-chrome-관찰-간헐-실패.md) — intent-preview 실제 렌더 시험이 Windows에서 간헐 'owned Chrome not observed' — 감시자 관찰 방식을 보강한다
@@ -41,10 +39,8 @@
 - [직접 CLI 관측의 Orca 수명 보고 상속](직접-cli-관측의-orca-수명-보고-상속.md) — 중첩 Codex 실측은 Orca 세션 환경을 격리하고 부모 작업 종료로 오인되지 않는지 확인한다
 - [daemon stop 직후 start 무시](daemon-stop-직후-start-무시.md) — macOS에서 pace daemon stop 직후 start가 서비스를 띄우지 않음 — stop이 종료 확인 전에 반환하는지, launchctl start가 종료 중 작업에 걸리는지 확인한다
 - [daemon 준비 시험의 인스턴스 포트 충돌](daemon-준비-시험의-인스턴스-포트-충돌.md) — T06 전체 S-16 임시 인스턴스 포트 점유 exit2 원문 보존; 단독과 후속 전체를 구분
-- [dashboard-init 정션 시험 부하 민감](dashboard-init-정션-시험-부하-민감.md) — test/dashboard-init.test.ts '상위 정션 아래 모호한 cwd도 형제 저장소를 바꾸지 않는다'가 전체 검사 부하에서 실패 — 단독 5회 통과, 비교 스냅숏에 .git 파일이 들어가 부하 중 내용이 바뀌는지 확인한다(BL261124_01 BR01 대상)
 - [dashboard-init-형제-스냅숏-간헐-실패](dashboard-init-형제-스냅숏-간헐-실패.md) — dashboard-init의 형제 저장소 불변 스냅숏이 전체 검사에서 간헐 실패하면 원문·단독·무변경 재실행을 대조해 원인을 찾는다
 - [T04 사후 사전검토 지적 3건](t04-사후-사전검토-지적-3건.md) — daemon 승인·복구 검증 보강 3건 — 만료 시각 지난 pending 승인 콜백 단위 시험, 부분 쓰기 뒤 강제 중단 복구 실측, 강제 종료 직전 daemon 소유권 대조
-- [대시보드 형제 보존 시험의 간헐 실패](대시보드-형제-보존-시험의-간헐-실패.md) — 형제 폴더 보존 스냅샷 실패 원문을 유지하고 단독/파일 전체 재현과 비교한다
 - [부모 종료 자식 회수 시험의 간헐 실패](부모-종료-자식-회수-시험의-간헐-실패.md) — 전체 검사에서 agent-p 강제 종료 회수 시험이 간헐 실패하면 단독 재현과 최초 원문을 함께 보존하고 원인을 확인한다
 - [손자 생존 잠금 시험의 간헐 미확인](손자-생존-잠금-시험의-간헐-미확인.md) — 전체 검사에서 손자 생존 잠금의 재획득 code가 미확인2로 나오면 최초 원문과 단독 관측을 함께 대조한다
 - [역할-지문-crlf-호스트-대조](역할-지문-crlf-호스트-대조.md) — Windows CRLF checkout에서 역할 지문 정규화와 정상 원본 보류 여부를 실제 호스트로 확인한다
@@ -56,7 +52,7 @@
 
 - [pace agent Codex 호스트 조건 안내 확인](pace-agent-codex-호스트-조건-안내-확인.md) — Codex 호스트의 네트워크 허용·중첩 Codex의 샌드박스 해제 필요 안내가 실제 사용 때 드러나는지 확인한다
 - [호스트 실사용 검증](호스트-실사용-검증.md) — GUI 호스트와 Windows에서 프로젝트 역할 수신·부트를 실사용으로 확인한다
-- [로그온 자동 기동 병합 후 실측](로그온-자동-기동-병합-후-실측.md) — P005 병합 후 운영 PC(macOS)에서 재로그온 뒤 launchd(io.pace.daemon RunAtLoad)로 daemon이 수동 start 없이 새로 뜨는지 실제 확인한다 — Windows PC daemon은 캡틴이 제거
+- [로그온 자동 기동 병합 후 실측](로그온-자동-기동-병합-후-실측.md) — P005 병합 후 운영 PC(macOS)에서 재로그온 뒤 launchd(io.pace.daemon RunAtLoad)로 daemon이 수동 start 없이 새로 뜨는지 실제 확인한다 — Windows PC daemon은 owner이 제거
 - [P011 병합 후 Orca 장애 대응 인수](p011-병합-후-orca-장애-대응-인수.md) — 실제 작업자 escalation부터 허브의 결정과 워크트리 재개·재검증까지 Orca 1건을 관측한다
 - [백로그 기획자 실제 작업 인수 검증](백로그-기획자-실제-작업-인수-검증.md) — P012 병합·설치 후 실제 백로그에서 기획자 위임과 독립 검토를 점검한다
 - [검토 하네스 병합 뒤 품질 관측](검토-하네스-병합-뒤-품질-관측.md) — 허브 PM이 병합 뒤 프로젝트 3개 또는 백로그 검토 3건 마감 시 검토 비용과 필수 결함을 대조한다.
@@ -75,7 +71,7 @@
 - [브레인 페이지 파일 경로 검증](브레인-페이지-파일-경로-검증.md) — brain addPage의 file 입력을 slugify 결과로 제한한다
 - [비밀 판정 규칙 보강](비밀-판정-규칙-보강.md) — hasSecret이 대문자 값·한글 키워드·구분자 없는 비밀번호를 놓친다 — 규칙 보강 검토
 - [설치 스킬 경로 경계 강화](설치-스킬-경로-경계-강화.md) — 스킬 복사 시 심볼릭 링크와 대상 경로 경계를 검증한다
-- [에이전트 호출 공용 SDK](에이전트-호출-공용-sdk.md) — pace agent 핵심을 SDK로 제공하고 각 앱 저장소가 복사해 쓰게 한다 — 루카스 재요청 시 착수
+- [에이전트 호출 공용 SDK](에이전트-호출-공용-sdk.md) — pace agent 핵심을 SDK로 제공하고 각 앱 저장소가 복사해 쓰게 한다 — owner 재요청 시 착수
 - [테스트 임시 정리 신호와 취소 보완](테스트-임시-정리-신호와-취소-보완.md) — 테스트 임시 정리의 신호 종료와 정상 취소 오탐 개선을 검토한다
 - [commands 태스크 경로 내용 합치기](commands-태스크-경로-내용-합치기.md) — S3가 매번 읽는 commands.md의 check·done·log를 태스크 경로 문서로 합칠지 검토
 - [백로그 교차 검증 재검토 반복](백로그-교차-검증-재검토-반복.md) — §2 교차 검증에 blocking 수정 뒤 pass까지 재검토 반복을 명시한다
@@ -83,7 +79,6 @@
 - [브레인 동시 쓰기 목차 경합](브레인-동시-쓰기-목차-경합.md) — 동시 쓰기에서 브레인 목차 누락을 막는 잠금·재생성 방식을 검토한다
 - [ACP 테스트 간헐 실패](acp-테스트-간헐-실패.md) — test/agent-acp.test.ts:52 agent_failed 간헐 실패를 재현해 원인을 찾는다
 - [Orca 작업자 PATH의 orca](orca-작업자-path의-orca.md) — Windows codex 작업자 터미널에서 orca 명령을 찾도록 PATH를 보장한다
-- [Windows 검사 시간 단축](windows-검사-시간-단축.md) — Windows npm run check(순차 약 29분, Linux 7분)를 줄일 방법을 찾는다
 - [스트림 출력 비밀 제거](스트림-출력-비밀-제거.md) — daemon 이벤트 스트림·메신저로 나가는 에이전트 출력의 비밀 제거를 체감 속도를 지키며 설계한다
 - [진행 중 프로젝트 작업자 재기동](진행-중-프로젝트-작업자-재기동.md) — 커밋이 쌓인 worktree에 새 작업자를 띄우는 명령을 만든다 — start --launch는 main 조상 검사로 거부
 - [pace-intent L3 렌즈 후보(예시가 쓰지 않음)](pace-intent-l3-렌즈-후보-예시가-쓰지-않음.md) — L3 예시가 부르지 않은 렌즈 후보 — 다음 L3 예시가 부르면 만든다
@@ -91,9 +86,7 @@
 - [pace-intent proof: L3 결제 시퀀스 요구](pace-intent-proof-l3-결제-시퀀스-요구.md) — L3는 IA 최상위·핵심 흐름만인데 결제 유스케이스는 시퀀스를 요구 — 깊이별 시퀀스 규칙 정리 후보
 - [pace-intent usecase secondary 누락 렌더 실패](pace-intent-usecase-secondary-누락-렌더-실패.md) — usecase 템플릿이 선택 필드 secondary 없으면 'u.secondary is not iterable'로 빈 화면 — verify 13검사 통과
 - [pace-intent wireframe 데스크톱 영역 배치](pace-intent-wireframe-데스크톱-영역-배치.md) — wireframe이 세로 쌓기만, 사이드바·본문·우측 패널 배치 불가, 기본 모바일 — opalwrite layout.html 수작업
-- [pace-scout 번역 요약이 원문에 없는 숫자를 만듦(툴박스)](pace-scout-번역-요약이-원문에-없는-숫자를-만듦-툴박스.md) — 영어 출처 주장을 한국어로 요약하며 October→10월, one percent→1%로 바꿔 검사 ①이 실패
 - [pace-scout 본문 추출 잡음과 카드 범위](pace-scout-본문-추출-잡음과-카드-범위.md) — fetch 본문에 사이트 메뉴·관련 기사가 섞여 인용 대조가 본문 밖 글자도 통과시키고, 카드가 근거 출처의 모든 주장을 펼친다
-- [test-map 단위 확장](test-map-단위-확장.md) — test-map 단위가 2개뿐이라 테스트 87개 중 85개가 단위 밖 — 영역별 단위로 나눠 부분 검사를 살린다
 - [확장 후보](확장-후보.md) — 다중 프로필·프로필 브레인 등 남은 확장 후보 — 착수 시 새 백로그로
 - [가림 요소 사람 확인 복구 후보](가림-요소-사람-확인-복구-후보.md) — 가림 대상 읽기 요소의 선택자가 바뀌면 구조 선택자·box만으로 사람 확인 필수 복구 후보를 만든다
 - [사람 확인 대기 완료 표시 명령](사람-확인-대기-완료-표시-명령.md) — pendingHumanChecks 대기 항목을 사람이 이미지 확인 뒤 확인 완료로 표시하는 명령을 둔다
@@ -104,7 +97,6 @@
 - [서브 문서 내부 구조 정리](서브-문서-내부-구조-정리.md) — 원문 그대로 옮긴 DAEMON.md(한 문단)·DASHBOARD.md(절 없음)·TESTING 검사 선택(한 문장)을 절로 나눠 찾기 쉽게 — 정의서 크기 여유 6%도 함께 본다
 - [정의서 측정 도구 제공](정의서-측정-도구-제공.md) — pace-project-init의 정의서 측정(크기·절·비고·미등록 폴더·문서·서브 문서)을 CLI나 스킬 도구로 제공 — 지금은 analysis.md에 재는 법만 있다
 - [daemon 설정 PC 이전](daemon-설정-pc-이전.md) — daemon 설정 내보내기·가져오기로 새 PC 설치를 토큰 입력 하나로 줄인다
-- [ask_user 단계 지적 크기 기준](ask-user-단계-지적-크기-기준.md) — reviewer.md 반복 실패 절: 진단 뒤 fail도 PM이 근본 조치(채우기·덜어내기) 뒤 재검증하고 사후 보고 — 사용자 사전 결정은 심각한 오류·보안·목적·범위 변경만
 - [공유 잠금 가용성 보강](공유-잠금-가용성-보강.md) — 안전 확인을 보존하는 guard 복구·busy 대기 큐를 별도 설계한다
 - [사람 식별자 user·owner 통일](사람-식별자-user-owner-통일.md) — 결정 주체 user(review-note·LogActor·waiver)와 수신자 owner(P009 --to)를 owner로 통일하고 user는 옛 값으로 읽기 검토
 - [소통 원장 운영 보강](소통-원장-운영-보강.md) — 실사용 근거로 영수증 형식·부분 stats·증분 조회와 guard 가용성 보강을 설계한다

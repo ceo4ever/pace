@@ -1,6 +1,6 @@
 # P018 팀 정의를 검토·검사 실행과 판정에 연결
 
-- 상태: 정의
+- 상태: 진행
 - 규모: L(태스크 3개)
 - 출처: [BL261128_01_팀_정의를_검토·검사_실행과_판정에_연결](../../backlogs/BL261128_01_팀_정의를_검토·검사_실행과_판정에_연결/BACKLOG.md)
 - 브랜치: `project/P018` · worktree: `../pace.wt/P018/`
@@ -28,8 +28,8 @@ PACE를 쓰는 프로젝트의 검토·검사가 팀에 정한 역할 정의와 
 
 - 출처 백로그의 목표·근거 E1~E17·설계 G1~G7·owner Q1/Q2·측정·선행 관계.
 - 백로그 `review-records/R4.json`: 다른 제공자 검토 pass, blocking 0, note F7·F9. 2026-11-28 허브 검토 시 BACKLOG 본문과 R4 snapshot의 텍스트 동일성을 확인했다. 이후 추가된 프로젝트 연결·진행 기록은 목표·설계·기준을 바꾸지 않는다. F7·F9는 기존 기준과 구현 설계에서 대조한다.
-- 선행 P017: 2026-11-28 소유 worktree 확인 시 T01 완료·T02 진행·T03 대기이며 아직 병합되지 않았다. main 사본보다 소유 worktree의 상태를 우선한다.
-- 현재 코드: `src/project/harness.ts`의 `newProject`, `src/team/worker-role.ts`의 역할 선택, `src/core/worker-tiers.ts`의 `resolveTeamSettings`, `src/agent/verify.ts`의 `VerifyOptions`·`buildVerifyPrompt`, `src/agent/call-context.ts`, `src/agent/structured-review.ts`, `src/project/team-metrics.ts`. 인용 행과 동작은 P017 병합 뒤 다시 확인한다.
+- 선행 P017: main `ccaf566`에서 병합 완료, PROJECT 상태 완료를 확인했다. user가 병합·배포 완료를 알렸다. P017 PROJECT-CLOSE의 남은 일·허용한 한계를 T02 설계 때 함께 읽는다.
+- 현재 코드: `src/project/harness.ts:522`의 `newProject`, `src/team/worker-role.ts`의 역할 선택, `src/core/worker-tiers.ts`의 `resolveTeamSettings`, `src/agent/verify.ts`의 `VerifyOptions`·`buildVerifyPrompt`, `src/agent/call-context.ts:88`, `src/agent/structured-review.ts:43`, `src/project/team-metrics.ts`. P017 병합 뒤 E1(verify effort 옵션 없음: verify-cli.ts:284)·E5(팀 본문 적재 없음)·E7(call-agent는 집계 라벨)·E11(사전 detection 유지)을 다시 확인했다. 사후 12항목과 사전 reviewer·breadth 추가를 보존하고, 태스크 설계에서 구체 인용 행을 대조한다.
 - 기준 문서: `AGENTS.md`, `docs/README.md`, `docs/SECURITY.md`, `docs/WORK-PROCESS.md`, `docs/TEAM.md`, `docs/TEAM-METRICS.md`, `docs/AGENT-CALL.md`, `docs/TESTING.md`, `docs/SKILLS.md`, `skills/pace-project-dev/references/`.
 
 - 브레인 (`pace project new` 자동 검색 — 확인 전 후보, 관련 없으면 지운다):
@@ -82,4 +82,5 @@ T01 → T02 → T03 순서다. P017 병합 뒤 E1·E5·E7·E11 및 겹치는 문
 | 2026-11-28 18:37 | 허브 검토(main 판단): user의 백로그 검토·프로젝트 진행 지시로 정의를 준비했다. Q1·Q2와 R4 pass를 유지한다. P017은 T02 진행 중이므로 합의한 P017 병합 뒤 착수 조건을 지키고 정의 상태로 준비한다. 병합 뒤 근거 재대조 후 `pace project start P018`로 lead 역할 세션을 띄운다. |
 | 2026-11-28 18:37 | 설치는 fin-link P046 병합 뒤 P017과 함께 한다. 최종 합본 설치 후보에 BL261127_01 D5의 설치 전 재생 관문을 다시 실행한다. 병합·설치 승인과 실행은 허브가 대상/기존 승인 원문을 대조한다. 설치 뒤 3개 프로젝트 마감 보고에 이 백로그의 관측값을 합친다. |
 | 2026-11-28 18:39 | 백로그 R4 pass와 Q1·Q2를 유지해 프로젝트 정의 준비. P017 병합 후 근거 재대조·lead 역할 start, 설치는 기존 D5 조건 유지. |
+| 2026-11-28 23:02 | P017 병합 완료와 user 배포 완료 통지로 착수 조건 충족. 병합 후 E1·E5·E7·E11 재대조: 기존 공백 유지, 사전 reviewer·breadth와 사후 12항목 보존. 확정 계약대로 lead 역할 start. |
 

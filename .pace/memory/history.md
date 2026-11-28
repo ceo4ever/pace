@@ -24,3 +24,11 @@
 - 2026-11-23 [issue] codex 같은 세션 재검토 불가 — P007: verify가 원장의 직전 fail 원문·바뀐 줄로 자동 재검토 — 세션 재개 없이 연속성 확보
 - 2026-11-23 [issue] telegram-flow S-4b 단독 실행 실패 — 1131c2a — 대기 조건이 빈 폴링을 세어 5회 보류 문턱과 경합. 시험만 수정, 단독 20회 통과·결함 주입 검출
 - 2026-11-24 [issue] ACP 읽기 전용 작업사본 밖 읽기 무승인 — a3dfdbd 읽기 전용 plan→default, Telegram 재시험 통과 — OS 경계·프로필 메모리 노출은 BL261124_02
+- 2026-11-29 [idea] Windows 검사 시간 단축 — BL261118_01 완료(BR01~BR05: 측정·git 준비 재사용·Windows 병렬·빠른 검사 pace test changed·느린 시험 직접 호출)로 해소
+- 2026-11-29 [idea] test-map 단위 확장 — BL261124_01 BR02(선택 검사 지도 확장, 대기)로 발의 — 단위는 2→6개로 늘었고 남은 영역은 BR02에서
+- 2026-11-29 [issue] daemon-store S-15 간헐 실패 — Windows 제외 포트 범위 — 수정 확인 — src/daemon/instance.ts acquireInstance가 EACCES면 다음 후보 포트로 넘어감. BL261124_01 BR01의 열린 이슈 목록에서는 빼도 됨
+- 2026-11-29 [idea] pace-scout 번역 요약이 원문에 없는 숫자를 만듦(툴박스) — 수정 반영 확인 — skills/pace-scout/files/prompts/extract-claims.md 규칙 2에 숫자 만들지 않기 예시, note 언급 없음. 영어 출처 실행 확인은 미실시
+- 2026-11-29 [idea] 마감-검사-형식-공백 — BL261128_02(대기)로 발의 — 미리보기 목표 판정·한계(BR01), add -A(E4), timeout 기본값(E11) 포함
+- 2026-11-29 [idea] ask_user 단계 지적 크기 기준 — BL261123_02 완료 — reviewer.md 반복 실패 절이 A 밖 조치를 --decision --by pm 기록 뒤 재검증·사후 보고로 허용
+- 2026-11-29 [issue] dashboard-init 정션 시험 부하 민감 — 중복 — dashboard-init-형제-스냅숏-간헐-실패로 병합
+- 2026-11-29 [issue] 대시보드 형제 보존 시험의 간헐 실패 — 중복 — dashboard-init-형제-스냅숏-간헐-실패로 병합
