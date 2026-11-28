@@ -25,9 +25,9 @@
 
 ## 태스크 결과
 
-- T01 TASK 묶음 지정과 사전 판정 — 완료 `070f105`. [TASK-CLOSE](tasks/T01_TASK_묶음_지정과_사전_판정/TASK-CLOSE.md)
-- T02 사후 reviewer 묶음 점검 판정 — 완료 `9756e3d`. [TASK-CLOSE](tasks/T02_사후_reviewer_묶음_점검_판정/TASK-CLOSE.md)
-- T03 구현 후 배정·재확인 절차와 문서·팀 정렬 — 완료 `b4c7f3b`. [TASK-CLOSE](tasks/T03_구현_후_배정·재확인_절차와_문서·팀_정렬/TASK-CLOSE.md)
+- T01 TASK 묶음 지정과 사전 판정 — 완료 `b951689`. [TASK-CLOSE](tasks/T01_TASK_묶음_지정과_사전_판정/TASK-CLOSE.md)
+- T02 사후 reviewer 묶음 점검 판정 — 완료 `63263af`. [TASK-CLOSE](tasks/T02_사후_reviewer_묶음_점검_판정/TASK-CLOSE.md)
+- T03 구현 후 배정·재확인 절차와 문서·팀 정렬 — 완료 `69a9919`. [TASK-CLOSE](tasks/T03_구현_후_배정·재확인_절차와_문서·팀_정렬/TASK-CLOSE.md)
 
 한계 목록(전부):
 
