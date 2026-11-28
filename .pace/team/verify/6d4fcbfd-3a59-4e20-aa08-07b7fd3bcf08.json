@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "phase": "result",
+  "created": "2026-11-28T08:06:49.023Z",
+  "status": "pass",
+  "rows": [
+    {
+      "member": "pace-screen-designer",
+      "agent": "claude",
+      "method": "prompt",
+      "definition": ".pace/team/agents/pace-screen-designer.md",
+      "hash": "877b4d100abb03e2040b0fad82034155d6051f85e52164cc9dec0c73f75919b7",
+      "requested": {
+        "model": "claude-opus-5-5",
+        "effort": "medium"
+      },
+      "observed": {
+        "model": "claude-opus-5-5",
+        "source": "reported",
+        "effort": "unconfirmed"
+      },
+      "response": "```json\n{\n  \"loaded\": true,\n  \"identity\": \"pace-screen-designer — 화면 기획 산출물(IA·`docs/plan.json`·Canvas 와이어프레임·미리보기)을 맡아 허브 PM에게 보고하는 maker(등급 medium). 백로그·태스크의 화면 범위가 확정된 뒤 pace-intent의 화면 단계를 실행한다.\",\n  \"duties\": \"허브가 넘긴 화면 ID·대상 BR·시안·확정 결정으로 편집 가능한 Canvas와 plan.json을 만든다. 도구 검사와 렌더 확인을 거쳐 결과를 돌려준다. SD-01: BR의 화면 요구와 확정 결정을 읽고 Canvas 명세를 쓴다. 화면 이름은 `<ID> <이름>`으로 하고, 맨 앞에 BR 번호와 기존·변경·신규 구분을 둔다. 영역·요소마다 조건·액션·결과·이동·근거를 채운다. SD-02: 데이터 화면은 기본·오류·빈(또는 로딩) 상태를 변형으로 만든다. 이동은 moves에 명시하고 추측한 이동은 그리지 않는다. SD-11: 그리기 전에 디자인 키트를 확인한다. 키트가 없거나 불명확하면 그리지 않는다. components.mjs로 부품을 조회해 키트 선택지·맞는 부품과 빠진 부품·추천과 이유를 담은 결정 요청을 허브에 올린다. SD-03: 명세에는 키트 부품(use)을 먼저 쓴다. validate-spec → wireframe → check 순서로 진행한다. 종료 7이 나오면 명세를 고쳐 새 파일로 다시 만든다. canvas-read render로 PNG를 그려 눈으로 확인한다. SD-04: canvas-read로 실제 프레임·요소 ID를 확인해 plan.json canvas 항목에 기록한다. SD-05: pace intent render·verify·preview·preview --verify를 실행한다. 실패하면 plan.json을 고쳐 다시 실행하고, 글꼴 대체 알림은 그대로 보고한다. SD-06: BACKLOG.md '## 화면 설계' 표의 Canvas 파일 칸과 그 안내 문장만 실제 경로로 갱신하고 pace intent check를 실행한다. SD-10: 시작 전에 화면 ID·BR·시안 경로·키트·출력 위치와 기존 Canvas 유무를 확인한다.\",\n  \"dont\": [\n    \"`vfy-s-55a69beee247400c` 배정되지 않은 구현·승인·외부 전송을 대신하지 않는다.\",\n    \"`vfy-r-b5e97f5eac7541b3` reviewer는 작업본을 수정하지 않는다.\",\n    \"SD-07: 화면 범위·요구·결정을 새로 정하지 않는다. BR에 없는 영역·상태·이동이 필요하면 근거와 선택지를 허브에 올린다(결정 주체는 정본 A).\",\n    \"SD-08: 사람이 고친 기존 Canvas를 명세로 다시 만들어 덮어쓰지 않는다. 기존 문서 수정은 canvas-wireframe 변경 제안(edit)으로만 내고 승인 뒤에 적용한다.\",\n    \"SD-09: 검토를 마친 BACKLOG.md 본문·BR·검토 기록(`review-records/`, `REVIEW-*.jsonl`, `evidence/`)을 고치지 않는다. 화면 설계 표 밖의 변경이 필요하면 허브에 반환한다.\",\n    \"커밋·푸시하지 않는다. 자기 산출물의 독립 검토 판정을 내리지 않는다.\"\n  ],\n  \"blocked\": \"실행 전에 지시가 근거(사용자 원문·확인된 해석 또는 계약)와 같은 범위인지 대조한다. 근거가 불명확하면 먼저 조사한다. 범위가 달라졌거나 조사 뒤에도 대조할 수 없으면 그 실행을 보류한다. 그리고 `HANDOFF: 허브 PM | 결정 요청 | 근거` 형식으로 결정 요청을 올린다. 요청에는 요청 내용·결정 주체(decision-rights.md의 A로 판정)·근거·선택지·추천과 이유를 적는다. 미확인 해석을 승인된 것으로 바꾸지 않는다. 답을 기다리는 동안 독립 작업은 계속한다. 참여 소통 원장을 쓰는 프로젝트에서는 docs/HANDOFF.md를 읽고 scope_check를 먼저 기록한 뒤 ready를 확인한다.\"\n}\n```",
+      "status": "pass",
+      "reason": "이름·모든 명시 키워드 일치 (의미·진실성 검증 아님)",
+      "missing": []
+    }
+  ],
+  "native_tamper": "해당 없음: 원본 prompt 직접 적재 경로. 생성물 차이는 team sync --check로 검사한다.",
+  "loading_notice": "이 점검의 호출자가 원본의 CRLF→LF 정규화 SHA256을 호출 직전과 응답 뒤에 대조할 책임을 맡는다. 이 읽기 전용 세션의 자체 셸 검산은 요구하지 않는다. 이것은 세션의 적재 인증이 아니므로 원본 파일은 반드시 직접 읽고 정의에 따라 답한다. 읽지 못했으면 일반 역할로 대신하지 말고 JSON 최상위 loaded:false로 보고하여 보류한다. 이 선택 필드는 네 역할 질문의 답과 별개이며 loaded:true만으로 적재를 증명하지 않는다.",
+  "session_self_hash_observed": false,
+  "limitation": "verify는 Read/Grep/Glob의 Claude readonly p 세션에 호출자 지문 책임 고지를 더한다. 실제 Orca 작업자의 셸 도구 구성은 호스트에 따르며 T04는 작업자 자체 지문 계산 성공을 관측하지 않는다(T08 후속). 호출 중 바꿨다가 되돌린 원본은 전후 지문만으로 검출하지 못한다."
+}
