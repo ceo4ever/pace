@@ -1,0 +1,3 @@
+#!/bin/sh
+printf "%s\n" "$*" >> "/private/tmp/claude-501/-Volumes-Data-AIStudio-workspace-pace/3006aa7e-268f-41e6-be43-1b49c7c63884/scratchpad/gitcalls.log"
+exec "/usr/bin/git" "$@"

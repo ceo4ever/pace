@@ -1,0 +1,3 @@
+#!/bin/sh
+case "$*" in *--grep=*) sleep 2;; esac
+exec "/usr/bin/git" "$@"

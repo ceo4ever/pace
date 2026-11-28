@@ -1,0 +1,283 @@
+{
+  "stage": "pre",
+  "target": "TASK.md",
+  "hash": "b24c0ce3729942592a285f0ee9793ce798947dff94ff9187979ab94f18a5f25d",
+  "action": "upper_recheck",
+  "decision": null,
+  "recommendation": null,
+  "choices": [],
+  "evidence_action": {
+    "action": "collect_evidence",
+    "gaps": [
+      "T-1",
+      "T-3",
+      "T-5"
+    ],
+    "if_proceed_without_evidence": "A-3"
+  },
+  "joint_attempts": 2,
+  "joint_decisions": [
+    {
+      "stage": "pre",
+      "target": "TASK.md",
+      "hash": "03086173b933d6fbc05fd645cbd60c1485e55d87153311f7475d530873000f77",
+      "evidence": "evidence/troubleshooter-2026-11-28-r2.md",
+      "evidence_hash": "c0e8cf398c9cf142237122df36cf300d17150f1395142a3650456b6fb1783a09",
+      "summary": "허브 채택: 문제 해결자 진단(설계 층) 해결안 A~D·장치 3개 제거",
+      "at": "2026-11-28T12:08:34.764Z",
+      "id": "dee840f5-6e8c-4f7f-85bf-341b01d34372",
+      "type": "joint",
+      "choice": "TASK.md를 부류별 규칙 A~D로 재작성, .pace-last-error·PATH/SystemRoot 탐색·재수집 반복 제거, 264줄 이하, D21·D22 참조",
+      "rounds": 1
+    },
+    {
+      "stage": "pre",
+      "target": "TASK.md",
+      "hash": "40c62053fac335f9e95e618eb8a1d2cf9a5edc2ec08ebfcfd405d505b637bb6e",
+      "evidence": "evidence/troubleshooter-2026-11-28-r2.md",
+      "evidence_hash": "c0e8cf398c9cf142237122df36cf300d17150f1395142a3650456b6fb1783a09",
+      "summary": "허브 채택 공동 시도 1 재기록: 수정본 해시에 결속(첫 기록은 수정 전 해시라 시작되지 않음)",
+      "at": "2026-11-28T12:14:41.665Z",
+      "id": "fe1d0088-0bb7-4312-a44e-955c58cc243e",
+      "type": "joint",
+      "choice": "부류별 규칙 A~D로 재작성한 TASK.md(250줄)로 공동 검토",
+      "rounds": 1
+    },
+    {
+      "stage": "pre",
+      "target": "TASK.md",
+      "hash": "47e2f552deab49a88745a2d28d51b000e239496d9aed8ba62b8896a226cc6dbf",
+      "evidence": "evidence/troubleshooter-2026-11-28-joint2/troubleshooter-2026-11-28-joint2.md",
+      "evidence_hash": "c99ce2cc39ac4898e6bf9e3a5cfd845678c4b2d77178e1e7501b28c5c45482a7",
+      "summary": "허브 공동 시도 2: 문제 해결자 진단(Q1~Q4·지적별 처리) 채택, 지적 줄만 수정·보존 대조표 빈칸 0",
+      "at": "2026-11-28T12:52:45.411Z",
+      "id": "15019579-2882-4847-bb9d-31ffd42e8175",
+      "type": "joint",
+      "choice": "R3 지적 줄 수정본(288줄)으로 공동 검토 R4",
+      "rounds": 1
+    }
+  ],
+  "confirmation_count": 1,
+  "diagnostic_confirmation_count": 0,
+  "confirmations": [
+    {
+      "id": "e94fa635-932a-4092-92aa-6f01eb51195e",
+      "finding": {
+        "id": "F7",
+        "location": "TASK.md:76, TASK.md:110-111, TASK.md:168, TASK.md:203-216"
+      },
+      "source": "review-records/R4.json",
+      "target": "TASK.md",
+      "hash": "4ac9994ecd0e39db87b4af719daf4734a8816e94367445cffa1bc631fca27486",
+      "verdict": "fail",
+      "record": "review-records/R5.json",
+      "diagnosed": false,
+      "cross": true
+    }
+  ],
+  "upper_reviews": [
+    {
+      "id": "af3f081b-82c3-442f-91f7-f8b3fba70c01",
+      "slot": 1,
+      "evidence": "evidence/upper-review-2026-11-28-r5.json",
+      "provider": "anthropic",
+      "cross": false,
+      "cross_unavailable": "상위 검토는 새 맥락의 원인·해결안 대조가 요건이고 R1~R5 독립 검증자는 codex(openai)다. 원인 진단은 작성자·작업자와 다른 새 Anthropic 맥락으로 수행했고, 적용 뒤 확인은 codex 교차 검증으로 받는다."
+    },
+    {
+      "id": "be78cff9-5d6c-458a-8efb-692ea82ba475",
+      "slot": 2,
+      "evidence": "evidence/upper-review-2026-11-28-r6/root-review.json",
+      "provider": "anthropic",
+      "cross": false,
+      "cross_unavailable": "상위 검토는 작성자·작업자와 다른 새 맥락의 원인·해결안 대조가 요건이다. R1~R6 독립 검증자가 codex(openai)이고 이번 원인 대조는 그 판정 원문을 근거로 삼으므로, 판정자와 다른 제공자인 새 Anthropic 맥락에서 수행했다. 적용 뒤 독립 확인은 codex 교차 검증으로 받는다. slot 1과 같은 역할 유형(pace-troubleshooter)이라 slot 1 처방은 사실이 아니라 가설로 놓고 R6 결과로 다시 판정했다."
+    }
+  ],
+  "upper_results": [
+    {
+      "root_review": "af3f081b-82c3-442f-91f7-f8b3fba70c01",
+      "target": "TASK.md",
+      "hash": "9daf723cdd51d1c60f0b7d43726f3a8d71e2c70300c377ca4aa0b94479ee7665",
+      "record": "review-records/R6.json",
+      "verdict": "fail",
+      "cross": true
+    }
+  ],
+  "upper": {
+    "trigger": "d79bdff5-84b5-457e-9b48-e07662f25071",
+    "stage": "pre",
+    "target": "TASK.md",
+    "source": "review-records/R6.json",
+    "hash": "9daf723cdd51d1c60f0b7d43726f3a8d71e2c70300c377ca4aa0b94479ee7665",
+    "contract": "8af360de9f92860f459e22d36cf6de2417eadfb061f4da1d3a6590b3e9ca30cd",
+    "current_contract": "9cb095f726db2eec44fff8707f4002ef445365c569f8282b969b68287e9f5628",
+    "slot": 2
+  },
+  "verdict_summary": "일반 유효 판정 2회, 최신 유효 판정 fail",
+  "review_history": [
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-28T11:35:39.843Z",
+      "target": "TASK.md",
+      "hash": "8de237041b2db09a47e11c180b4463ed65073ef57e041de59ad35c2d46cc8546",
+      "record": "review-records/R1.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F1 [blocking] TASK.md:144 — K-13과 원본 표가 METRICS.md를 생성기 입력에서 제외한다. BACKLOG.md:76의 D1은 이 파일을 읽기로 한 owner 결정이며, BR01_대시보드_데이터_생성.md:15–17,52는 파일 입력과 기존 집계 함수 재사용을 함께 요구한다. PROJECT.md:33도 METRICS를 대조 원본으로 명시한다. 같은 함수를 다시 호출해도 파일의 스냅숏과 같은 값이라는 보장은 없다. 특히 토큰은 기록 모드에서 이전 자료를 이월한다.",
+        "F2 [blocking] TASK.md:132 — P### 기록과 진입 HTML이 있는 저장소에서 기존 백로그 대시보드만 없거나 부분 상태면 자동 갱신은 조용히 생략되고 수동 명령은 실패한다. D21·D22와 BR01의 선행 없음에는 이 제한이 없다. S-14는 제한을 정상 결과로 고정한다.",
+        "F6 [blocking] TASK.md:101 — 같은 결정을 바로 재기록하면 이미 결정 표에 행이 있으므로 PROJECT.md 복구 쓰기가 일어나지 않는다. 최초 결정은 log.jsonl도 바꾸고 새 프로젝트는 목록을 바꾼다. 따라서 S-5는 결정 표만 복구하는 경로의 연결 누락이나 PROJECT.md 값 반영 누락을 잡지 못한다.",
+        "F7 [blocking] TASK.md:105 — S-9는 main에서 역할 파일을 만든다. 미병합 프로젝트의 팀 측정은 소유 worktree의 팀 파일을 읽으므로 main에만 생긴 역할은 그 프로젝트의 미사용 역할 후보를 바꾸지 않는다. 영향을 받는 main 소유 프로젝트나 교차 체크아웃 해석이 픽스처에 지정되지 않았다.",
+        "F8 [blocking] TASK.md:113 — 도출 함수에 배열을 직접 넣으면 실제 생성기가 타임스탬프순으로 정렬하는 기존 readEvents를 사용해도 S-17은 통과한다. 메모의 questionWait도 집계 경로에서는 정렬된 readEvents 결과를 받으므로 물리 파일 순서와 항상 같지 않다.",
+        "F9 [blocking] TASK.md:117-120 — S-21은 전체 모드 totals만 대조하고 S-23은 형식만 검사한다. 기록 모드가 토큰을 다시 세거나, 값은 이월하면서 tokens.at를 덮거나, KPI에는 다른 값을 내보내도 시험이 통과한다. K-7의 단일 토큰 원천과 자료 계약의 KPI 출력 토큰·호출 지표·팀 역할별 토큰이 어떻게 구별되는지도 불명확하다."
+      ]
+    },
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-28T11:46:32.074Z",
+      "target": "TASK.md",
+      "hash": "03086173b933d6fbc05fd645cbd60c1485e55d87153311f7475d530873000f77",
+      "record": "review-records/R2.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F1 [blocking] TASK.md:147, TASK.md:184, TASK.md:281 — 직전 F10의 쓰기 유무 문제를 고쳤지만, 여러 원본을 쓰는 함수의 첫 성공 지점과 이후 실패가 여전히 분리돼 있지 않다. newBrief는 BR 파일을 먼저 게시한 뒤 BACKLOG.md를 쓴다. 표에 적힌 함수 뒤에 한 번만 표시하면 두 번째 쓰기가 실패할 때 첫 원본 변경을 잃는다. S-11에 든 예시 역시 실제 분기와 반대다. 사건 기록 실패 시 agentEvent는 PROJECT.md를 쓰지 않는다.",
+        "F2 [blocking] TASK.md:157 — 직전 F8 이후 S-21이 정상 생성기를 타지만, A·B의 실제 파일 행 순서가 각자의 ts 순서와 충돌해야 한다는 조건이 없다. 두 파일을 각각 이미 정렬된 상태로 쓰면 파일 순서를 그대로 소비하는 결함도 A≠B와 독립 기대를 만족한다. 같은 ts의 C도 그 결함을 걸러내지 못한다.",
+        "F3 [blocking] TASK.md:161-162, TASK.md:232 — 직전 F9의 이월 값과 tokens.at 검사는 추가됐다. 그러나 KPI 출력 토큰을 첫 생성에서 독립 기대값에 맞춰 확인하지 않고, 수동 갱신 뒤에도 KPI가 새 토큰을 따라가는지 보지 않는다. KPI만 항상 0을 내보내는 구현이 S-26의 보존 비교를 통과할 수 있다. S-25도 시간·토큰 총량 비교가 KPI 필드를 관측한다고 명시하지 않는다.",
+        "F4 [blocking] TASK.md:153-155, TASK.md:194 — S-17의 data.js 디렉터리 충돌은 새 K-16의 사전 검사에서 끝난다. S-18도 사전 거부를 시험하고 S-19는 실패 파일의 존재만 본다. 실제 임시 파일 쓰기나 게시가 실패했을 때 원 명령의 결과가 바뀌거나 잔여 파일로 Git 상태가 달라지는 결함을 검출하는 비교가 없다.",
+        "F5 [blocking] TASK.md:192, TASK.md:194, TASK.md:336-346 — 기존 data.js의 사전 보존 검사는 추가됐다. 새 .pace-last-error는 실패 때 쓰고 다음 성공 때 지우지만, 이 파일에 대한 소유·추적 검사나 안전 검사 실패 시 기록 금지가 없다. K-16의 쓰지 않는다는 조건과 K-14의 실패 파일 쓰기가 충돌한다.",
+        "F6 [blocking] TASK.md:216-221 — 진입 HTML 링크 검사는 보완됐다. 실행 파일 자체는 Linux에서 상속 PATH로 찾고 Windows에서 상속 SystemRoot를 사용하며, 신뢰된 시스템 위치인지 확인하는 조건이 없다. S-14는 주입 실행기에 전달된 명령과 HTML 인자만 비교하므로 실제 실행 파일 선택의 안전성을 증명하지 못한다.",
+        "F7 [blocking] TASK.md:193, TASK.md:205-208 — 새 잠금 규칙은 수동 요청의 자체 게시와 해제 전후 확인을 정의한다. 그러나 call-hook이 잠금 보유자가 되면 게시 직전마다 다른 기록 요청이 도착하는 동안 같은 프로세스가 계속 저장소 전체 수집을 반복한다. K-15의 단일 저장소 실측과 S-31의 요청 1회로는 기존 훅 제한을 지킨다는 결론을 낼 수 없다."
+      ]
+    },
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-28T12:17:36.145Z",
+      "target": "TASK.md",
+      "hash": "40c62053fac335f9e95e618eb8a1d2cf9a5edc2ec08ebfcfd405d505b637bb6e",
+      "record": "review-records/R3.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F1 [blocking] TASK.md:78-87 — S-4~S-10에서 이전에 명시했던 행별 generatedAt 전진 관측이 빠졌다. 공통 조건은 픽스처의 전후 값을 다르게 설정하라고 하지만, 각 시험이 자료 기준 시각을 비교하도록 하지는 않는다. S-1도 행 ID·경로·종류·쓰기 지점을 비교한다는 이전 명시를 잃었다.",
+        "F2 [blocking] TASK.md:93-94, TASK.md:109 — 수동 재생성 시험이 백로그 값 변화와 게시 뒤 열기는 보지만, 이전 시험에 있던 generatedAt 전진 확인을 삭제했다. 기준 시각이 낡은 자료를 다시 게시해도 통과한다.",
+        "F3 [blocking] TASK.md:88, TASK.md:118, TASK.md:160 — S-11③은 done 루프의 두 번째 쓰기를 실패시키지만 첫 성공 파일이 대시보드 원본임을 보장하지 않는다. 일반 진행 태스크에서 첫 파일은 TASK.md이고 두 번째가 PROJECT.md다. 허용 변경 증거가 있어도 그 증거 파일이 앞에 추가될 뿐이다. 실패 지표가 별도로 기록되므로 재생성 횟수만으로는 done 루프의 원본 표시 누락을 잡을 수 없다.",
+        "F4 [blocking] TASK.md:124-129, TASK.md:151, TASK.md:165 — C는 K-16 사전 검사를 전부 통과한 뒤에만 디렉터리와 .gitignore를 만들 수 있게 한다. K-16은 쓰기 전에 check-ignore로 제외 확인을 요구한다. 제외 규칙과 자료 디렉터리가 모두 없는 첫 실행에서는 이 순서로 제외 확인을 통과할 수 없다.",
+        "F5 [blocking] TASK.md:96, TASK.md:130, TASK.md:165 — 새 .lock의 자동 제거는 PID가 죽었고 읽은 내용이 같으면 허용된다. K-16의 미추적·소유 확인은 data.js에만 적용되고 S-19는 잠금 링크만 검사한다. 내용 비교와 삭제 사이에 다른 PACE 프로세스가 잠금을 교체하는 경우도 직렬화되지 않는다.",
+        "F6 [blocking] TASK.md:108-110, TASK.md:141-145, TASK.md:249 — 보유자가 기록을 읽은 뒤 잠금을 5초 넘게 들면, 그동안 성공한 최신 기록 명령은 포기하고 보유자는 이전 스냅숏을 게시한다. 두 명령이 끝나고 추가 요청이 없으면 D21의 마지막 기록이 빠진 채 남는다. S-33은 이 경로를 검출해 거부하는 대신 종료·경고만으로 통과시킨다.",
+        "F7 [blocking] TASK.md:110, TASK.md:143, TASK.md:164 — 5초 대기 제한은 잠금 획득 뒤 실행되는 생성에 적용되지 않는다. 한 저장소의 약 1초 실측과 잠금을 끝내 얻지 못하는 S-33은 훅의 10초 한도를 증명하지 못한다. 재사용하는 worktree 조회와 통계용 Git 조회에는 별도 제한이 있어 전체 훅 한도를 넘을 수 있다.",
+        "F8 [blocking] TASK.md:100-101, TASK.md:194-197 — 새 간트 규칙에서 질문 대기 시작 사건의 escalation이 빠졌다. 같은 사건이 막힘 표시와 기존 대기 시간 집계에는 들어가지만 간트에는 나타나지 않는다. S-23·24는 escalation이 들어간 경우를 요구하지 않는다.",
+        "F9 [blocking] TASK.md:94, TASK.md:134-137 — 진입 HTML에 대해 실경로가 기대 경로와 일치해야 한다는 조건과 최종 경로 자체의 명시적 링크 거부가 빠졌다. main 내부의 다른 일반 파일을 가리키는 링크는 조상 링크와 외부 링크 검사만으로 거부되지 않는다.",
+        "F10 [blocking] TASK.md:89, TASK.md:118-120, TASK.md:250 — A는 새 파일의 배타 생성 전에 표시하지만, 원본이 전혀 바뀌지 않아도 갱신되는 예외는 추가 쓰기 실패 한 가지로만 기록한다. 기존 팀 파일을 건드리지 않고 실패한 새 파일 생성도 재생성할 수 있으며, 재생성은 generatedAt과 열린 구간의 기준 시각을 바꾼다."
+      ]
+    },
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-28T12:55:12.964Z",
+      "target": "TASK.md",
+      "hash": "47e2f552deab49a88745a2d28d51b000e239496d9aed8ba62b8896a226cc6dbf",
+      "record": "review-records/R4.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F1 [blocking] TASK.md:88, TASK.md:93, TASK.md:124 — S-6②에서 done의 BR 쓰기 뒤 표시를 제거해도 뒤따르는 BACKLOG 쓰기가 같은 backlog 행을 표시한다. 명령 끝의 행 ID 집합과 게시된 BR 상태가 모두 기대와 같으므로, S-6이 검출한다고 적은 결함을 놓친다. S-11③은 BR 쓰기 전에 실패하므로 두 쓰기 사이를 검증하지 않는다.",
+        "F4 [blocking] TASK.md:113, TASK.md:169-173 — S-31은 수동 명령 A가 토큰 집계를 끝낸 뒤 홈 토큰을 추가하는데도 A가 새 값을 게시해야 한다고 요구한다. B는 직전 토큰을 이월하고 A는 폐기 후 본문만 다시 수집한다. 설계를 지키는 구현에는 추가 토큰을 읽는 경로가 없다.",
+        "F5 [blocking] TASK.md:115, TASK.md:174-178, TASK.md:200 — Q4는 준비·수집·게시 전체의 절대 기한을 약속하지만, 구체적인 중단 장치는 수집 Git과 프로젝트 사이 확인에 붙는다. S-33도 수집의 git log만 늦춘다. K-16의 사전 조회를 기한 밖에 둬도 S-33은 통과할 수 있다. 인용한 선례의 localGit에는 timeout이 없다.",
+        "F6 [blocking] TASK.md:94, TASK.md:124-126, TASK.md:207 — 쓰기 실패를 재생성 계기로 삼으면서 자료의 값은 그대로라고 가정한다. 수집 범위에는 실패한 쓰기의 원본 외에 아직 반영하지 않은 PACE 밖 변경도 들어 있다. 열린 구간을 계산하는 기준 시각도 바뀐다. 실패한 원본 쓰기 뒤에 합의 경계를 넘는 갱신이 일어나는지를 S-12는 확인하지 않는다.",
+        "F7 [blocking] TASK.md:76, TASK.md:110-111, TASK.md:168, TASK.md:203-216 — Q2와 갱신 관측은 게시된 data.js에서 순번을 읽어야 하지만 자료 계약에는 순번의 위치나 형식이 없다. 새 계약 시험은 알 수 없는 최상위 키를 거부한다. 게시본 순번을 어떤 계약으로 읽고, 누락되거나 깨졌을 때 어떻게 판정할지 예시와 시험에 연결되지 않았다."
+      ]
+    },
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-28T13:44:46.917Z",
+      "target": "TASK.md",
+      "hash": "4ac9994ecd0e39db87b4af719daf4734a8816e94367445cffa1bc631fca27486",
+      "record": "review-records/R5.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F7 [blocking] TASK.md:124-126, TASK.md:195, TASK.md:203-204 — S-28은 유효한 seq가 든 예시를 명시적으로 요구하지 않고, 안전한 정수의 상한을 넘은 값도 시험하지 않는다. 계약표에 자리와 누락 판정이 생겼어도, 검사기가 그 자리를 받아들이며 약속한 범위로 제한하는지 증명할 수 없다.",
+        "F8 [blocking] TASK.md:82, TASK.md:118, TASK.md:169-170 — S-39는 네 하위 명령의 지연만 관측한다. 재사용하는 목록 수집에는 for-each-ref와 브랜치 대체 경로의 show도 있다. 또한 지연 종료를 관측해도 주입한 200ms가 호출에 전달됐는지, 코드에 고정한 200ms가 우연히 맞았는지 구별할 수 없다.",
+        "F9 [blocking] TASK.md:103-106, TASK.md:190, TASK.md:233-250 — S-15는 기록된 경로만 표와 비교한다. InputSnapshot은 읽기를 가로채지 않으며 호출자가 넣은 경로만 보관한다. 생성기나 재사용 함수가 추적 호출 없이 입력을 읽어도 기록된 경로가 모두 표에 맞으면 시험이 통과한다."
+      ]
+    },
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-28T14:12:37.299Z",
+      "target": "TASK.md",
+      "hash": "9daf723cdd51d1c60f0b7d43726f3a8d71e2c70300c377ca4aa0b94479ee7665",
+      "record": "review-records/R6.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F2 [blocking] TASK.md:103-106, TASK.md:123, TASK.md:148-152, TASK.md:176 — 잠금 부모와 직렬 실행 순서는 수정됐다. S-36 순서 1은 B의 시작과 게시 0회만 관측하므로, A가 멈춘 동안 B가 잠금 경합 지점에 실제로 도달했는지 구별하지 못한다. 순서 2도 B 게시 전에 A가 어디까지 진행해야 하는지 정하지 않아 순차 실행으로 통과할 수 있다.",
+        "F8 [blocking] TASK.md:88, TASK.md:126, TASK.md:179-181; src/project/harness.ts:80-97; src/project/metrics.ts:99-105 — S-39는 열거에서 빠졌던 for-each-ref와 show를 대상에 넣고 고정 한도와 주입값을 구별할 수 있게 했다. 그러나 직접 호출 구간의 종료 시간 범위만 관측하므로 각 Git 호출에 전달된 값과 수동 명령에서의 전달 연결을 증명하지 못한다. 기준 실행에 나온 호출만 대상으로 삼으므로, 사건이 없어 gitTime으로 대체되는 분기에 도달하는 조건도 필요하다.",
+        "F9 [blocking] TASK.md:84, TASK.md:107, TASK.md:113-114, TASK.md:249-259; src/core/input-snapshot.ts:18-48 — S-15는 추적 밖 입력을 출력 비교로 찾으려 하지만 기존 파일에는 바이트를 덧붙이기만 한다. 표 밖 파일의 존재나 첫 레코드를 읽어 결과를 바꾸는 결함은 그 변형을 지나도 같은 출력을 낼 수 있다. 또한 PROJECT.md와 팀 정의처럼 두 행에 걸치는 파일은 한 행을 빼도 다른 행 패턴에 맞으므로, 지시된 행별 음성 대조에서 해당 파일이 변형 대상이 되지 않는다."
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "type": "call",
+      "at": "2026-11-28T11:32:58.450Z",
+      "target": "TASK.md",
+      "kind": "task",
+      "call_id": "9ad405e5-20b0-49b2-8a63-f1ca2fe324ff",
+      "from": "REVIEW-LOG.jsonl"
+    },
+    {
+      "type": "call",
+      "at": "2026-11-28T11:44:05.146Z",
+      "target": "TASK.md",
+      "kind": "task",
+      "call_id": "bf8e740f-288f-4d26-88fa-82ca812dd786",
+      "from": "REVIEW-LOG.jsonl"
+    }
+  ],
+  "diagnoses": [
+    {
+      "type": "diagnosis",
+      "at": "2026-11-28T13:42:27.066Z",
+      "target": "TASK.md",
+      "layer": "planning",
+      "summary": "공동 시도 2 진단(허브 호출 troubleshooter) — 원인은 BR01 범위 폭(갱신 장치 하위 체계), owner A-1 BR01 분할(D27)로 처리",
+      "file": "/Volumes/Data/AIStudio/workspace/pace.wt/P017/projects/P017_261128_프로젝트_대시보드와_E2E_시나리오_뷰어/tasks/T01_대시보드_데이터_생성/evidence/troubleshooter-2026-11-28-joint2/troubleshooter-2026-11-28-joint2.md",
+      "recovery_id": "d79bdff5-84b5-457e-9b48-e07662f25071",
+      "recovery_evidence": {
+        "source": "review-records/R4.json",
+        "evidence_hash": "c99ce2cc39ac4898e6bf9e3a5cfd845678c4b2d77178e1e7501b28c5c45482a7"
+      },
+      "from": "REVIEW-LOG.jsonl"
+    }
+  ],
+  "voids": [],
+  "finding_assessments": [
+    {
+      "finding": "F2 [blocking] TASK.md:103-106, TASK.md:123, TASK.md:148-152, TASK.md:176 — 잠금 부모와 직렬 실행 순서는 수정됐다. S-36 순서 1은 B의 시작과 게시 0회만 관측하므로, A가 멈춘 동안 B가 잠금 경합 지점에 실제로 도달했는지 구별하지 못한다. 순서 2도 B 게시 전에 A가 어디까지 진행해야 하는지 정하지 않아 순차 실행으로 통과할 수 있다.",
+      "decision": null,
+      "reason": null
+    },
+    {
+      "finding": "F8 [blocking] TASK.md:88, TASK.md:126, TASK.md:179-181; src/project/harness.ts:80-97; src/project/metrics.ts:99-105 — S-39는 열거에서 빠졌던 for-each-ref와 show를 대상에 넣고 고정 한도와 주입값을 구별할 수 있게 했다. 그러나 직접 호출 구간의 종료 시간 범위만 관측하므로 각 Git 호출에 전달된 값과 수동 명령에서의 전달 연결을 증명하지 못한다. 기준 실행에 나온 호출만 대상으로 삼으므로, 사건이 없어 gitTime으로 대체되는 분기에 도달하는 조건도 필요하다.",
+      "decision": null,
+      "reason": null
+    },
+    {
+      "finding": "F9 [blocking] TASK.md:84, TASK.md:107, TASK.md:113-114, TASK.md:249-259; src/core/input-snapshot.ts:18-48 — S-15는 추적 밖 입력을 출력 비교로 찾으려 하지만 기존 파일에는 바이트를 덧붙이기만 한다. 표 밖 파일의 존재나 첫 레코드를 읽어 결과를 바꾸는 결함은 그 변형을 지나도 같은 출력을 낼 수 있다. 또한 PROJECT.md와 팀 정의처럼 두 행에 걸치는 파일은 한 행을 빼도 다른 행 패턴에 맞으므로, 지시된 행별 음성 대조에서 해당 파일이 변형 대상이 되지 않는다.",
+      "decision": null,
+      "reason": null
+    }
+  ]
+}

@@ -1,0 +1,293 @@
+{
+  "ran": true,
+  "cross": true,
+  "verifier": "codex",
+  "result": {
+    "text": "**첫 독립 판정 · 목표 달성 미달.** 현재 계획으로는 owner가 요구한 프로젝트별 현황의 최신성을 증명할 수 없다. SC01용 자료를 만들고 미병합 worktree를 포함한다는 목적은 상위 목적과 맞는다. 그러나 백로그 대시보드가 초기화되지 않은 저장소에서는 기록 후 갱신이 생략되고, `METRICS.md`는 합의된 입력에서 빠지며, 잠금이 경합하면 수동 재생성과 기록 후 갱신의 결과를 보장하지 못한다. 이 판정은 TASK 설계의 증명 능력에 대한 것이다. 구현 결과는 미확인이다. 근거는 `PROJECT.md:32–37`, `BACKLOG.md:76–97`, `BR01_대시보드_데이터_생성.md:14–42,59–70`이다.\n\n**올릴 단계 · 태스크 설계와 백로그 합의.** 쓰기 안전성, 갱신 연결, 동시 실행, 시험 검출력은 합의된 동작을 충족하도록 TASK 설계에서 바로잡는 사안이다. K-13의 원본 제외와 K-1의 초기화 제한을 유지하려면 허브가 owner에게 A-1 결정을 올려야 한다. `collectDashboard` 재사용은 설계 선택이지만 D1의 입력을 제외하는 것은 합의 범위를 바꾼다. 기존 계약을 유지하면서 이를 바로잡는 데 새 승인은 필요하지 않다. D22의 토큰 예외는 BACKLOG에 기록된 owner 결정을 적용한다. 근거는 `skills/pace-project-dev/references/decision-rights.md:5–15`이다.\n\n**검토 맥락.** 1단계 검토 주체는 Codex(OpenAI)다. 이 호출에서 작성자와 별도로 판단했으며 작성자 제공자와의 교차 여부는 미확인이다. 호스트가 제공한 맥락은 요청의 owner 인용, TASK 원문, AGENTS 지침, 환경 정보였다. 자동 부트 출력과 메모리 본문은 노출되지 않았다. 저장소에서 TASK, PROJECT, BR01, BACKLOG, `docs/{README,DASHBOARD,SECURITY}.md`, `.pace/test-map.json`, pace-project-dev 스킬과 `decision-rights.md`·`reviewer.md`·`security.md`, 그리고 JSON 지적에 인용한 코드 및 관련 기록 호출부를 읽었다. BACKLOG 키워드 검색이 결정 이력 일부까지 반환했고 PROJECT 검색에도 결정 메모 일부가 포함됐다. 해당 이력은 판정 근거에서 제외했다. 작성자 마감이나 별도 이전 검토·대응 문서는 열지 않았다. 파일 수정과 재현 실행 없이 정적으로 대조했다. 2단계 호스트 검토는 미실행이다.\n\n```pace-review\n{\n  \"version\": 2,\n  \"findings\": [\n    {\n      \"id\": \"F1\",\n      \"severity\": \"blocking\",\n      \"category\": \"scope\",\n      \"location\": \"TASK.md:144\",\n      \"scenario\": \"K-13과 원본 표가 METRICS.md를 생성기 입력에서 제외한다. BACKLOG.md:76의 D1은 이 파일을 읽기로 한 owner 결정이며, BR01_대시보드_데이터_생성.md:15–17,52는 파일 입력과 기존 집계 함수 재사용을 함께 요구한다. PROJECT.md:33도 METRICS를 대조 원본으로 명시한다. 같은 함수를 다시 호출해도 파일의 스냅숏과 같은 값이라는 보장은 없다. 특히 토큰은 기록 모드에서 이전 자료를 이월한다.\",\n      \"reproduction\": \"src/cli.ts:817–827과 src/project/metrics-report.ts:139–146을 정적으로 대조한다. METRICS.md를 쓰는 stats --write 경로를 TASK.md:207이 제외하므로 이 원본의 쓰기·재생성·값 관측이 S-1~S-11에서 빠진다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"goal\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F2\",\n      \"severity\": \"blocking\",\n      \"category\": \"scope\",\n      \"location\": \"TASK.md:132\",\n      \"scenario\": \"P### 기록과 진입 HTML이 있는 저장소에서 기존 백로그 대시보드만 없거나 부분 상태면 자동 갱신은 조용히 생략되고 수동 명령은 실패한다. D21·D22와 BR01의 선행 없음에는 이 제한이 없다. S-14는 제한을 정상 결과로 고정한다.\",\n      \"reproduction\": \"TASK.md:93,110,132를 BACKLOG.md:88,96–97 및 BR01_대시보드_데이터_생성.md:14,26–36과 대조한다. src/project/dashboard-layout.ts:33–50의 complete 판정은 별도 백로그 진입점과 자료를 본다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"goal\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F3\",\n      \"severity\": \"blocking\",\n      \"category\": \"design\",\n      \"location\": \"TASK.md:139-140\",\n      \"scenario\": \"잠금 경합 시 재생성 요청의 종류와 완료 조건이 정의되지 않았다. 기록 모드가 잠금을 잡은 동안 수동 요청이 같은 표지만 남기면 전체 집계가 실행되지 않거나 수동 명령이 낡은 자료를 열 수 있다. 기록 요청도 보유자의 마지막 재수집 이후 도착하거나 잠금 실패 확인 뒤 표지 쓰기가 늦어지면 누가 새 자료를 게시할지 정해져 있지 않다. S-25의 기록 명령 1회 경합은 이 경우들을 검출하지 않는다.\",\n      \"reproduction\": \"격리 시험에서 수집·잠금 해제·표지 게시를 각각 멈출 수 있게 한다. 기록 모드 보유 중 수동 요청을 넣고 해당 편집과 새 토큰이 게시된 뒤 열리는지 확인한다. 이어서 보유자의 재수집 중 및 잠금 실패 관측 직후에 기록 요청을 겹쳐 마지막 기록이 추가 명령 없이 반영되는지 확인한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"goal\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F4\",\n      \"severity\": \"blocking\",\n      \"category\": \"design\",\n      \"location\": \"TASK.md:249-257\",\n      \"scenario\": \"일반 파일이라는 확인만 거친 뒤 교체하고 Git 제외 여부를 검사하면, 이미 추적되거나 사용자가 만든 data.js가 원자 교체에 성공한 시점에 기존 바이트가 사라진다. 이후 새 파일을 삭제해도 복구되지 않는다. S-15의 디렉터리 충돌은 일반 파일 교체 경로에 도달하지 않는다.\",\n      \"reproduction\": null,\n      \"confidence\": \"high\",\n      \"impact\": \"data_loss\",\n      \"safety_path\": {\n        \"input\": \"백로그 대시보드가 complete이고 새 data.js 경로에 기존 추적 일반 파일 또는 사용자 소유 일반 파일이 있는 저장소.\",\n        \"reached\": \"TASK.md:145,250–253의 일반 파일 검사, 임시 파일 rename, 쓰기 후 check-ignore 순서. 기존 로더는 src/project/dashboard-layout.ts:148–173에서 소유와 추적 여부를 먼저 검사한다.\",\n        \"result\": \"기존 파일을 덮거나, 제외 확인 실패 뒤 교체된 파일을 삭제할 수 있다. 미커밋 사용자 바이트는 Git에서 복원할 수 없다.\"\n      }\n    },\n    {\n      \"id\": \"F5\",\n      \"severity\": \"blocking\",\n      \"category\": \"design\",\n      \"location\": \"TASK.md:140\",\n      \"scenario\": \"화면 열기는 기존 파일 여부와 고정 인자만 정한다. 쓰기 경로에 둔 링크·파일 종류 거부가 opener에도 적용된다는 조건, 지원 플랫폼별 실행 대상·인자의 검증, 실행 실패 처리가 없다. S-13은 주입 함수로 넘어간 문자열만 보므로 실행 경계의 거부 누락을 검출하지 못한다.\",\n      \"reproduction\": null,\n      \"confidence\": \"high\",\n      \"impact\": \"security\",\n      \"safety_path\": {\n        \"input\": \"고정 진입 HTML 위치가 저장소 밖 파일을 가리키는 링크인 임시 픽스처.\",\n        \"reached\": \"TASK.md:109–110,140의 존재 분기에서 운영체제 opener 호출까지. TASK.md:249–253은 쓰기 위치를 다루며, src/project/dashboard.ts:13–19는 기존 진입 HTML에도 링크와 일반 파일 검사를 적용한다.\",\n        \"result\": \"계획대로 존재만 확인하는 구현은 저장소 밖 대상을 운영체제에 넘겨 열 수 있다. 실제 opener를 실행하지 않고 실행기 주입으로 거부와 호출 0회를 검증할 수 있다.\"\n      }\n    },\n    {\n      \"id\": \"F6\",\n      \"severity\": \"blocking\",\n      \"category\": \"detection\",\n      \"location\": \"TASK.md:101\",\n      \"scenario\": \"같은 결정을 바로 재기록하면 이미 결정 표에 행이 있으므로 PROJECT.md 복구 쓰기가 일어나지 않는다. 최초 결정은 log.jsonl도 바꾸고 새 프로젝트는 목록을 바꾼다. 따라서 S-5는 결정 표만 복구하는 경로의 연결 누락이나 PROJECT.md 값 반영 누락을 잡지 못한다.\",\n      \"reproduction\": \"src/project/event-log.ts:159–176을 따라 사건을 그대로 둔 상태에서 결정 표의 해당 행만 제거하고 자료의 복구 전 값을 고정한다. 동일 결정을 한 번 기록해 log.jsonl은 그대로이고 PROJECT.md 행과 그 행에 대응하는 main 자료 값이 복구되는지 확인한다. TASK.md:157–162에는 결정 표에서 읽은 관측 필드도 명시돼 있지 않다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"T-1\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F7\",\n      \"severity\": \"blocking\",\n      \"category\": \"observable\",\n      \"location\": \"TASK.md:105\",\n      \"scenario\": \"S-9는 main에서 역할 파일을 만든다. 미병합 프로젝트의 팀 측정은 소유 worktree의 팀 파일을 읽으므로 main에만 생긴 역할은 그 프로젝트의 미사용 역할 후보를 바꾸지 않는다. 영향을 받는 main 소유 프로젝트나 교차 체크아웃 해석이 픽스처에 지정되지 않았다.\",\n      \"reproduction\": \"src/cli.ts:1058–1061, src/team/store.ts:10–20, src/project/metrics-report.ts:81–86, src/project/team-metrics.ts:338–359를 대조한다. 미병합 프로젝트만 있는 S-9에서 main에 새 역할을 만든 뒤 worktree 팀 원본과 자료의 후보 값을 비교한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"T-1\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F8\",\n      \"severity\": \"blocking\",\n      \"category\": \"detection\",\n      \"location\": \"TASK.md:113\",\n      \"scenario\": \"도출 함수에 배열을 직접 넣으면 실제 생성기가 타임스탬프순으로 정렬하는 기존 readEvents를 사용해도 S-17은 통과한다. 메모의 questionWait도 집계 경로에서는 정렬된 readEvents 결과를 받으므로 물리 파일 순서와 항상 같지 않다.\",\n      \"reproduction\": \"src/project/event-log.ts:85–99와 src/project/metrics.ts:64–77,85–90을 대조한다. 같은 사건 집합을 서로 다른 파일 순서로 쓴 두 log.jsonl을 정상 생성 진입점으로 읽힌다. 타임스탬프 정렬을 적용한 결함에서 두 자료가 같아져 시험이 실패하는지 확인한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"T-4\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F9\",\n      \"severity\": \"blocking\",\n      \"category\": \"detection\",\n      \"location\": \"TASK.md:117-120\",\n      \"scenario\": \"S-21은 전체 모드 totals만 대조하고 S-23은 형식만 검사한다. 기록 모드가 토큰을 다시 세거나, 값은 이월하면서 tokens.at를 덮거나, KPI에는 다른 값을 내보내도 시험이 통과한다. K-7의 단일 토큰 원천과 자료 계약의 KPI 출력 토큰·호출 지표·팀 역할별 토큰이 어떻게 구별되는지도 불명확하다.\",\n      \"reproduction\": \"수동 생성으로 0이 아닌 토큰과 집계 시각을 고정한다. 가짜 홈의 토큰 기록을 새로 추가하고 정상 PACE 기록 명령을 한 번 실행해 generatedAt과 기록 값만 전진하고 홈 집계 값·tokens.at 및 대응 KPI는 보존되는지 본다. 이어 수동 재생성 한 번으로 새 집계 값과 시각이 반영되는지 본다. 근거는 BACKLOG.md:97, TASK.md:138,158–163 및 src/project/team-metrics.ts:346–349,378이다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"goal\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F10\",\n      \"severity\": \"blocking\",\n      \"category\": \"design\",\n      \"location\": \"TASK.md:137\",\n      \"scenario\": \"쓰기 여부 대신 함수 호출이나 CLI 분기 진입으로 표시를 만드는 설계는 D22의 갱신 경계를 넘는다. 실패하여 원본을 건드리지 않은 CLI 입력에서도 S-10이 갱신 표시를 요구한다. 원본 표가 log 행에 포함한 pace test 신호는 프로젝트 로그가 아닌 Git worktree 메타데이터에 쓰며, syncTeam도 팀 정의 원본 대신 native 생성물을 쓴다. 반대로 실제 팀 입력인 구형 .pace/team/*.md가 표에서 빠졌다.\",\n      \"reproduction\": \"TASK.md:106,196,202와 src/test-runner/signals.ts:28–48, src/team/sync.ts:43–49,72–80, src/team/store.ts:62–82를 대조한다. 실제 원본 쓰기·부분 쓰기·쓰기 없는 실패를 구별하고, 원본을 바꾸지 않는 신호·동기화에서 generatedAt 보존을 확인한다. 구형 팀 정의 픽스처도 입력 대조에 포함한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"goal\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F11\",\n      \"severity\": \"should_fix\",\n      \"category\": \"detection\",\n      \"location\": \"TASK.md:111-112\",\n      \"scenario\": \"S-15가 두 실행의 로그 바이트를 비교하지만 기존 agentEvent는 자체 벽시계를 쓴다. 생성기 시계만 주입하면 올바른 구현도 실패할 수 있다. S-16은 유효 입력으로 호출 기록이 실제로 추가되고 실패 지점까지 도달했는지 확인하지 않아 훅이 바로 종료해도 통과한다. 잠금 무대기와 별개로 훅 경로의 성공 생성 자체도 저장소 전체를 동기 수집하며 기존 호스트에는 10초 제한이 있다.\",\n      \"reproduction\": \"src/project/event-log.ts:147, src/agent/call-hook.ts:100–125,142–161, src/setup/install.ts:615–624를 대조한다. 원본 사건 시각을 두 실행에서 고정하고 훅의 호출 추가와 실패 지점 도달을 관측한다. 기록 없는 call-id의 정상 stdout·종료 계약과 유효 call-hook 경로의 무출력·완료 시간도 각각 확인한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"T-3\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F12\",\n      \"severity\": \"should_fix\",\n      \"category\": \"scope\",\n      \"location\": \"TASK.md:133\",\n      \"scenario\": \"data.js 선택은 BR01과 맞지만, K-2는 BACKLOG.md:107에 남은 A1의 Orca·기본 브라우저 관측을 생략한다. 현재 선택의 타당성과 fetch 차단 가정의 검증 상태는 별개다.\",\n      \"reproduction\": \"BACKLOG.md:107과 TASK.md:77,133을 대조한다. A1의 관측을 수행하거나 추정 상태와 검증을 넘길 단계를 계획에 기록한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"minor\",\n      \"safety_path\": null\n    }\n  ],\n  \"criteria\": [\n    {\n      \"id\": \"T-1\",\n      \"state\": \"absent\",\n      \"observation\": \"TASK.md:83,97–108의 표·상수 대조와 시나리오 등록 검사는 명시돼 있다. 다만 합의된 METRICS 원본과 값 관측이 빠지고 PROJECT.md 단독 복구와 팀 정의 갱신을 지정된 픽스처로 입증할 수 없다.\"\n    },\n    {\n      \"id\": \"T-2\",\n      \"state\": \"present\",\n      \"observation\": \"TASK.md:84,109는 미결 직접 편집 뒤 수동 명령 1회를 실행하고 해당 값, generatedAt, main 진입 HTML 절대 경로 및 1회 호출을 관측한다. 이 관측은 초기화된 비경합 픽스처에 한정된다.\"\n    },\n    {\n      \"id\": \"T-3\",\n      \"state\": \"present\",\n      \"observation\": \"TASK.md:85,111은 실패 주입 유무를 비교해 종료 코드·stdout·log.jsonl과 두 체크아웃 status를 관측한다. 로그 시각 고정과 실제 훅 실패 도달 관측을 보완해야 한다.\"\n    },\n    {\n      \"id\": \"T-4\",\n      \"state\": \"absent\",\n      \"observation\": \"TASK.md:86,113–116,174–190에 문서 규칙과 독립 기댓값을 적은 배열 시험이 있다. 정상 파일 읽기 경로가 사건 순서를 바꾸면 실패해야 한다는 관측이 빠졌다.\"\n    },\n    {\n      \"id\": \"T-5\",\n      \"state\": \"present\",\n      \"observation\": \"TASK.md:87,117은 미병합·병합 프로젝트를 각각 확인하고 동일 홈·환경·시계로 기존 collectDashboard의 시간·토큰 총량과 비교한다. 기록 모드 토큰 이월은 별도 D22 검증이 필요하다.\"\n    },\n    {\n      \"id\": \"T-6\",\n      \"state\": \"present\",\n      \"observation\": \"TASK.md:88,118–120,154–168은 정상 예시, 필수 키 삭제·형 오류·알 수 없는 최상위 키 거부, generatedAt과 선택 키 세 개의 부재 의미를 관측한다.\"\n    },\n    {\n      \"id\": \"T-7\",\n      \"state\": \"present\",\n      \"observation\": \"TASK.md:89,122,223–227,233–257은 검사 단위, 정의서 두 행, 보안 체크리스트별 설계 메모의 확인 방법을 명시한다. 체크리스트 존재와 개별 통제의 충분성은 별도 판정이다.\"\n    }\n  ],\n  \"permission\": {\n    \"mode\": \"probe\",\n    \"paths\": [],\n    \"protected\": []\n  }\n}\n```\n\nfail",
+    "agent": "codex",
+    "mode": "p",
+    "model": {
+      "value": "gpt-6.2-sol",
+      "source": "reported"
+    },
+    "reported_effort": "none",
+    "provider": {
+      "value": "openai",
+      "source": "reported"
+    },
+    "access": "read-only",
+    "enforcement": "codex exec --sandbox read-only + --ignore-user-config + approval never (사용자 auto_review가 쓰기를 승인하는 것 차단), 실행 뒤 머리글의 sandbox 값으로 재확인",
+    "session_id": null,
+    "stop_reason": "completed",
+    "is_error": false,
+    "duration_ms": 161383,
+    "usage": {
+      "input_tokens": null,
+      "output_tokens": 111468
+    },
+    "usage_total_tokens": 111468,
+    "raw_path": null,
+    "process_cleanup": "verified"
+  },
+  "review": {
+    "target": "TASK.md",
+    "hash": "8de237041b2db09a47e11c180b4463ed65073ef57e041de59ad35c2d46cc8546",
+    "kind": "task",
+    "verdict": "fail",
+    "rereview_of": null,
+    "snapshot": "# T01 대시보드 데이터 생성\n\n- 프로젝트: [P017](../../PROJECT.md) · 백로그: [BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어](../../../../backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md)\n- 상태: 진행\n- 사전 검토: v1\n- TASK 형식: v2\n\n## 목적\n\n프로젝트 대시보드(SC01)가 읽을 자료를 한 저장소의 P### 기록에서 만든다. 진행 중 worktree 프로젝트도 포함한다. 자료가 언제나 PACE 기록과 맞도록 갱신 불변식(BACKLOG D21)을 장치로 만든다. 이 태스크는 P-1(BR01 완료 기준 충족)을 직접 채우고, P-2(화면 값이 원본 기록과 맞음)의 자료 쪽 절반을 맡는다. 계약은 [BR01](../../../../backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR01_대시보드_데이터_생성.md)이다. 결정 정의는 BACKLOG의 D1·D2·D11·D13·D14·D21·D22와 가정 A1을 참조하고 되풀이하지 않는다. 이 문서에서 `D-n`은 BACKLOG 결정이고 `K-n`은 이 태스크의 설계 결정(접근 절)이다.\n\n## 재료\n\nworktree `project/P017`, 기준 커밋 `226370a`에서 2026-11-28에 확인했다. BR01 원본 표의 줄 번호는 대부분 그대로다. 달라졌거나 BR01이 잘못 가리킨 위치만 \"정정\"으로 적는다.\n\n- **재사용 함수**\n  - 소유 체크아웃: `statsRepo` `src/project/harness.ts:2245`(내부 `worktreeOf` `:273`, 프로젝트 1개마다 `git worktree list` 1회). 목록: `listProjects` `:2112`(main의 `projects/` 기준).\n  - 총량: `collectDashboard` `src/project/metrics-report.ts:81`. 안에서 `collectProjectStats`(`src/project/tokens.ts:161`, 홈 토큰 파일 탐색), `collectTeamMetrics`(`src/project/team-metrics.ts:139`, `stats.tokens`로 `workerContext.outputs`를 만듦 `:378`), `collectHandoffs`, `collectInsights`(`metrics-report.ts:28`, TASK-CLOSE.md), `collectReviewLedgerMetrics`(`src/project/review-metrics.ts:309`), `collectAgentCallMetrics`를 부른다. `refreshProjectMetrics` `:139`도 같은 함수로 METRICS.md를 쓴다.\n  - 사건 판독·시간: `readEvents`(`src/project/event-log.ts`), `collectStats`·`questionWait`(`src/project/metrics.ts:85`·`:64`). `questionWait`은 파일 순서대로 태스크별 FIFO로 짝을 짓고 겹친 대기를 합집합으로 계산한다.\n  - 입력 추적: `InputTrace`·`InputSnapshot` `src/core/input-snapshot.ts:5`·`:18`~`:29`. `collectDashboard`는 이미 trace를 받는다.\n- **`collectDashboard`의 실제 입력(실측)**\n  - 방법: scratchpad 스크립트로 P009·P011·P012·P013·P014·P017에 `InputSnapshot`을 넘겨 기록된 경로를 모았다.\n  - 프로젝트 안\n    - `log.jsonl`, `calls/log.jsonl`, `PROJECT.md`, `tasks/T##_…/TASK-CLOSE.md`.\n    - 검토 원장: 프로젝트·태스크·evidence의 `REVIEW-LOG.jsonl`·`REVIEW-FOLLOWUPS.jsonl`, `review-records/R*.json`.\n    - `handoffs.jsonl`·`TEAM-MEASUREMENT.json`은 없어서 absent로 기록됐다.\n  - 프로젝트 밖\n    - 출처 백로그의 `REVIEW-LOG.jsonl`·`REVIEW-FOLLOWUPS.jsonl`·`review-records/R*.json`.\n    - `.pace/team/agents/*.md`, `.pace/team/required-roles.json`.\n  - 추적 밖: git log(`metrics.ts` `gitTime`), 홈 토큰 파일.\n- **기존 백로그 대시보드**\n  - 생성기 `generateDashboard` `src/project/dashboard.ts:8`: 경로 검사 `:13`~`:19`, 잠금 `:22`~`:62`(30초 대기), 이스케이프 `:183`, 원자 교체 `:188`~`:191`. `refreshDashboard`는 `:214`(경고만)다.\n  - 경로 상수·`dashboardState`는 `src/project/dashboard-layout.ts:8`~`:51`이다. Git 제외 판정 선례는 `ensureLocalLink` `:135`~`:180`이고, 제외 규칙 파일이 Git에서 빠지면 거부하는 검사는 `:162`~`:163`이다.\n  - stage 정책 `stageDashboard`는 `harness.ts:162`~`:169`이며 바꾸지 않는다.\n- **원본 쓰기 함수(전수 grep)**\n  - `recordEvents` `event-log.ts:69`: `recordEvent` `:65`, `recordMetric` `metrics.ts:32`, `emitMetric` `harness.ts:2174`, 착수 결정 `:2199`, `agentEvent` `event-log.ts:144`, 시험 신호 `src/test-runner/signals.ts:48`가 이 함수로 쓴다.\n  - `agentEvent`는 같은 결정이 이미 있으면 사건을 다시 쓰지 않고 PROJECT.md 결정 표만 복구한다(`event-log.ts:174`~`:176`).\n  - `recordAgentCall` `src/project/agent-calls.ts:201`: 호출 위치는 `src/cli.ts:801`, `src/agent/call-hook.ts:125`, `src/agent/call-context.ts:101`, `src/agent/review-hand.ts:266`.\n  - `HandoffStore.record` `src/project/handoff-store.ts:76`: 호출 위치는 `src/team/handoff-cli.ts:45`(record), `src/team/handoff-delivery.ts:28`·`:41`·`:69`(send·receipt·prepare-external), `src/team/handoff-resources.ts:15`(자원 사건).\n  - `appendLedger` `src/agent/review-log.ts:217`\n    - 호출 위치: `src/agent/verify-cli.ts:242`·`:435`·`:447`·`:619`(`pace agent verify`), `review-hand.ts:277`·`:284`(`pace agent review-hand|review-record`, `cli.ts:992`), `src/agent/review-budget.ts:163`.\n    - REVIEW-FOLLOWUPS 추가: `src/agent/review-followup.ts:109`(verify 안 `recordFollowupExecution`).\n  - 팀 정의: `createTeamMember` `src/team/store.ts:84`(`pace team new`), `syncTeam` `src/team/sync.ts:43`. `required-roles.json`의 PACE 쓰기 함수는 찾지 못했다(직접 편집으로 본다).\n  - `TEAM-MEASUREMENT.json`: PACE 쓰기 함수가 없다. 읽기는 `team-input.ts:371`이고, `team-finish.ts:171`은 이력 대조용 경로 문자열일 뿐이다. 작업자가 직접 쓰는 파일로 본다.\n  - 백로그 쓰기: `newBacklog`·`newBrief` `src/project/backlog.ts:62`·`:83`, 쓰기 줄은 `:79`·`:109`·`:110`.\n- **정정 — BR01 원본 표 대비**\n  - PROJECT.md 쓰기: new `harness.ts:536`, start `:870`, task `:936`(BR01은 start로 적음), done `:1080`(BR01은 task로 적음), finish `:1868`, merge `:2043`, 결정 표 `event-log.ts:176`. BR01의 `:1671`·`:1862`는 쓰기가 아니라 읽기 줄이다.\n  - 백로그 상태 쓰기: done `harness.ts:1083`~`:1100`, finish `:1673`(계산).\n  - `pace backlog refresh` 분기는 `src/cli.ts:1219`~`:1234`다. `:1241`은 backlog new·brief 뒤 갱신이다.\n  - handoff-cli 전송은 `:31`~`:36`, receipt는 `:37`~`:39`다.\n- **모든 쓰기 경로가 CLI `main` 하나를 지난다**\n  - `bin/pace.ts`가 `main`(`src/cli.ts:201`)만 부른다. daemon·mcp(`src/daemon`, `src/mcp`)에는 원본 쓰기 함수 호출이 없다(grep).\n  - 하네스 명령(start·task·check·done·finish·merge)은 보통 `recordEvents`로 사건을 남긴다. 성공한 finish는 `harness.ts:1870`·`:1879`, merge는 `:2045`에서 남긴다. 다만 사건 쓰기가 실패해도 PROJECT.md·백로그는 바뀔 수 있다.\n- **실측(2026-11-28, 이 저장소 17개 프로젝트, 과정 안 `collectDashboard` 반복)**\n  - 토큰 탐색을 포함하면 9.3~13.6초가 걸린다.\n  - 홈과 `CLAUDE_CONFIG_DIR`·`CODEX_HOME`을 비워 토큰 탐색을 빼면 약 1초다. `collectProjectStats` 0.28초, `statsRepo` 0.26초, 검토 원장 0.44초, 팀·소통·호출 0.05초다.\n  - 비용 대부분은 토큰 탐색이다(`~/.claude/projects` 1.7GB).\n- **문서**\n  - `docs/DASHBOARD.md`(17줄, 백로그 대시보드만 다룸).\n  - `docs/README.md` 구성 요소 표 `:55`, 문서 표 `:125`.\n  - `.pace/test-map.json`에 대시보드 단위가 없다. `harness.ts`·`cli.ts`·`src/core/**`는 `common`이다.\n  - `docs/SECURITY.md` 민감 경로 표 `:13`~`:26`, 체크리스트 `:28`, 호출 훅 무출력 `:30`. `skills/pace-project-dev/references/security.md` 기본 체크리스트.\n- **화면 쪽 요구**\n  - `docs/plan.json` features 0~2: 데이터 기준 시각, 칸반·간트·현재 시각선, 선택 키 빈 상태.\n  - Canvas v8의 칸반 열은 대기·진행·검토·완료이고, 카드에 막힘·게이트 실패 표시가 붙는다. 간트 구간은 작업·검토·질문 대기·게이트 실패다.\n- **실제 로그 표본** `projects/P013…/log.jsonl`(137행)\n  - answer 15건이 question 1건과 escalation 3건보다 많다. 짝 없는 answer가 있다.\n  - review 사건(통과·실패)이 작업 중간에 여러 번 섞인다.\n  - 앞 태스크가 열린 채 다음 task_start가 온다.\n- **브레인**: `.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md`. 기존 자동 갱신 지점이 있고, init만 최초 생성을 맡으며, refresh는 Git 변경을 새로 만들지 않는다.\n- **소통 원장**: P017에는 `handoffs.jsonl`이 없다. 이번 위임은 원장 밖이라 scope_check를 기록할 대상이 아니다.\n\n## 증명 범위\n\n- 판정 주체: 자동 테스트(node --test, 임시 Git 저장소·임시 PACE_HOME·주입한 홈·시계)와 문서 대조 check\n- 포함: 원본 표 PACE 행별 갱신 불변식(미병합 worktree 포함), 수동 재생성·화면 열기 호출, 생성 실패 격리, 칸반·간트 도출 규칙, 혼합 픽스처 총량 일치, 자료 계약 검사, 읽기 전용·boot·호출 훅 경로가 재생성하지 않거나 출력하지 않음, 원본 표와 실제 입력 대조\n- 범위 밖: 화면 그리기와 화면이 자료를 읽는 동작은 T02 몫이다(BR02). E2E 원본 행과 그 시험은 BR05 완료 기준(D14)이다. `suggestions`·`questions` 값 채우기는 T06·T07 몫이다. 실제 브라우저로 열린 화면은 확인하지 않고 열기 호출 인자만 판정한다(진입 HTML이 T02 산출물이기 때문). A1의 `file://` JSON fetch는 실측하지 않는다(K-2). 실제 사용자 홈 토큰 파일은 읽지 않는다(시험은 홈 주입).\n\n## 기준\n\n| # | 완료 기준 |\n|---|---|\n| T-1 | 원본 표가 `docs/DASHBOARD.md`에 정본으로 있고 코드 상수와 같다. E2E 행을 뺀 PACE 원본 행마다 시험이 하나씩 있으며, 상수에 행이 생기면 시험도 생긴다(시나리오가 없으면 실패). 각 시험은 그 행의 쓰는 명령으로 원본을 바꾸고, 다른 명령 없이 main 쪽 자료의 `generatedAt`과 해당 값이 바뀌는지 본다. 미병합 worktree에서 실행한 경우를 포함한다 (P-1, P-2) |\n| T-2 | 픽스처에서 출처 백로그 `## 미결`을 직접 편집한 뒤 수동 재생성 명령을 1회 실행하면 자료의 해당 값과 `generatedAt`이 바뀌고, 진입 화면 열기가 진입 HTML 경로로 호출된다 (P-1, P-2) |\n| T-3 | 자료 쓰기 실패를 주입해도 원 기록 명령의 종료 코드·표준 출력·원본 산출물이 주입 없는 실행과 같다. 명령 뒤 main과 worktree 양쪽의 `git status --porcelain`도 주입 없는 실행과 같다(생성기가 더한 변경 0) (P-1) |\n| T-4 | 칸반 열·간트 구간 도출 규칙이 `docs/DASHBOARD.md`에 있다. 사건 총량은 같고 순서가 다른 두 픽스처의 기대 열·구간 경계를 시험에 독립적으로 적었고, 도출 결과가 각 기대와 같다 (P-1, P-2) |\n| T-5 | 진행 중 worktree 프로젝트와 병합된 프로젝트가 섞인 픽스처에서 두 프로젝트가 모두 자료에 들어가고, 시간·토큰 총량이 같은 홈·환경·시계를 준 `collectDashboard` 결과와 같다 (P-1, P-2) |\n| T-6 | 계약 예시 자료가 계약 검사를 통과하고 깨진 예시는 실패한다. 계약에 데이터 기준 시각 `generatedAt`과 선택 키 `e2e`·`suggestions`·`questions`가 키가 없을 때의 뜻과 함께 있다 (P-1) |\n| T-7 | `.pace/test-map.json`에 새 소스의 검사 단위가 있다. `docs/README.md` 구성 요소 표 `백로그 대시보드` 행과 문서 표 DASHBOARD 행이 새 범위를 가리킨다. 보안 영향 점검 기록(접근의 보안 영향 절)이 `docs/SECURITY.md` 체크리스트 항목별로 있다 (P-1, P-6) |\n\n## 테스트\n\n모든 픽스처는 임시 Git 저장소다. main 체크아웃의 백로그 대시보드는 `pace backlog init`으로 `complete` 상태다(K-1 전제). 원본 행 시험(S-3~S-9)은 `pace project start --no-launch`로 만든 미병합 worktree를 둔다.\n\n| ID | 유형 | 검증 기준 | 조건 | 행동 | 기대 결과 | 방법 |\n|---|---|---|---|---|---|---|\n| S-1 | check | T-1 | `docs/DASHBOARD.md` 원본 표와 코드 상수 `PROJECT_DASHBOARD_SOURCES` | 표를 파싱해 행 ID·경로·종류·표시 위치를 상수와 비교 | 완전히 같음. 한쪽에만 있는 행이 있으면 실패 | test/project-dashboard-sources.test.ts |\n| S-2 | unit | T-1 | 상수의 PACE 행 중 BR05 몫(E2E)이 아닌 행 | 행마다 등록된 시나리오가 있는지 확인 | 모두 있음. 시나리오 없는 행은 그 행 ID로 실패 | test/project-dashboard-sources.test.ts |\n| S-3 | unit | T-1 | 행 log, 자료 1회 생성 | worktree에서 `pace project log P### T01 --type note --msg …` | main 자료의 `generatedAt`이 바뀌고 그 프로젝트 `log.events` 끝에 새 사건이 있음 | test/project-dashboard-sources.test.ts |\n| S-4 | unit | T-1 | 행 calls | worktree에서 `pace project log P### T01 --type agent_call --call-file …` | `generatedAt`이 바뀌고 `log.calls` 호출 수 +1 | test/project-dashboard-sources.test.ts |\n| S-5 | unit | T-1 | 행 project | worktree에서 `pace project log P### --type decision --msg …`. 하위 경우: 같은 결정을 다시 기록(사건 생략·결정 표 복구 경로), main에서 `pace project new` | 세 경우 모두 `generatedAt`이 바뀜. 결정 수·프로젝트 목록 값이 기대대로임 | test/project-dashboard-sources.test.ts |\n| S-6 | unit | T-1 | 행 backlog: 출처 백로그가 있는 픽스처 | main에서 `pace backlog brief <BL> \"…\"` | `generatedAt`이 바뀌고 `backlog.briefs`에 새 브리프 | test/project-dashboard-sources.test.ts |\n| S-7 | unit | T-1 | 행 handoffs: 소통 원장 픽스처 | worktree에서 `pace team handoff record P### --file … --body-file -` | `generatedAt`이 바뀌고 `log.handoffs` 기록 수 +1 | test/project-dashboard-sources.test.ts |\n| S-8 | unit | T-1 | 행 review-ledger: 태스크 검토 대상이 있는 픽스처 | worktree에서 `pace agent review-record …`(사람 검토 기록, `cli.ts:992`) | `generatedAt`이 바뀌고 `log.reviewLedger` 회차 수 +1 | test/project-dashboard-sources.test.ts |\n| S-9 | unit | T-1 | 행 team-definitions: 팀 측정 채택 프로젝트 픽스처 | main에서 `pace team new <이름> --role maker` | `generatedAt`이 바뀌고 팀 측정의 역할 관련 값(미사용 역할 후보)이 바뀜 | test/project-dashboard-sources.test.ts |\n| S-10 | unit | T-1 | 상수의 각 PACE 행 \"표시 위치\" | 함수 위치는 임시 폴더에서 직접 호출한다. CLI 분기 위치는 그 명령을 실패하는 입력으로 실행한다 | 위치마다 재생성 표시가 생김(누락은 위치 이름으로 실패). CLI 분기는 성공 여부와 무관하게 표시함 | test/project-dashboard-sources.test.ts |\n| S-11 | unit | T-1 | 모든 원본 종류가 있는 픽스처, `InputSnapshot` | 전체 모드로 자료 생성 | 기록된 입력 경로(파일·없음·목록)마다 상수의 PACE 행 또는 PACE 밖 행 경로 패턴에 맞음. 표에 없는 입력은 경로로 실패 | test/project-dashboard-sources.test.ts |\n| S-12 | unit | T-1 | 자료가 있는 픽스처 | 읽기 전용 `pace project stats P###`, `pace boot` 실행 | 자료 파일 바이트가 그대로(D22: 읽기 전용은 재생성이 아님) | test/project-dashboard-sources.test.ts |\n| S-13 | unit | T-2 | 출처 백로그 `## 미결`을 직접 편집한 픽스처, 열기 함수 주입, 가짜 진입 HTML | `main([\"project\",\"dashboard\"], { openPath })` 1회 | `backlog.open` 값과 `generatedAt`이 바뀌고, `openPath`가 main의 진입 HTML 절대 경로로 1회 호출됨 | test/project-dashboard.test.ts |\n| S-14 | unit | T-2 | 진입 HTML이 없는 픽스처. 백로그 대시보드가 없는 픽스처 | `pace project dashboard` | 앞 경우: 자료는 생성되고 열기는 호출되지 않으며 안내 후 종료 0. 뒤 경우: 자료를 만들지 않고 `pace backlog init` 안내 후 종료 1 | test/project-dashboard.test.ts |\n| S-15 | unit | T-3 | 자료 경로 `data.js` 자리에 폴더를 둔 픽스처와 주입 없는 쌍둥이 픽스처 | 같은 `pace project log …`를 두 픽스처의 worktree에서 실행 | 종료 코드·stdout·`log.jsonl`, main과 worktree의 `git status --porcelain`이 같음. 주입 쪽 stderr에만 경고 한 줄 | test/project-dashboard.test.ts |\n| S-16 | unit | T-3 | 자료 쓰기가 실패하는 픽스처 | `pace agent call-hook …`(훅 경로) | 종료 코드 0, stdout·stderr 모두 비어 있음(`docs/SECURITY.md:30`) | test/project-dashboard-sources.test.ts |\n| S-17 | unit | T-4 | 픽스처 A·B: 같은 사건 집합, 다른 파일 순서. 기대 열·구간 경계를 손으로 적은 표 | 도출 함수 실행 | A·B 각각 기대와 같고 A≠B | test/project-dashboard.test.ts |\n| S-18 | unit | T-4 | 재개(task_done 뒤 task_start), 실패 gate 연속, 실패·통과 review, 짝 없는 answer, t 없는 질문이 있는 픽스처 | 도출 함수 실행 | 기대 열·구간과 같음. 재개 뒤 진행, 실패 review 뒤 진행, 짝 없는 answer 무시, 프로젝트 줄 질문 구간 | test/project-dashboard.test.ts |\n| S-19 | unit | T-4 | 재개 없는 태스크 픽스처, 같은 시계 | 도출 결과와 `collectStats` 비교 | 작업+검토 구간 길이 합 = `durationMs`. 질문 대기 합집합의 [시작, 끝] 안 길이 = `questionWaitMs` | test/project-dashboard.test.ts |\n| S-20 | check | T-4 | `docs/DASHBOARD.md` | 도출 규칙 절 확인 | 열 4개·표시 2개·구간 4종·정렬·경계·겹침·열린 구간 규칙이 있음 | test/project-dashboard.test.ts(문서 절 존재 검사) |\n| S-21 | unit | T-5 | 미병합 worktree 프로젝트 1개와 병합된 프로젝트 1개, 주입 홈(가짜 Claude·Codex 세션), 빈 도구 환경 변수, 고정 시계 | 전체 모드로 자료 생성 | 두 프로젝트가 모두 있음. 각 시간·토큰 총량이 `collectDashboard(statsRepo(…), ref, { includeMainCalls: true, home, env, now })`와 같음 | test/project-dashboard.test.ts |\n| S-22 | unit | T-6 | `docs/DASHBOARD-DATA.example.json` | 계약 검사 함수 실행. 필수 키 삭제·형 틀림·알 수 없는 최상위 키 사례도 실행 | 예시는 오류 0, 깨진 사례는 각각 오류 | test/project-dashboard.test.ts |\n| S-23 | unit | T-6 | 생성기 출력(기록 모드·전체 모드) | 실제 생성 결과를 계약 검사 | 오류 0(생성기는 쓰기 전에도 같은 검사를 함) | test/project-dashboard.test.ts |\n| S-24 | check | T-6 | `docs/DASHBOARD.md` 계약 절 | 키 목록 확인 | `generatedAt`, `e2e`·`suggestions`·`questions`와 키가 없을 때의 뜻이 있음 | test/project-dashboard.test.ts(문서 절 존재 검사) |\n| S-25 | unit | T-1 | 잠금을 다른 과정이 쥔 상태 | 기록 명령 실행 | 기다리지 않고 끝나며 다시 만들기 표지가 남음. 잠금 보유 쪽이 풀 때 한 번 더 만들어 최신 사건이 자료에 있음 | test/project-dashboard.test.ts |\n| S-26 | check | T-7 | `.pace/test-map.json`, `docs/README.md`, 이 TASK.md 보안 영향 절 | 파일 확인, `pace test changed`의 선택 결과 확인 | 새 단위 `project-dashboard`가 새 소스·시험을 가리킴. README 두 행이 새 범위를 가리킴. 체크리스트 7항목 점검 메모가 있음 | 수동 확인 + TASK-CLOSE 기록 |\n\n## 접근\n\n`K-n`은 이 태스크 결정이고, 괄호 안 `D-n`은 BACKLOG 결정 참조다.\n\n### 결정\n\n| # | 항목 | 고른 안 | 버린 안 | 이유 |\n|---|---|---|---|---|\n| K-1 | 자료 위치·이름 | main 체크아웃 `backlogs/dashboard/projects/data.js` 한 파일(전역 `window.PACE_PROJECTS_DATA`). 같은 폴더에 내용 `*` 한 줄짜리 `.gitignore`를 생성기가 `wx`로 만든다(폴더 전체와 자기 자신을 Git에서 뺌). 전제: main의 백로그 대시보드가 `complete`이다. 아니면 자동 재생성은 조용히 건너뛰고, 수동 명령은 `pace backlog init` 안내와 함께 종료 1로 끝난다 | (a) 루트 `.gitignore`에 줄 추가 (b) 기존 `backlogs/dashboard/.gitignore`에 줄 추가 (c) init·수동 명령만 만드는 커밋용 `.gitignore` | 자기 제외 폴더는 첫 자동 쓰기부터 Git 변경이 0이다(D13, T-3). (a)는 PACE 저장소만 덮는다. (b)는 기존 .gitignore를 고치지 않는 정책(`dashboard-layout.ts:130`)에 어긋난다. (c)는 사람이 한 번 커밋하기 전까지 자동 갱신이 멈춘다. `dashboard-layout.ts:162`~`:163`의 \"제외 규칙 파일이 Git에서 빠지면 안 됨\"은 다른 clone도 커밋된 local.js를 빼야 하는 경우의 규칙이다. 여기서는 폴더와 규칙이 같은 PC에서 한 번에 생기고 Git에 들어갈 파일이 없으므로 해당하지 않는다. `backlogs/dashboard/` 아래에 두면 T02 진입 화면이 기존 `local.js` 공용 자산 연결을 그대로 쓴다 |\n| K-2 | 자료 형식 | `data.js`(`<script>`로 실음), A1 실측 안 함 | `file://` JSON fetch 실측 뒤 JSON 직접 읽기 | data.js는 실측 결과와 상관없이 동작하고 기존 화면과 같은 방식이다. 실측은 선택지를 늘릴 뿐 결정을 바꾸지 않는다 |\n| K-3 | 자료 계약 | 아래 \"자료 계약\" 표. 원문 파일 본문은 넣지 않고 도출 값과 사건 요약만 넣는다 | 백로그 data.js처럼 원본 파일 본문을 싣고 화면이 파싱 | 원본 본문을 실으면 8MB 상한 문제가 되풀이된다. 도출 규칙이 생성기(정본) 한 곳에 있어야 BR06·boot가 같은 값을 읽는다 |\n| K-4 | 칸반 열 | 아래 \"도출 규칙\" — 태스크마다 마지막 열 사건 | review 사건을 늘 검토 열로 봄, PROJECT.md 표 상태만 씀 | 표본에서 실패 review가 작업 중에 반복된다(재료). 실패 review를 검토로 두면 작업 중 태스크가 검토로 튄다. 표 상태는 사건이 없을 때만 대체로 쓴다 |\n| K-5 | 간트 구간 | 열 상태의 이력을 구간으로 쓴다(작업=진행, 검토=검토). 질문 대기·게이트 실패는 겹쳐 그리는 별도 종류다. 파일 순서, [시작, 끝), 같은 종류는 합집합, 열린 구간은 `end: null` | 구간마다 시작·끝 사건을 따로 정의, ts 정렬 | 열과 구간이 한 상태 기계에서 나와 서로 모순되지 않는다. 파일 순서·FIFO·합집합은 `questionWait`과 같아 S-19 불변식이 성립한다 |\n| K-6 | 재생성 연결 위치 | 두 층 표시와 명령 끝 1회 생성. (1) 전용 쓰기 함수가 있는 원본은 그 함수가 쓰기 직후 `markDashboardSource(dir)`를 부른다. (2) 전용 쓰기 함수가 없는 원본(PROJECT.md·백로그 상태·결정 표 복구)은 쓰는 CLI 분기(`project new·start·task·check·done·finish·merge·log`)가 성공 여부와 무관하게 표시한다. CLI `main` 끝에서 표시가 있으면 저장소 단위로 1회 다시 만든다. 명령 시작 때 표시를 비운다 | (a) 명령 래퍼 뒤 개별 생성 호출(지금 `refreshDashboard` 방식)만 씀 (b) 기록 함수 안에서 바로 생성 | (a)는 쓰기 호출 위치가 20곳이 넘고 시험 신호·자원 사건처럼 놓치기 쉽다. (b)는 done이 사건 2건을 쓰고 PROJECT.md를 나중에 쓰는 중간 상태를 만들고, 한 명령에서 여러 번 생성하며, event-log → 생성기 → metrics-report 순환 import가 생긴다. \"사건이 있으면 표시된다\"에만 기대면 사건 쓰기 실패·결정 표 복구(`event-log.ts:174`~`:176`)에서 표시가 빠지므로 (2)로 메운다. 표시 모듈은 import가 없어 순환이 없다. `harness.ts`는 고치지 않는다 |\n| K-7 | 비용 분리 | 기록 뒤 재생성은 \"기록 모드\"다. 토큰 탐색을 빼고 저장소 전체를 다시 만든다(실측 약 1초). 프로젝트별 토큰 묶음은 직전 자료에서 그대로 옮기고 자체 기준 시각 `tokens.at`를 단다. 토큰은 \"전체 모드\"(수동 재생성)에서만 다시 센다. `TokenOptions`에 토큰 탐색 끄기 선택지를 더한다. 토큰에서 파생되는 팀 측정 `workerContext.outputs`는 자료에 싣지 않는다. 자료의 토큰 원천은 `tokens` 묶음 하나다 | (a) 사건마다 전체 모드 (b) 백그라운드 분리 과정 | 실측: 전체 모드 9.3~13.6초, 기록 모드 약 1초. (a)는 모든 기록 명령과 호출 훅에 10초 안팎의 지연을 더한다. (b)는 과정 실행 경로가 늘어난다. **PM 확인 필요(D22 해석)** — 아래 \"확인 요청\" |\n| K-8 | 동시 실행 | 생성기 전용 잠금(`backlogs/dashboard/projects/.pace-refresh-lock`, 기존 잠금 코드를 함수로 떼어 공유). 잠금이 바쁘면 기다리지 않고 \"다시 만들기\" 표지를 남기고 끝낸다. 보유자는 풀기 전·후 표지를 확인해 한 번 더 만든다 | 기존 30초 대기 그대로 | 호출 훅·기록 명령이 다른 과정의 전체 모드 생성(수 초)을 기다리면 안 된다(`SECURITY.md:30`). 표지 재확인으로 최신 사건 누락을 막는다 |\n| K-9 | 수동 재생성 명령 | 새 명령 `pace project dashboard [--no-open]`. 어느 체크아웃에서 실행해도 main 자료를 전체 모드로 다시 만들고 main 진입 HTML을 연다. 열기는 인자 배열 실행(darwin `open`, win32 `explorer.exe`, 그 밖 `xdg-open`)이고 `MainDeps.openPath`로 주입할 수 있다. 진입 HTML 경로 상수는 `backlogs/projects.html`이고 파일은 T02가 만든다. 없으면 열지 않고 안내만 한다 | `pace backlog refresh` 확장 | backlog refresh는 커밋 전 관례로 돌리는 명령이고 추적 파일을 갱신한다(`DASHBOARD.md:9`). 거기에 화면 열기와 수 초짜리 토큰 탐색을 붙이면 부작용이 크다. 대상도 프로젝트라 `project` 아래가 맞다. 진입 경로 이름은 T02 설계에서 바꿀 수 있다(상수 한 곳) |\n| K-10 | 원본 표·입력 대조 장치 | 채택, 시험으로만 둔다. 생성기가 `InputSnapshot`을 받고, S-11이 기록된 모든 입력 경로를 원본 표 패턴과 대조한다 | 런타임 대조, 채택 안 함 | 표에 없는 입력을 읽으면 그 원본의 재생성 연결도 없다는 뜻이다(D21 구멍). 실측에서 BR01 표에 없던 입력(팀 정의, TASK-CLOSE, 검토 결과 기록)이 이미 나왔다. 실행 비용 없이 시험에서 잡는다 |\n| K-11 | TASK.md 원본 행 | 두지 않는다. 생성기가 읽지 않는다 | 지금 행으로 둠 | D21은 \"생성기가 읽는 원본\"이다. BR06이 TASK.md T-n을 읽을 때 행과 연결을 더한다. S-11이 그때 누락을 잡는다 |\n| K-12 | REVIEW-LOG.jsonl 읽기 | 읽는다. 행 review-ledger로 두고 `appendLedger`와 REVIEW-FOLLOWUPS 추가가 표시한다 | 읽지 않음(collectDashboard를 쪼개 원장 집계를 뺌) | `collectDashboard`가 이미 읽는다(실측). 빼려면 총량 계산을 복제해야 해서 T-5의 \"collectDashboard와 같음\"이 약해진다. 로그 분석의 검토 회차에 쓴다 |\n| K-13 | METRICS.md | 파싱하지 않는다. 같은 원천(`collectDashboard`)으로 직접 계산하고, 원본 표에 \"생성기 입력 아님(파생 문서)\"으로 적는다 | METRICS.md 파일을 읽음 | METRICS.md는 finish·merge·`stats --write` 때만 생기는 같은 함수의 렌더본이라 진행 중 값이 낡는다. 읽지 않는 파일에 행 시험을 두면 공허하다. **PM 확인 필요(D1 문구)** |\n| K-14 | 실패 경계 | 생성 전체를 try로 감싸 stderr 경고 한 줄만 낸다. 종료 코드·stdout·예외 전파는 원 명령 그대로다. 쓰기는 임시 파일 → rename이고 실패하면 임시 파일을 지운다. 프로젝트 하나의 수집 실패는 그 프로젝트 `error`와 `warnings`로만 남기고 나머지는 만든다. 쓰기 전 계약 검사가 실패하면 직전 자료를 보존한다. T-3의 \"새 변경 없음\"은 \"주입 없는 같은 명령과 같은 `git status`\"로 판정한다. BR01 문구의 해석이며, 원 명령 자체(예: log.jsonl 추가)는 변경을 만들기 때문이다 | 실패를 명령 실패로 올림 | BR01 범위 \"경고만\" |\n| K-15 | 재생성하지 않거나 조용한 경로 | `boot`는 표시와 상관없이 재생성하지 않는다(민감 경로·세션 비차단). `agent call-hook`·`call-id`는 재생성하되 경고를 내지 않는다. 읽기 전용 명령은 표시가 없으니 재생성하지 않는다 | 모든 명령 끝 무조건 재생성 | D22: 읽기 전용은 재생성이 아니다. 호출 훅은 무출력 규칙이 있다 |\n| K-16 | 구판 호환 | 만들지 않는다. 옛 자료 파일 형식 전환·이전 키 별칭 없음. 계약 `version: 1`. 읽지 못하는 직전 자료는 토큰 묶음 이월만 건너뛴다 | — | PROJECT 실행 규칙 |\n\n### 자료 계약(문서 `docs/DASHBOARD.md` 정본, 예시 `docs/DASHBOARD-DATA.example.json`)\n\n| 키 | 기본/선택 | 내용 | 없거나 빈 값의 뜻 |\n|---|---|---|---|\n| `version` | 기본 | 1 | — |\n| `generatedAt` | 기본 | 데이터 기준 시각(ISO). 이번 생성의 시계이고 열린 구간·경과 계산의 `now`와 같다 | 없으면 계약 위반 |\n| `mode` | 기본 | `record`(기록 뒤) 또는 `manual`(수동) | — |\n| `repo` | 기본 | `root`(main 절대 경로 — Git 밖 자료라 D11 허용) | — |\n| `projects[]` | 기본 | 프로젝트 목록: `id`·`dir`·`name`·`state`(PROJECT.md 상태)·`checkout`(`main`/`worktree`)·`checkoutPath`·`branch` | 빈 배열 = 프로젝트 없음 |\n| `projects[].kpi` | 기본 | 태스크 수(열별)·`workMs`·`durationMs`·`questionWaitMs`·게이트 실패·열린 질문·사건 수·출력 토큰 | 토큰을 모르면 `null` |\n| `projects[].tasks[]` | 기본 | `id`·`name`·`tableState`·`column`·`flags`(`blocked`·`gateFailed`)·`since`·시간 통계 | — |\n| `projects[].gantt[]` | 기본 | `task`(프로젝트 줄은 `null`)·`kind`(`work`/`review`/`question`/`gate_fail`)·`start`·`end`(열림은 `null`) | — |\n| `projects[].log` | 기본 | 로그 분석. 종류·작성자별 수와 최근 사건 500건까지(`ts`·`t`·`type`·`by`·`ok`·`msg` 300자까지, 원문 문자열 그대로이고 화면이 텍스트로 표시). 그 밖에 `calls`(호출 지표), `reviews`·`reviewLedger` 요약, `handoffs` 수(본문 없음), `team`(팀 측정, 토큰 파생 값 제외) | 원장이 없으면 그 하위 키가 `null` |\n| `projects[].backlog` | 기본 | 출처 백로그 `id`·`state`·`briefs[]`·`open[]`(`## 미결` 행) | 출처가 없으면 `null` |\n| `projects[].tokens` | 기본 | `at`(토큰 기준 시각)·`worker`·`coordinator`·`tasks` | 한 번도 세지 않았으면 `null` |\n| `projects[].error` | 기본(실패 때만) | 그 프로젝트 수집 실패 이유 | 없으면 정상 |\n| `warnings[]` | 기본 | 생성 경고(`scope`·`project?`·`key?`·`message`) | 빈 배열 = 경고 없음 |\n| `e2e` | 선택(BR05) | 프로젝트별 E2E 요약 | 키 없음 = 이 자료를 만든 PACE에 E2E 요약이 없거나 이번 생성에서 만들지 못함(`warnings`로 구분). 화면은 \"E2E 기록 없음\". 빈 객체 = 기능은 있고 기록 0건 |\n| `suggestions` | 선택(BR06) | 제안 목록 | 키 없음 = 제안 계산 없음 또는 실패. 화면은 \"제안 없음\". 빈 배열 = 계산했고 해당 0건 |\n| `questions` | 선택(BR07) | 질문·답 추적 결과 | 키 없음 = 추적 규칙 없음 또는 실패. 빈 배열 = 열린 질문 0건 |\n\n선택 키 생산자는 생성기의 확장 목록에 등록한다. 각 생산자가 실패하면 그 키만 빠지고 `warnings`에 남는다. 캡처 그림은 싣지 않는다(D11).\n\n### 도출 규칙(문서 정본으로 옮김)\n\n- **사건 순서**: 프로젝트 `log.jsonl`의 파일 순서(추가 전용)다. `ts`는 구간 시각으로만 쓴다. 끝이 시작보다 앞서는 구간은 버린다(`questionWait`과 같음).\n- **칸반 열(태스크별, 마지막 열 사건이 정함)**\n  - `task_start` → 진행.\n  - `gate` check 통과 → 검토. `gate` 실패(check·done) → 진행. `gate` done 통과는 열을 바꾸지 않는다(바로 뒤 `task_done`이 완료로 바꿈).\n  - `review`: `data.fail`>0 → 진행. 그 밖 → 검토.\n  - `task_done` → 완료.\n  - 열 사건이 없으면 PROJECT.md 태스크 표 상태를 쓴다(대기·진행·완료). 표에도 없으면 대기다.\n  - 그 밖 사건(decision·change·note·question·answer·escalation·approval)과 `t` 없는 사건은 열을 바꾸지 않는다.\n- **표시**\n  - `blocked`: 그 태스크 키에 짝 없는 question·escalation이 남아 있다. 키별 FIFO이고 짝 없는 answer는 무시한다. T07이 `requestId` 연결로 바꾼다.\n  - `gateFailed`: 마지막 gate가 실패다.\n- **간트 구간**\n  - 작업·검토: 열이 진행·검토로 들어간 시각부터 다음 열 변경 시각까지다.\n  - 질문 대기: question·escalation 시각부터 짝 answer 시각까지다. 같은 태스크 안의 겹침은 합집합으로 합친다.\n  - 게이트 실패: 실패 gate 시각부터 다음 통과 gate나 `task_done`까지다. 연속 실패는 합친다. 길이 0인 게이트 실패는 점 구간으로 남긴다. 길이 0인 작업·검토 구간은 버린다.\n  - 경계는 [시작, 끝)이다. 끝나지 않은 구간은 `end: null`이고 계산에는 `generatedAt`을 쓴다.\n  - 서로 다른 종류는 겹칠 수 있다(화면이 층으로 그림). 작업과 검토는 상태 기계라 겹치지 않는다.\n\n### 원본 표(설계 결과 — `docs/DASHBOARD.md`로 옮기고 코드 상수와 같게 둠)\n\n| 행 | 원본 | 종류 | 표시 위치(K-6) | 대표 쓰는 명령(시험) |\n|---|---|---|---|---|\n| log | `projects/P###_…/log.jsonl` | PACE | 함수 `recordEvents` `event-log.ts:69` | `pace project log --type note`(S-3). 하네스 start·task·check·done·finish·merge, `pace test` 신호도 같은 함수 |\n| calls | `projects/P###_…/calls/log.jsonl`(소유 체크아웃과 main) | PACE | 함수 `recordAgentCall` `agent-calls.ts:201` | `pace project log --type agent_call`(S-4). call-hook·agent 실행·검토 예약도 같은 함수 |\n| project | `projects/P###_…/PROJECT.md` | PACE | CLI 분기 `project new·start·task·check·done·finish·merge·log` | `pace project log --type decision`과 같은 결정 재기록, `pace project new`(S-5) |\n| backlog | 출처 `backlogs/BL…/BACKLOG.md`·`BR…md` | PACE | 함수 `newBacklog`·`newBrief` `backlog.ts:62`·`:83`. 상태 반영은 CLI 분기 `project done·finish·merge` | `pace backlog brief`(S-6) |\n| handoffs | `projects/P###_…/handoffs.jsonl` | PACE | 함수 `HandoffStore.record` `handoff-store.ts:76` | `pace team handoff record`(S-7) |\n| review-ledger | 프로젝트·태스크·evidence·출처 백로그의 `REVIEW-LOG.jsonl`·`REVIEW-FOLLOWUPS.jsonl`·`review-records/R*.json` | PACE | 함수 `appendLedger` `review-log.ts:217`, followups 추가 `review-followup.ts:109` | `pace agent review-record`(S-8). `pace agent verify`도 같은 함수 |\n| team-definitions | `.pace/team/agents/*.md` | PACE | 함수 `createTeamMember` `store.ts:84`, `syncTeam` `sync.ts:43` | `pace team new`(S-9) |\n| e2e | `projects/P###_…/e2e/` | PACE(BR05) | BR03 공통 기록 함수 | BR05 |\n| outside-docs | 사람·에이전트 직접 편집: PROJECT.md, 백로그 `## 미결`, `TASK-CLOSE.md`, `TEAM-MEASUREMENT.json`, `.pace/team/required-roles.json`, 팀 정의 직접 편집 | PACE 밖 | 없음 | `pace project dashboard`(D22 (b), S-13) |\n| outside-git | git 커밋(시작·완료 시각 대체 `metrics.ts` `gitTime`, 낡은 캡처 판정) | PACE 밖 | 없음 | 수동 재생성 |\n| outside-tokens | 도구 세션 토큰 파일(홈) | PACE 밖 | 없음 | 수동 재생성(K-7) |\n| derived-metrics | `METRICS.md`·`projects/METRICS.md` | 생성기 입력 아님 | 해당 없음 | 시험 없음(K-13) |\n\n### 바꿀 파일\n\n- 새로 만들기\n  - `src/project/project-dashboard.ts`: 수집·도출·계약 검사·쓰기·잠금 표지.\n  - `src/project/dashboard-sources.ts`: 재생성 표시 Set, 원본 표 상수. import가 없는 작은 모듈.\n  - `docs/DASHBOARD-DATA.example.json`.\n  - `test/project-dashboard.test.ts`, `test/project-dashboard-sources.test.ts`.\n- 고치기\n  - `src/cli.ts`\n    - `main`을 감싸 명령 시작 때 표시를 비우고 끝에서 재생성을 처리한다(boot 제외, 훅은 무출력).\n    - `project` 쓰기 분기의 표시, `project dashboard` 분기, `MainDeps.openPath`를 더한다.\n  - 쓰기 함수에 표시 한 줄씩 더한다: `src/project/event-log.ts`(`recordEvents`), `src/project/agent-calls.ts`(`recordAgentCall`), `src/project/handoff-store.ts`(`record`), `src/agent/review-log.ts`(`appendLedger`), `src/agent/review-followup.ts`(followups 추가), `src/project/backlog.ts`(`newBacklog`·`newBrief`), `src/team/store.ts`(`createTeamMember`), `src/team/sync.ts`(`syncTeam`의 쓰기).\n  - `src/project/tokens.ts`: 토큰 탐색 끄기 선택지.\n  - `src/project/dashboard.ts`: 잠금 코드를 공유 함수로 뗀다. 동작은 바꾸지 않고 기존 `test/backlog-dashboard.test.ts`가 회귀를 확인한다.\n- 문서·설정\n  - `docs/DASHBOARD.md`: 프로젝트 대시보드 자료 절(위치·계약·도출 규칙·원본 표·수동 재생성).\n  - `docs/README.md`: `:55`, `:125`.\n  - `docs/SECURITY.md`: 새 모듈 행.\n  - `.pace/test-map.json`: 단위 `project-dashboard`(sources `src/project/project-dashboard.ts`·`src/project/dashboard-sources.ts`·`src/project/dashboard.ts`, tests 두 파일과 `test/backlog-dashboard.test.ts`).\n- 바꾸지 않는 것\n  - `src/project/harness.ts`: CLI 분기 표시(K-6)로 메워 고칠 곳이 없다. PROJECT.md 바꿀 정본 목록의 T01 몫 `harness.ts`와 다르다.\n  - `stageDashboard`, 백로그 data.js 정책, `src/boot.ts`.\n- **test-map 겹침 확인**: BL261125_01(변경 기반 검사)·BL261124_01이 같은 파일 형식을 바꿀 수 있다. 구현 착수 때 main의 `.pace/test-map.json` 형식을 다시 확인한다.\n\n### 보안 영향(`docs/SECURITY.md` 체크리스트 항목별 점검 메모)\n\n- **민감 경로**\n  - `harness.ts`는 고치지 않는다.\n  - `src/agent/call-hook.ts`는 직접 고치지 않는다. 다만 그 명령 끝에서 재생성이 돌므로 무출력·종료 0·대기 없음을 지킨다(K-8·K-15, S-16).\n  - `boot`는 재생성하지 않는다.\n  - `src/team/`(팀 원본 쓰기)는 쓰기 성공 뒤 표시 한 줄만 더하고 쓰기 동작은 바꾸지 않는다.\n  - 새 모듈은 worktree 과정이 main 체크아웃에 파일을 쓰고 브라우저 열기를 실행한다. 그래서 `docs/SECURITY.md`에 행을 더한다.\n- **비밀**\n  - 자료는 이미 Git에 있는 사건 요약, 호출 지표, 토큰 수만 담는다.\n  - 소통 원장 본문(Git common dir 로컬 본문)은 싣지 않는다. 메타데이터 수만 싣는다.\n  - 절대 경로는 Git 밖 자료에만 둔다(D11).\n- **입력**\n  - 프로젝트 폴더는 `PROJECT_DIR` 정규식으로 고른 것만 쓴다.\n  - git 호출은 기존 인자 배열 도우미를 쓰고, 열기도 인자 배열 `spawn`으로 실행한다. 셸은 쓰지 않으며 Windows에서 `cmd /c start`는 쓰지 않는다.\n  - 자료는 실행되는 JS이므로 JSON 뒤 `<`·U+2028·U+2029를 이스케이프한다(`dashboard.ts:183`과 같은 방식).\n- **경로**\n  - 쓰는 곳은 `realpath(mainRoot)/backlogs/dashboard/projects/` 안의 고정 이름뿐이다.\n  - 조상·대상에 링크가 있거나 일반 파일·폴더가 아니면 거부한다(`dashboard.ts:13`~`:19` 방식).\n  - `.gitignore`는 없을 때만 `wx`로 만들고, 있으면 고치지 않는다.\n  - 쓴 뒤 `git check-ignore -q`로 제외를 확인한다. 제외가 안 되면 이번에 만든 파일을 지우고 경고한다.\n- **권한**: 인증·인가 경로가 없다. 기본은 쓰지 않는 것이다(대시보드가 없거나 부분 상태면 건너뜀).\n- **의존성**: 새 런타임 의존성이 없다.\n- **오류**: 경고 문구에 파일 본문이 들어가지 않는다. 훅 경로는 출력하지 않는다. 실패가 성공으로 바뀌지 않는다(`warnings`·`error`로 남김).\n- **되돌리기**: 자료는 언제든 다시 만들 수 있는 Git 밖 파생물이다. 원본·추적 파일은 건드리지 않는다. 크기는 8MB를 넘으면 쓰지 않고 경고한다.\n\n### 결정(확인 요청 회신, 2026-11-28)\n\n- **K-7 토큰 이월**: owner 결정 — 채택 (1). 질문 \"토큰 숫자는 언제 새로 셀까요?\" 답 \"가끔만 세기\". BACKLOG D22에 토큰 예외로 기록했다.\n- **K-13 METRICS.md**: (main 판단) 채택 (1) 같은 원천 계산. 목표·범위·완료 기준 불변(A-1 비해당).\n- **K-1 자기 제외 `.gitignore`**: (main 판단) 채택 (1) 자기 제외 폴더(A-1 비해당).\n- **기록 모드 지연**: 이 저장소 기준 약 1초가 모든 기록 명령과 호출 훅에 더해진다. 구현 때 실측하고, 2초를 넘으면 보고한다.\n",
+    "call_id": "9ad405e5-20b0-49b2-8a63-f1ca2fe324ff",
+    "structured_stage": "pre",
+    "required_criteria": [
+      "T-1",
+      "T-2",
+      "T-3",
+      "T-4",
+      "T-5",
+      "T-6",
+      "T-7"
+    ],
+    "permission_basis": {
+      "base": "226370a13081976ddd75bcf613a53447adef32ed",
+      "task_mode": "100644"
+    }
+  },
+  "assessment": {
+    "stage": "pre",
+    "verdict": "fail",
+    "reported_verdict": "fail",
+    "differs": false,
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "blocking",
+        "category": "scope",
+        "confidence": "high",
+        "location": "TASK.md:144",
+        "scenario": "K-13과 원본 표가 METRICS.md를 생성기 입력에서 제외한다. BACKLOG.md:76의 D1은 이 파일을 읽기로 한 owner 결정이며, BR01_대시보드_데이터_생성.md:15–17,52는 파일 입력과 기존 집계 함수 재사용을 함께 요구한다. PROJECT.md:33도 METRICS를 대조 원본으로 명시한다. 같은 함수를 다시 호출해도 파일의 스냅숏과 같은 값이라는 보장은 없다. 특히 토큰은 기록 모드에서 이전 자료를 이월한다.",
+        "reproduction": "src/cli.ts:817–827과 src/project/metrics-report.ts:139–146을 정적으로 대조한다. METRICS.md를 쓰는 stats --write 경로를 TASK.md:207이 제외하므로 이 원본의 쓰기·재생성·값 관측이 S-1~S-11에서 빠진다.",
+        "impact": "goal",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F2",
+        "severity": "blocking",
+        "category": "scope",
+        "confidence": "high",
+        "location": "TASK.md:132",
+        "scenario": "P### 기록과 진입 HTML이 있는 저장소에서 기존 백로그 대시보드만 없거나 부분 상태면 자동 갱신은 조용히 생략되고 수동 명령은 실패한다. D21·D22와 BR01의 선행 없음에는 이 제한이 없다. S-14는 제한을 정상 결과로 고정한다.",
+        "reproduction": "TASK.md:93,110,132를 BACKLOG.md:88,96–97 및 BR01_대시보드_데이터_생성.md:14,26–36과 대조한다. src/project/dashboard-layout.ts:33–50의 complete 판정은 별도 백로그 진입점과 자료를 본다.",
+        "impact": "goal",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F3",
+        "severity": "blocking",
+        "category": "design",
+        "confidence": "high",
+        "location": "TASK.md:139-140",
+        "scenario": "잠금 경합 시 재생성 요청의 종류와 완료 조건이 정의되지 않았다. 기록 모드가 잠금을 잡은 동안 수동 요청이 같은 표지만 남기면 전체 집계가 실행되지 않거나 수동 명령이 낡은 자료를 열 수 있다. 기록 요청도 보유자의 마지막 재수집 이후 도착하거나 잠금 실패 확인 뒤 표지 쓰기가 늦어지면 누가 새 자료를 게시할지 정해져 있지 않다. S-25의 기록 명령 1회 경합은 이 경우들을 검출하지 않는다.",
+        "reproduction": "격리 시험에서 수집·잠금 해제·표지 게시를 각각 멈출 수 있게 한다. 기록 모드 보유 중 수동 요청을 넣고 해당 편집과 새 토큰이 게시된 뒤 열리는지 확인한다. 이어서 보유자의 재수집 중 및 잠금 실패 관측 직후에 기록 요청을 겹쳐 마지막 기록이 추가 명령 없이 반영되는지 확인한다.",
+        "impact": "goal",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "note",
+        "reason": "outside_question",
+        "handoff": null
+      },
+      {
+        "id": "F4",
+        "severity": "blocking",
+        "category": "design",
+        "confidence": "high",
+        "location": "TASK.md:249-257",
+        "scenario": "일반 파일이라는 확인만 거친 뒤 교체하고 Git 제외 여부를 검사하면, 이미 추적되거나 사용자가 만든 data.js가 원자 교체에 성공한 시점에 기존 바이트가 사라진다. 이후 새 파일을 삭제해도 복구되지 않는다. S-15의 디렉터리 충돌은 일반 파일 교체 경로에 도달하지 않는다.",
+        "reproduction": null,
+        "impact": "data_loss",
+        "criterion": null,
+        "safety_path": {
+          "input": "백로그 대시보드가 complete이고 새 data.js 경로에 기존 추적 일반 파일 또는 사용자 소유 일반 파일이 있는 저장소.",
+          "reached": "TASK.md:145,250–253의 일반 파일 검사, 임시 파일 rename, 쓰기 후 check-ignore 순서. 기존 로더는 src/project/dashboard-layout.ts:148–173에서 소유와 추적 여부를 먼저 검사한다.",
+          "result": "기존 파일을 덮거나, 제외 확인 실패 뒤 교체된 파일을 삭제할 수 있다. 미커밋 사용자 바이트는 Git에서 복원할 수 없다."
+        },
+        "effective": "note",
+        "reason": "outside_question",
+        "handoff": null
+      },
+      {
+        "id": "F5",
+        "severity": "blocking",
+        "category": "design",
+        "confidence": "high",
+        "location": "TASK.md:140",
+        "scenario": "화면 열기는 기존 파일 여부와 고정 인자만 정한다. 쓰기 경로에 둔 링크·파일 종류 거부가 opener에도 적용된다는 조건, 지원 플랫폼별 실행 대상·인자의 검증, 실행 실패 처리가 없다. S-13은 주입 함수로 넘어간 문자열만 보므로 실행 경계의 거부 누락을 검출하지 못한다.",
+        "reproduction": null,
+        "impact": "security",
+        "criterion": null,
+        "safety_path": {
+          "input": "고정 진입 HTML 위치가 저장소 밖 파일을 가리키는 링크인 임시 픽스처.",
+          "reached": "TASK.md:109–110,140의 존재 분기에서 운영체제 opener 호출까지. TASK.md:249–253은 쓰기 위치를 다루며, src/project/dashboard.ts:13–19는 기존 진입 HTML에도 링크와 일반 파일 검사를 적용한다.",
+          "result": "계획대로 존재만 확인하는 구현은 저장소 밖 대상을 운영체제에 넘겨 열 수 있다. 실제 opener를 실행하지 않고 실행기 주입으로 거부와 호출 0회를 검증할 수 있다."
+        },
+        "effective": "note",
+        "reason": "outside_question",
+        "handoff": null
+      },
+      {
+        "id": "F6",
+        "severity": "blocking",
+        "category": "detection",
+        "confidence": "high",
+        "location": "TASK.md:101",
+        "scenario": "같은 결정을 바로 재기록하면 이미 결정 표에 행이 있으므로 PROJECT.md 복구 쓰기가 일어나지 않는다. 최초 결정은 log.jsonl도 바꾸고 새 프로젝트는 목록을 바꾼다. 따라서 S-5는 결정 표만 복구하는 경로의 연결 누락이나 PROJECT.md 값 반영 누락을 잡지 못한다.",
+        "reproduction": "src/project/event-log.ts:159–176을 따라 사건을 그대로 둔 상태에서 결정 표의 해당 행만 제거하고 자료의 복구 전 값을 고정한다. 동일 결정을 한 번 기록해 log.jsonl은 그대로이고 PROJECT.md 행과 그 행에 대응하는 main 자료 값이 복구되는지 확인한다. TASK.md:157–162에는 결정 표에서 읽은 관측 필드도 명시돼 있지 않다.",
+        "impact": "criterion",
+        "criterion": "T-1",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F7",
+        "severity": "blocking",
+        "category": "observable",
+        "confidence": "high",
+        "location": "TASK.md:105",
+        "scenario": "S-9는 main에서 역할 파일을 만든다. 미병합 프로젝트의 팀 측정은 소유 worktree의 팀 파일을 읽으므로 main에만 생긴 역할은 그 프로젝트의 미사용 역할 후보를 바꾸지 않는다. 영향을 받는 main 소유 프로젝트나 교차 체크아웃 해석이 픽스처에 지정되지 않았다.",
+        "reproduction": "src/cli.ts:1058–1061, src/team/store.ts:10–20, src/project/metrics-report.ts:81–86, src/project/team-metrics.ts:338–359를 대조한다. 미병합 프로젝트만 있는 S-9에서 main에 새 역할을 만든 뒤 worktree 팀 원본과 자료의 후보 값을 비교한다.",
+        "impact": "criterion",
+        "criterion": "T-1",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F8",
+        "severity": "blocking",
+        "category": "detection",
+        "confidence": "high",
+        "location": "TASK.md:113",
+        "scenario": "도출 함수에 배열을 직접 넣으면 실제 생성기가 타임스탬프순으로 정렬하는 기존 readEvents를 사용해도 S-17은 통과한다. 메모의 questionWait도 집계 경로에서는 정렬된 readEvents 결과를 받으므로 물리 파일 순서와 항상 같지 않다.",
+        "reproduction": "src/project/event-log.ts:85–99와 src/project/metrics.ts:64–77,85–90을 대조한다. 같은 사건 집합을 서로 다른 파일 순서로 쓴 두 log.jsonl을 정상 생성 진입점으로 읽힌다. 타임스탬프 정렬을 적용한 결함에서 두 자료가 같아져 시험이 실패하는지 확인한다.",
+        "impact": "criterion",
+        "criterion": "T-4",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F9",
+        "severity": "blocking",
+        "category": "detection",
+        "confidence": "high",
+        "location": "TASK.md:117-120",
+        "scenario": "S-21은 전체 모드 totals만 대조하고 S-23은 형식만 검사한다. 기록 모드가 토큰을 다시 세거나, 값은 이월하면서 tokens.at를 덮거나, KPI에는 다른 값을 내보내도 시험이 통과한다. K-7의 단일 토큰 원천과 자료 계약의 KPI 출력 토큰·호출 지표·팀 역할별 토큰이 어떻게 구별되는지도 불명확하다.",
+        "reproduction": "수동 생성으로 0이 아닌 토큰과 집계 시각을 고정한다. 가짜 홈의 토큰 기록을 새로 추가하고 정상 PACE 기록 명령을 한 번 실행해 generatedAt과 기록 값만 전진하고 홈 집계 값·tokens.at 및 대응 KPI는 보존되는지 본다. 이어 수동 재생성 한 번으로 새 집계 값과 시각이 반영되는지 본다. 근거는 BACKLOG.md:97, TASK.md:138,158–163 및 src/project/team-metrics.ts:346–349,378이다.",
+        "impact": "goal",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F10",
+        "severity": "blocking",
+        "category": "design",
+        "confidence": "high",
+        "location": "TASK.md:137",
+        "scenario": "쓰기 여부 대신 함수 호출이나 CLI 분기 진입으로 표시를 만드는 설계는 D22의 갱신 경계를 넘는다. 실패하여 원본을 건드리지 않은 CLI 입력에서도 S-10이 갱신 표시를 요구한다. 원본 표가 log 행에 포함한 pace test 신호는 프로젝트 로그가 아닌 Git worktree 메타데이터에 쓰며, syncTeam도 팀 정의 원본 대신 native 생성물을 쓴다. 반대로 실제 팀 입력인 구형 .pace/team/*.md가 표에서 빠졌다.",
+        "reproduction": "TASK.md:106,196,202와 src/test-runner/signals.ts:28–48, src/team/sync.ts:43–49,72–80, src/team/store.ts:62–82를 대조한다. 실제 원본 쓰기·부분 쓰기·쓰기 없는 실패를 구별하고, 원본을 바꾸지 않는 신호·동기화에서 generatedAt 보존을 확인한다. 구형 팀 정의 픽스처도 입력 대조에 포함한다.",
+        "impact": "goal",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "note",
+        "reason": "outside_question",
+        "handoff": null
+      },
+      {
+        "id": "F11",
+        "severity": "should_fix",
+        "category": "detection",
+        "confidence": "high",
+        "location": "TASK.md:111-112",
+        "scenario": "S-15가 두 실행의 로그 바이트를 비교하지만 기존 agentEvent는 자체 벽시계를 쓴다. 생성기 시계만 주입하면 올바른 구현도 실패할 수 있다. S-16은 유효 입력으로 호출 기록이 실제로 추가되고 실패 지점까지 도달했는지 확인하지 않아 훅이 바로 종료해도 통과한다. 잠금 무대기와 별개로 훅 경로의 성공 생성 자체도 저장소 전체를 동기 수집하며 기존 호스트에는 10초 제한이 있다.",
+        "reproduction": "src/project/event-log.ts:147, src/agent/call-hook.ts:100–125,142–161, src/setup/install.ts:615–624를 대조한다. 원본 사건 시각을 두 실행에서 고정하고 훅의 호출 추가와 실패 지점 도달을 관측한다. 기록 없는 call-id의 정상 stdout·종료 계약과 유효 call-hook 경로의 무출력·완료 시간도 각각 확인한다.",
+        "impact": "criterion",
+        "criterion": "T-3",
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F12",
+        "severity": "should_fix",
+        "category": "scope",
+        "confidence": "high",
+        "location": "TASK.md:133",
+        "scenario": "data.js 선택은 BR01과 맞지만, K-2는 BACKLOG.md:107에 남은 A1의 Orca·기본 브라우저 관측을 생략한다. 현재 선택의 타당성과 fetch 차단 가정의 검증 상태는 별개다.",
+        "reproduction": "BACKLOG.md:107과 TASK.md:77,133을 대조한다. A1의 관측을 수행하거나 추정 상태와 검증을 넘길 단계를 계획에 기록한다.",
+        "impact": "minor",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      }
+    ],
+    "evidence": {
+      "criteria": [
+        {
+          "id": "T-1",
+          "state": "absent",
+          "observation": "TASK.md:83,97–108의 표·상수 대조와 시나리오 등록 검사는 명시돼 있다. 다만 합의된 METRICS 원본과 값 관측이 빠지고 PROJECT.md 단독 복구와 팀 정의 갱신을 지정된 픽스처로 입증할 수 없다."
+        },
+        {
+          "id": "T-2",
+          "state": "present",
+          "observation": "TASK.md:84,109는 미결 직접 편집 뒤 수동 명령 1회를 실행하고 해당 값, generatedAt, main 진입 HTML 절대 경로 및 1회 호출을 관측한다. 이 관측은 초기화된 비경합 픽스처에 한정된다."
+        },
+        {
+          "id": "T-3",
+          "state": "present",
+          "observation": "TASK.md:85,111은 실패 주입 유무를 비교해 종료 코드·stdout·log.jsonl과 두 체크아웃 status를 관측한다. 로그 시각 고정과 실제 훅 실패 도달 관측을 보완해야 한다."
+        },
+        {
+          "id": "T-4",
+          "state": "absent",
+          "observation": "TASK.md:86,113–116,174–190에 문서 규칙과 독립 기댓값을 적은 배열 시험이 있다. 정상 파일 읽기 경로가 사건 순서를 바꾸면 실패해야 한다는 관측이 빠졌다."
+        },
+        {
+          "id": "T-5",
+          "state": "present",
+          "observation": "TASK.md:87,117은 미병합·병합 프로젝트를 각각 확인하고 동일 홈·환경·시계로 기존 collectDashboard의 시간·토큰 총량과 비교한다. 기록 모드 토큰 이월은 별도 D22 검증이 필요하다."
+        },
+        {
+          "id": "T-6",
+          "state": "present",
+          "observation": "TASK.md:88,118–120,154–168은 정상 예시, 필수 키 삭제·형 오류·알 수 없는 최상위 키 거부, generatedAt과 선택 키 세 개의 부재 의미를 관측한다."
+        },
+        {
+          "id": "T-7",
+          "state": "present",
+          "observation": "TASK.md:89,122,223–227,233–257은 검사 단위, 정의서 두 행, 보안 체크리스트별 설계 메모의 확인 방법을 명시한다. 체크리스트 존재와 개별 통제의 충분성은 별도 판정이다."
+        }
+      ],
+      "issues": [
+        "permission_unverified"
+      ]
+    }
+  }
+}

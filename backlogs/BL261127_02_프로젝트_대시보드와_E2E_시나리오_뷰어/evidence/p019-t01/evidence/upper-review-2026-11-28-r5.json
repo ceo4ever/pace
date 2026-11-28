@@ -1,0 +1,15 @@
+{
+  "trigger": "d79bdff5-84b5-457e-9b48-e07662f25071",
+  "slot": 1,
+  "target": "TASK.md",
+  "hash": "4ac9994ecd0e39db87b4af719daf4734a8816e94367445cffa1bc631fca27486",
+  "reviewer": "pace-troubleshooter (새 맥락 상위 검토)",
+  "author": "worktree-pm (TASK.md 작성)",
+  "worker": "pace-implementer (split-map·보존 대조표 작성)",
+  "provider": "anthropic",
+  "context": "t01-upper-review-slot1-2026-11-28-fresh-troubleshooter",
+  "cross": false,
+  "cross_unavailable": "상위 검토는 새 맥락의 원인·해결안 대조가 요건이고 R1~R5 독립 검증자는 codex(openai)다. 원인 진단은 작성자·작업자와 다른 새 Anthropic 맥락으로 수행했고, 적용 뒤 확인은 codex 교차 검증으로 받는다.",
+  "root_cause": "분할(D27) 뒤에도 TASK 설계 방식 두 가지가 남았다. (가) 생성기 보조 파일(잠금·reaper·owner 임시)을 첫 생성·추적 보호 대상인 자료 폴더 안에 둔다(TASK.md:149·:166) — 잠금과 폴더 생성이 서로를 선행으로 요구하고, 잠금 복구가 사전 검사 전에 사용자·추적 파일을 지운다(R5 F2·F3, R2 F5·R3 F4·F5·R4 F2·F3과 같은 자리). (나) 기준은 전칭(모든 입력·각 git 호출·안전한 정수)인데 시험 행은 사례를 열거한다 — 열거 밖 사례가 매 회 detection 지적이 된다(R5 F7·F8·F9, R1~R5 매 회 3~4건). 원인 층은 설계이고, BR01:37·:68~:69가 장치 문장과 지적 재현문을 담은 것이 기획 쪽 기여다. 지적 5건은 모두 분할 이음매(수동끼리 잠금·순번 자리·한도 경로·입력 대조)에 있고 자료 본체 기준(T-2·T-4·T-6·T-7·T-9)은 present다.",
+  "analysis": "원문 근거·반증·해결안 비교·검증 계획은 evidence/upper-review-2026-11-28-r5.md. 확인: 대상 해시와 계약 지문(8af360de…)은 도구 방식으로 다시 계산해 실패 기준점과 같음을 봤다(계약 지문 불변이라 합의 동등 대조 필드 없음). R5 지적 5건은 코드와 TASK로 재현된다 — F3은 현재 잠금 코드(src/project/dashboard.ts:44~:55)가 죽은 pid 형식의 미추적·추적 파일을 지우는 것을 임시 저장소에서 실행으로 확인(재현 스크립트 evidence/upper-review-2026-11-28-r5-repro.mjs), F2는 없는 폴더에서 잠금 후보 생성이 ENOENT임을 실행으로 확인, F7·F8·F9는 정적 대조. 도구 인정 blocking은 F7·F8·F9이고 F2·F3은 note지만 T-3을 absent로 둔다. 추천 해결안(안 1, 합의·계약 지문 불변, TASK '## 테스트'·'## 접근'만 수정): 잠금 파일을 main의 Git 공통 폴더 바로 아래로 옮겨 잠금 → 자료 폴더 사전 검사 → 첫 생성 순서로 두고(F2·F3), S-36을 직렬 두 순서로, S-28에 유효 seq와 안전 정수 경계를(F7), S-39의 지연 대상을 수집·게시 함수 구간에서 기록된 git 호출 전부와 서로 다른 두 한도 값으로(F8), S-15에 표 밖 파일 비간섭과 행 제거 음성 대조를(F9) 둔다. BR01 범위·완료 기준 문장 수정과 contract_reset은 필요 없다는 의견이다(A-1·A-3 비해당 의견, 판정은 허브). 확인이 이음매 기준에서 다시 실패하면 slot 2에서 이음매를 BR08로 반환하는 안 2(A-1)를 올린다. 통과는 추정이며 제안한 시험은 실행하지 않았다."
+}
