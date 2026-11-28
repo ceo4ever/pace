@@ -6,7 +6,7 @@ tags: [boot, hooks, platform]
 sources: [code:src/boot.ts, code:src/setup/install.ts, 대화:2026-10-22, url:https://github.com/anthropics/claude-code/blob/v2.1.316/CHANGELOG.md, url:https://learn.chatgpt.com/docs/hooks, url:https://cursor.com/docs/hooks, url:https://antigravity.google/docs/hooks, url:https://antigravity.google/docs/rules/, code:scripts/benchmark-boot.ts, code:src/project/harness.ts, code:src/project/workspace-registry.ts, test:test/boot.test.ts, doc:templates/RULES.md]
 related: [platform-hook-behavior, llm-cannot-speak-first, situational-boot-greeting]
 created: 2026-10-22
-updated: 2026-11-27
+updated: 2026-11-29
 status: active
 ---
 
@@ -87,3 +87,7 @@ P004 T04의 근거 변경을 대조했다. cli.ts 변경은 test changed 도움�
 ## P013 근거 대조 (2026-11-26)
 
 P013의 check/done/finish 변경은 태스크의 사전 검토와 후보 증거를 읽는다. 세션 시작의 역할 전달은 `startProjectRaw`와 기존 boot 역할 검사가 맡는다.
+
+## 0.1.6 근거 대조 (2026-11-29)
+
+src/boot.ts의 변경은 정의 없는 프로젝트의 첫 응답 안내에서 정의서 이름을 PROJECT.md에서 docs/README.md 정의서로 바꾼 한 줄이다. 훅으로 부트를 올리는 방식과 훅 출력 형식에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

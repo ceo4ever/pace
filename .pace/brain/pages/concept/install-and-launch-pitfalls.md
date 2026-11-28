@@ -6,7 +6,7 @@ tags: [install, pitfalls, macos, windows]
 sources: [code:scripts/install.sh, code:scripts/install.ps1, code:src/setup/onboard.ts, 실측:2026-10-22, code:src/project/harness.ts, test:test/project-harness.test.ts, code:src/project/brain.ts, test:test/brain.test.ts, code:src/setup/install.ts, test:test/install-windows-wrapper.test.ts, test/intent-preview.test.ts, doc:projects/P004_261118_Windows_테스트_시간_단축/tasks/T02_git_준비_재사용/TASK-CLOSE.md, doc:projects/P004_261118_Windows_테스트_시간_단축/tasks/T02_git_준비_재사용/evidence/existing-test-body-audit.json, code:scripts/install-release.mjs, code:scripts/get.ps1, test:test/install-script.test.ts, doc:docs/SETUP.md]
 related: [llm-cannot-speak-first]
 created: 2026-10-22
-updated: 2026-11-27
+updated: 2026-11-29
 status: active
 ---
 
@@ -72,3 +72,7 @@ P013에서 새 태스크 경고의 CRLF 정규화와 사전 검토 해시의 호
 ## 분기된 설치 캐시에서 벗어나는 원격 설치 (2026-11-27)
 
 기존 원격 설치는 장치에 남은 Git 캐시의 fetch·checkout·ff-only에 의존했다. 사용자 브랜치가 원격과 분기되면 프로그램 자체에 문제가 없어도 업데이트가 멈췄다. 캐시를 강제로 맞추면 로컬 커밋을 건드릴 수 있어 공개 정식 릴리즈 아카이브 하나를 임시로 받는 방식으로 바꿨다. 소스 확인이 끝나야 기존 설치 엔진을 실행한다. 캐시를 사용하거나 정리할 필요가 없다. 설치 진입 스크립트의 main은 배포 진입점이며 소스 패키지의 버전은 최신 정식 릴리즈 태그 또는 사용자가 지정한 ref가 정한다. [근거: scripts/install-release.mjs, test/install-script.test.ts, docs/SETUP.md]
+
+## 0.1.6 근거 대조 (2026-11-29)
+
+test/project-harness.test.ts의 변경은 P017의 TASK 구현 후 reviewer 줄 fixture와 그 줄의 check·done 시험 추가다. CRLF 설치본·기존 5칸 시험은 남아 있고 설치·실행 함정의 주장에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

@@ -6,7 +6,7 @@ tags: []
 sources: [code:src/project/adopt-opal.ts, test:test/adopt-opal.test.ts, test:test/adopt-opal-e2e.test.ts, test:test/adopt-opal-recover.test.ts, doc:README.md]
 related: [작업-하네스-흐름]
 created: 2026-11-16
-updated: 2026-11-27
+updated: 2026-11-29
 status: active
 ---
 
@@ -56,3 +56,7 @@ README의 릴리즈 버전 표기와 설치 안내 변경을 대조했다. OPAL 
 ## 릴리즈 문서 근거 대조 (2026-11-27)
 
 0.1.4 이후 README.md·docs/README.md diff는 버전 표기와 0.1.5 변경 기록 추가다. OPAL·검사 선택 계약과 정의서의 환경 선언 라벨·문서 지도는 유지되어 위 주장을 바꾸지 않는다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.
+
+## 0.1.6 근거 대조 (2026-11-29)
+
+0.1.5 근거 대조 이후 README.md·docs/README.md diff는 버전 표기 0.1.6과 0.1.6 변경 기록 한 줄 추가다. OPAL 가져오기의 미리보기, 적용, 훅 교체, 복구 안내에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.
