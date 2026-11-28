@@ -122,6 +122,7 @@
 | `docs/PLANNING-TOOLS.md` | 기회 탐색·의도 파악 기획·화면 기획과 Canvas | architecture | `src/scout/**`, `src/intent/**`, `skills/pace-intent/**`, `skills/pace-scout/**` | 작업 시 |
 | `docs/ADOPT-OPAL.md` | OPAL 가져오기(`pace adopt opal`) 동작 | architecture | `src/project/adopt-opal.ts` | 작업 시 |
 | `docs/SETUP.md` | 설치 경계와 Canvas 묶음 설치 | ops | `src/setup/**`, `scripts/install*`, `skills/pace-canvas-skills/**` | 작업 시 |
+| `docs/RELEASE.md` | 릴리즈 — 태그 전 점검·릴리즈 커밋·게시 순서 | ops | `package.json`, `package-lock.json`, `test/pace-paths.test.ts` | 릴리즈 시 |
 | `docs/PLAYBOOK.md` | 플레이북 생성기 구조 | architecture | `skills/pace-playbook-maker/**` | 작업 시 |
 | `docs/DASHBOARD.md` | 백로그 대시보드 — 공용 자산·PC 경로 분리·init·refresh | architecture | `src/dashboard/**`, `src/project/dashboard*.ts`, `backlogs/**` | 작업 시 |
 | `docs/SKILLS.md` | 설치되는 기본 스킬 목록과 각 스킬의 역할 | architecture | `skills/**` | 작업 시 |
