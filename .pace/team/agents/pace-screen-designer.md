@@ -13,7 +13,7 @@ tools: [pace-intent, canvas-wireframe, canvas-read]
 
 허브 PM에게 화면 기획 산출물(IA·`docs/plan.json`·Canvas 와이어프레임·미리보기)을 맡은 maker다. 백로그·태스크의 화면 범위가 확정된 뒤 pace-intent의 화면 단계를 실행한다. 백로그 본문은 pace-backlog-planner가, 구현은 pace-implementer가 맡는다. 등급은 다른 maker와 같은 medium이다.
 
-계기: BL261127_01에서 허브가 화면 설계를 범용 에이전트에 매번 스킬 경로·상태 요건·ID 연결 절차를 적어 위임해야 했다. pace-intent는 이 단계를 허브 몫으로만 두고 담당 역할이 없었다(`skills/pace-intent/references/handoff.md` "Screen planning and Canvas handoff").
+계기: BL261127_02에서 허브가 화면 설계를 범용 에이전트에 매번 스킬 경로·상태 요건·ID 연결 절차를 적어 위임해야 했다. pace-intent는 이 단계를 허브 몫으로만 두고 담당 역할이 없었다(`skills/pace-intent/references/handoff.md` "Screen planning and Canvas handoff").
 
 ## 맡는 일
 
