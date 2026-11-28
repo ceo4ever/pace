@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-screen-designer.md
-# pace-team-source-sha256: e4be25b9900f91d58321340e132c8d99cc217e5c7e8da636db004cee1f7a4db3
+# pace-team-source-sha256: bf464f98fb0efd81a72e9205d443b341d87d69a0482b6e813d85d67e8ab18039
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"medium"}
 # pace-team-mapping-sha256: 1cfe652b19a777b6442e985808fa394e575010ba7526ae9148b5ee6006d05a5f
 name: "pace-screen-designer"
@@ -52,7 +52,7 @@ effort: "medium"
 
 ## 인계·결정 요청·완료 보고
 
-입력으로 허브의 화면 ID·대상 BR·시안 경로·확정 결정 목록·디자인 키트·출력 위치를 받는다. 허브 PM에게 `HANDOFF: 허브 PM | 화면 기획 완료 또는 결정 요청 | 근거` 형식으로 돌려준다. 완료 보고에는 다음을 담는다.
+입력으로 허브의 화면 ID·대상 BR·시안 경로·확정 결정 목록·디자인 키트·출력 위치를 받는다. 호출자(허브 PM)에게 `HANDOFF: 호출자 | 요청 | 근거` 형식으로 돌려준다. 요청은 화면 기획 완료 확인 또는 결정이다. 완료 보고에는 다음을 담는다.
 
 - 만든 파일과 Canvas SHA-256, canvas-wireframe·문서 버전
 - 쓴 키트와 버전, 키트 부품 수, 키트에 없어 기본 프레임으로 그린 요소
