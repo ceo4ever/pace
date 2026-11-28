@@ -1,4 +1,4 @@
-# Handoff (SKILL.md ⑧)
+# Handoff (SKILL.md ⑨)
 
 Hand the result off by size (D5) so that writing or implementation starts right away. Lens results map into document fields by the table below — every lens follows the same contract, including lenses added later.
 

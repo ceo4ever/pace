@@ -11,7 +11,7 @@ import { runPace, tempDir } from "./helpers.ts";
 const readFixture = (path: string, _encoding: "utf8") => readFileSync(path, "utf8").replaceAll("\r\n", "\n");
 const skillText = readFixture(join(intentSkillDir, "SKILL.md"), "utf8");
 
-test("SKILL.md는 영어 본문·언어 규칙·일곱 절·순서 ①~⑨를 갖는다", () => {
+test("SKILL.md는 영어 본문·언어 규칙·일곱 절·순서 ①~⑩를 갖는다", () => {
   const { data, body } = parseFrontmatter(skillText);
   assert.equal(data.name, "pace-intent");
   const description = String(data.description);
@@ -22,7 +22,7 @@ test("SKILL.md는 영어 본문·언어 규칙·일곱 절·순서 ①~⑨를 �
   for (const quoted of ["`검사`", "`판정: 통과`", "`## 기준`"]) assert.ok(first.includes(quoted), quoted);
   const headings = [...body.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
   assert.deepEqual(headings, ["Purpose", "When to use", "Inputs", "Process", "Decisions", "Definition of done", "Edge cases"]);
-  for (const step of "①②③④⑤⑥⑦⑧⑨") assert.match(body, new RegExp(`^${step} \\*\\*`, "m"), step);
+  for (const step of "①②③④⑤⑥⑦⑧⑨⑩") assert.match(body, new RegExp(`^${step} \\*\\*`, "m"), step);
 });
 
 test("SKILL.md는 수집 요약을 질문보다 먼저, 질문은 한 번에 하나로 지시한다", () => {

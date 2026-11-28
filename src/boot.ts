@@ -147,7 +147,7 @@ function firstResponseGuide(agent: string, owner: string, project: ProjectInfo, 
         ? "- 진행 상황, 열린 이슈(⚠ 오래된 것 먼저), 할 일, git 상태를 보고 지금 이어서 할 일을 1~3개 제안하고 무엇부터 할지 묻는다. 할 일이 없으면 업무 지시를 요청한다."
         : "- 이 프로젝트에는 아직 메모리가 없다. git 상태와 AGENTS.md로 파악한 것을 한두 줄로 말하고 업무 지시를 요청한다. 작업하며 진행 상황·규칙을 프로젝트 메모리에 쌓겠다고 알린다.",
     undefined:
-      "- 보이는 것(git 브랜치·최근 커밋, 주요 파일)을 한두 줄로 요약하고, 이 프로젝트를 PACE로 정의(pace-project-init 스킬: AGENTS.md·PROJECT.md·프로젝트 메모리)할지 제안한다.",
+      "- 보이는 것(git 브랜치·최근 커밋, 주요 파일)을 한두 줄로 요약하고, 이 프로젝트를 PACE로 정의(pace-project-init 스킬: AGENTS.md·docs/README.md 정의서·프로젝트 메모리)할지 제안한다.",
     new: "- 새 프로젝트임을 짚고 무엇을 만들지 묻는다. 정해지면 pace-project-init 스킬로 프로젝트 정의부터 하자고 제안한다.",
     outside:
       "- 프로필 메모리의 열린 할 일과 규칙을 보고 챙길 것이 있으면 1~3개 제안하고, 없으면 업무 지시를 요청한다.",
