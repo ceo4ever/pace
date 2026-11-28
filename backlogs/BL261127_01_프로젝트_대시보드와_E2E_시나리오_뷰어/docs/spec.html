@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BL261127_01 프로젝트 대시보드와 E2E 시나리오 뷰어 · 기능 명세</title>
+<style>
+:root{
+  --bg:#f6f7f9; --surface:#ffffff; --surface-2:#f0f2f5; --line:#dde1e7; --line-2:#c9cfd8;
+  --text:#1b1f24; --muted:#5d6672; --faint:#8a929d;
+  --accent:#2f5bea; --accent-soft:#e8eefe; --ok:#1f8a4c; --ok-soft:#e5f5ec; --warn:#b26a00; --warn-soft:#fff3dc;
+  --wf-fill:#e6e8ec; --wf-stroke:#b8bec7; --wf-ink:#4a525c; --wf-screen:#ffffff;
+  --radius:10px; --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111418; --surface:#181c21; --surface-2:#20252c; --line:#2c323a; --line-2:#3a414b;
+    --text:#e7eaee; --muted:#a3abb6; --faint:#77808b;
+    --accent:#7d9cff; --accent-soft:#1e2742; --ok:#4cc38a; --ok-soft:#173226; --warn:#f0b04c; --warn-soft:#3a2c12;
+    --wf-fill:#2a3038; --wf-stroke:#4a525d; --wf-ink:#c4cad3; --wf-screen:#1d2228;
+    --shadow:none; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111418; --surface:#181c21; --surface-2:#20252c; --line:#2c323a; --line-2:#3a414b;
+  --text:#e7eaee; --muted:#a3abb6; --faint:#77808b;
+  --accent:#7d9cff; --accent-soft:#1e2742; --ok:#4cc38a; --ok-soft:#173226; --warn:#f0b04c; --warn-soft:#3a2c12;
+  --wf-fill:#2a3038; --wf-stroke:#4a525d; --wf-ink:#c4cad3; --wf-screen:#1d2228;
+  --shadow:none; color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none} a:hover{text-decoration:underline}
+h1,h2,h3{margin:0;line-height:1.3}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .row1{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:14px 0 6px}
+.top .proj{font-weight:700;font-size:16px}
+.top .kind{color:var(--muted);font-size:16px}
+.top .meta{margin-left:auto;color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums}
+nav.tabs{display:flex;gap:2px;overflow-x:auto;padding-bottom:0;scrollbar-width:none}
+nav.tabs a{padding:8px 12px;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap;font-size:13px}
+nav.tabs a:hover{color:var(--text);text-decoration:none}
+nav.tabs a.on{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
+.badges{display:flex;gap:6px;flex-wrap:wrap;padding:8px 0 12px}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:12px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+.badge.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.badge.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+main.wrap{padding-top:20px;padding-bottom:60px}
+.checks{padding-left:0;list-style:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.pad{padding:16px 18px}
+.muted{color:var(--muted)} .faint{color:var(--faint)} .small{font-size:12px}
+.id{display:inline-block;font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 6px;border-radius:5px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+a.id:hover{text-decoration:none;filter:brightness(1.1)}
+.id.plain{background:var(--surface-2);color:var(--muted)}
+.ids{display:inline-flex;gap:4px;flex-wrap:wrap}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:600;background:var(--surface-2)}
+.sec-title{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.04em;margin:0 0 8px}
+.grid2{display:grid;grid-template-columns:260px 1fr;gap:20px;align-items:start}
+.side{position:sticky;top:132px}
+.side a.item{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:8px;color:var(--text)}
+.side a.item:hover{background:var(--surface-2);text-decoration:none}
+.side a.item.on{background:var(--accent-soft)}
+:target{scroll-margin-top:140px}
+.warnline{color:var(--warn);font-size:12px}
+.okline{color:var(--ok);font-size:12px}
+.st{display:inline-block;font-size:11px;padding:1px 6px;border-radius:99px;margin-left:4px;border:1px solid var(--line)}
+.st-기존{background:var(--surface-2);color:var(--muted)}
+.st-변경{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.st-신규{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+li,td,dd{overflow-wrap:anywhere}
+footer.foot{color:var(--faint);font-size:12px;padding:24px 0;border-top:1px solid var(--line)}
+@media (max-width: 760px){
+  table{display:block;overflow-x:auto}
+  .grid2{grid-template-columns:1fr}
+  .side{position:static}
+  .top .meta{margin-left:0;width:100%}
+}
+@media print{
+  header.top{position:static;backdrop-filter:none}
+  nav.tabs,.noprint,select,.seg{display:none}
+  body{background:#fff}
+  .card{box-shadow:none;break-inside:avoid}
+}
+
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+select{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+.pri{font-size:11px;font-weight:700;padding:2px 7px;border-radius:5px;background:var(--surface-2);color:var(--muted)}
+.pri.Must{background:var(--accent-soft);color:var(--accent)}
+.gwt{display:grid;grid-template-columns:70px 1fr;gap:4px 10px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.gwt:last-child{border-bottom:0}
+.gwt .k{color:var(--faint);font-size:12px;font-weight:700}
+.tbl-wrap{overflow-x:auto}
+tr:target td{background:var(--accent-soft)}
+</style>
+</head>
+<body>
+<script type="application/json" id="pace-data">
+{"doc":{"project":"BL261127_01 프로젝트 대시보드와 E2E 시나리오 뷰어","version":"v0.1","date":"2026-11-28","depth":"L2","source":"BACKLOG.md(목표·D2·D4·D11·D14·D19·D22), BR01·BR02·BR05·BR06, owner 확인 시안 docs/mock/Main.dc.html·E2E.dc.html(숫자는 예시)"},"nav":{"docs":[["index.html","목차"],["usecase.html","유스케이스"],["ia.html","IA"],["flow.html","사용자 흐름"],["spec.html","기능 명세"]],"route":{"UC":"usecase.html","A":"usecase.html","SCR":"ia.html","FL":"flow.html","F":"spec.html","AC":"spec.html"}},"features":[{"id":"F-01","name":"데이터 기준 시각과 새로고침","desc":"자료 생성 시각과 출처를 항상 보이고, 새로고침은 재생성이 아니라 이미 만든 최신 자료를 다시 열기(D2·D22)","priority":"Must","uc":"UC-01","screen":"SCR-SC01","ac":["AC-01"]},{"id":"F-02","name":"KPI·칸반·간트·로그 분석","desc":"BR01 도출 규칙의 칸반 열·간트 구간과 현재 시각선, 시간 구성·게이트·리뷰·출력 토큰","priority":"Must","uc":"UC-01","screen":"SCR-SC01","ac":["AC-04"]},{"id":"F-03","name":"대시보드 빈·오류 상태","desc":"선택 키가 없으면 빈 상태, 자료를 읽지 못하면 이유와 수동 재생성 안내(D14·D22)","priority":"Must","uc":"UC-01","screen":"SCR-SC01","ac":["AC-02","AC-03"]},{"id":"F-04","name":"자비스 제안 영역","desc":"규칙 기반 제안과 근거 링크, 답 대기 질문의 경과 시간·오래된 순(D6·D19), 마감 위험 제외(D7)","priority":"Must","uc":"UC-02","screen":"SCR-SC01","ac":["AC-05","AC-06"]},{"id":"F-05","name":"E2E 타일","desc":"e2e 키 요약(통과·실패·막힘·대기, 기준 증명, 재검증 필요)과 뷰어 열기","priority":"Must","uc":"UC-03","screen":"SCR-SC01","ac":["AC-09"]},{"id":"F-06","name":"스텝 캡처·마커·층별 검증","desc":"스텝 목록(분기 포함), 경로로 참조한 큰 캡처(D11)와 비율 좌표 마커, 화면·API·DB 층별 기대·실제·판정","priority":"Must","uc":"UC-03","screen":"SCR-SC02","ac":["AC-08","AC-12"]},{"id":"F-07","name":"비교 모드","desc":"실제·기대(와이어)·나란히·회차 비교. 와이어가 없으면 '와이어 없음', 실제 캡처를 기대로 재사용하지 않음","priority":"Must","uc":"UC-03","screen":"SCR-SC02","ac":["AC-07","AC-13"]},{"id":"F-08","name":"기준 매트릭스·실행 이력·낡은 캡처","desc":"기준 × 시나리오 판정, 회차 이력, BR03이 계산한 낡은 캡처 표시(D15)","priority":"Must","uc":"UC-03","screen":"SCR-SC02","ac":["AC-14"]},{"id":"F-09","name":"뷰어 빈·오류 상태","desc":"시나리오가 없으면 기록 안내, 자료를 읽지 못하면 이유와 돌아가기","priority":"Should","uc":"UC-03","screen":"SCR-SC02","ac":["AC-10","AC-11"]}],"criteria":[{"id":"AC-01","given":"자료가 다시 만들어졌을 때","when":"새로고침을 누르면","then":"새 데이터 기준 시각과 값이 보이고, 자료를 다시 만들지 않았으면 기준 시각이 그대로다","features":["F-01"]},{"id":"AC-02","given":"e2e·suggestions 키가 없는 자료일 때","when":"SC01을 열면","then":"오류 없이 'E2E 기록 없음'과 '제안 없음'이 보이고 KPI E2E 칸은 —이다","features":["F-03"]},{"id":"AC-03","given":"자료 파일이 없거나 손상됐을 때","when":"SC01을 열면","then":"'자료를 읽지 못했어요'와 이유, 수동 재생성 안내, '데이터 기준 시각 없음'이 보인다","features":["F-03"]},{"id":"AC-04","given":"사건 총량은 같고 순서가 다른 두 픽스처일 때","when":"SC01을 그리면","then":"칸반 열과 간트 구간이 각 픽스처에 미리 적은 기대와 같고, 로그의 HTML 문자열은 텍스트로 보인다","features":["F-02"]},{"id":"AC-05","given":"질문 시각이 다른 답 대기 질문 제안들이 있을 때","when":"주입한 시계로 SC01을 열면","then":"경과 시간과 함께 오래된 순으로 보이고, requestId 없는 옛 기록에는 '연결 확인 안 됨' 라벨만 붙는다","features":["F-04"]},{"id":"AC-06","given":"제안이 있을 때","when":"근거 링크를 보면","then":"모든 제안에 실제로 존재하는 근거 파일·사건 시각이 있다","features":["F-04"]},{"id":"AC-07","given":"승인 와이어가 없는 스텝일 때","when":"기대 모드를 고르면","then":"기대 텍스트와 '와이어 없음'만 보이고 실제 캡처를 그리지 않는다","features":["F-07"]},{"id":"AC-08","given":"캡처 파일이나 마커가 없는 스텝일 때","when":"스텝을 고르면","then":"깨진 그림 대신 '캡처 없음'이 오류 없이 보인다","features":["F-06"]},{"id":"AC-09","given":"e2e 키가 있을 때","when":"E2E 타일의 '시나리오 화면 열기'를 누르면","then":"타일 수치가 뷰어 집계와 같고 해당 프로젝트의 SC02가 열린다","features":["F-05"]},{"id":"AC-10","given":"뷰어 자료를 읽지 못했을 때","when":"SC02를 열면","then":"이유와 '프로젝트 대시보드로'만 보인다","features":["F-09"]},{"id":"AC-11","given":"시나리오가 하나도 없을 때","when":"SC02를 열면","then":"'E2E 기록 없음'과 pace e2e record 안내가 보인다","features":["F-09"]},{"id":"AC-12","given":"마커 비율 좌표가 있는 스텝일 때","when":"창 크기를 바꿔도","then":"마커가 같은 요소 위에 있고 마커 번호가 검증 항목 번호와 같다","features":["F-06"]},{"id":"AC-13","given":"와이어와 회차가 둘 이상인 스텝일 때","when":"나란히·회차 비교 모드를 고르면","then":"와이어 출처와 실제 회차, 두 회차 라벨이 서로 다른 라벨로 구별된다","features":["F-07"]},{"id":"AC-14","given":"기준과 회차 기록이 있을 때","when":"기준 매트릭스·실행 이력 탭과 낡은 캡처 스텝을 보면","then":"매트릭스 판정 수가 스텝 판정과 같고, 낡은 캡처는 BR03 계산값으로 '재검증 필요'가 보인다","features":["F-08"]}]}
+</script>
+<script>
+const DATA = JSON.parse(document.getElementById('pace-data').textContent);
+const DOCS = DATA.nav.docs;
+const ROUTE = DATA.nav.route;
+function el(tag, attrs, ...kids){
+  const n = document.createElementNS(tag.startsWith('svg:') ? 'http://www.w3.org/2000/svg' : 'http://www.w3.org/1999/xhtml', tag.replace('svg:',''));
+  for (const [k,v] of Object.entries(attrs||{})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') n.setAttribute('class', v);
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const k of kids.flat()) if (k !== null && k !== undefined && k !== false) n.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return n;
+}
+// ID 접두어 → 문서 파일은 템플릿 폴더(schema.json x-pace.ids)에서 명령이 만든다. 문서끼리는 이 경로로만 잇는다.
+function hrefFor(id){
+  const prefix = String(id).split('-')[0];
+  const file = Object.hasOwn(ROUTE, prefix) ? ROUTE[prefix] : null;
+  const here = location.pathname.split('/').pop() || 'index.html';
+  return file ? (file === here ? '' : file) + '#' + id : null;
+}
+function docHref(kind, id){ return DOCS.some(([f]) => f === kind + '.html') ? kind + '.html#' + id : null; }
+// 외부 링크는 http(s)만 — 다른 스킴은 링크로 만들지 않는다.
+function safeUrl(u){ return /^https?:\/\//i.test(String(u || '')) ? String(u) : null; }
+function statusBadge(s){ return s && s.status ? el('span', {class:'st st-' + s.status, title:s.evidence || ''}, s.status) : null; }
+function idLink(id){
+  if (!id) return null;
+  const href = hrefFor(id);
+  if (href === null) return el('span', {class:'id plain'}, id);
+  return el('a', {class:'id', href, title:id}, id);
+}
+function ids(list){ return el('span', {class:'ids'}, (list||[]).map(idLink)); }
+function header(kind, badges){
+  const d = DATA.doc, here = location.pathname.split('/').pop() || 'index.html';
+  document.title = d.project + ' · ' + kind;
+  const h = el('header', {class:'top'}, el('div', {class:'wrap'},
+    el('div', {class:'row1'},
+      el('span', {class:'proj'}, d.project),
+      el('span', {class:'kind'}, '· ' + kind),
+      el('span', {class:'meta'}, d.version + ' · ' + d.date + ' · 깊이 ' + d.depth + ' · ' + d.source)),
+    el('nav', {class:'tabs'}, DOCS.map(([f, t]) => el('a', {href:f, class: f === here ? 'on' : null}, t))),
+    el('div', {class:'badges'}, (badges||[]).map(([t, cls]) => el('span', {class:'badge ' + (cls||'')}, t)))
+  ));
+  document.body.prepend(h);
+}
+function footer(){
+  document.body.append(el('footer', {class:'foot'}, el('div', {class:'wrap'},
+    'pace-intent 템플릿 · 데이터는 이 파일 안 pace-data 데이터 블록(JSON)에 있고, 화면은 그 데이터로 그립니다.')));
+}
+
+header('기능 명세', [[ '기능 ' + DATA.features.length ], [ '완료 기준 ' + DATA.criteria.length ], [ 'Must ' + DATA.features.filter(f=>f.priority==='Must').length ]]);
+const pri = el('select', {onchange:draw}, el('option', {value:''}, '우선순위 전체'), ['Must','Should','Could'].map(p=>el('option', {value:p}, p)));
+const ucSel = el('select', {onchange:draw}, el('option', {value:''}, '유스케이스 전체'), [...new Set(DATA.features.map(f=>f.uc))].map(u=>el('option', {value:u}, u)));
+const tbody = el('tbody', {});
+function draw(){
+  tbody.replaceChildren(...DATA.features.filter(f => (!pri.value || f.priority===pri.value) && (!ucSel.value || f.uc===ucSel.value)).map(f => el('tr', {id:f.id},
+    el('td', {}, el('span', {class:'id'}, f.id)), el('td', {}, el('b', {}, f.name)), el('td', {class:'muted'}, f.desc),
+    el('td', {}, el('span', {class:'pri ' + f.priority}, f.priority)), el('td', {}, idLink(f.uc)), el('td', {}, idLink(f.screen)), el('td', {}, ids(f.ac)))));
+}
+draw();
+const crit = el('div', {class:'card'}, DATA.criteria.map(c => el('div', {class:'gwt', id:c.id},
+  el('span', {}, el('span', {class:'id'}, c.id)), el('span', {class:'faint small'}, '기능 ', ids(c.features)),
+  el('span', {class:'k'}, '주어진'), el('span', {}, c.given), el('span', {class:'k'}, '하면'), el('span', {}, c.when), el('span', {class:'k'}, '그러면'), el('span', {}, el('b', {}, c.then)))));
+document.body.append(el('main', {class:'wrap'},
+  el('div', {class:'filters noprint'}, pri, ucSel),
+  el('div', {class:'card tbl-wrap'}, el('table', {}, el('thead', {}, el('tr', {}, ['ID','기능','설명','우선순위','유스케이스','화면','완료 기준'].map(t=>el('th',{},t)))), tbody)),
+  el('h2', {class:'sec-title', style:'margin-top:24px'}, '완료 기준 (Given · When · Then)'), crit)); footer();
+if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+</script>
+</body>
+</html>

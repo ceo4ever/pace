@@ -1,0 +1,216 @@
+{
+  "ran": true,
+  "cross": true,
+  "verifier": "codex",
+  "result": {
+    "text": "**1단계 독립 목표 대조 · 목표 달성 미달.** 현재 백로그로는 owner에게 다시 묻지 않고 합의한 결과까지 갈 수 있다고 판정할 수 없다. 한 저장소의 P###별 진행 시각화, 캡처·마커·검증을 연결한 E2E 뷰어, owner 의도와 실제 기록을 대조한 자비스 제안은 모두 목표에 들어 있다. 그러나 진행 중 사건이 화면에 반영되는 경로가 일부 열려 있고, 각 브리프를 통과해도 실제 대시보드에서 증거를 열거나 같은 제안을 세션 시작 때 받는 흐름을 증명할 의무가 없다. 미달은 **착수안의 충족 여부**에 대한 판정이다. 구현 동작은 미확인이다.\n\n**올릴 단계는 백로그 계획과 프로젝트 계약이다.** 허브가 필수 사건의 갱신 책임, 브리프 선행 관계, 실제 기록을 사용한 통합 완료 기준을 확정해야 한다. 기존 합의를 달성하기 위한 구조 수정과 검증 강화는 A-1에 해당하지 않는다. Q1·Q2·Q6·Q7은 로그의 기존 소비자, 증거의 정본과 접근 범위, 합의한 결과를 보존할 수 있으면 PM이 결정할 수 있다. Q3의 연결 책임을 명시하는 일도 같은 범위다. 승인된 브리프 구성이나 필수 결과를 실질적으로 바꾸는 Q3·Q5 변경, 또는 Q4에서 시간 경과만으로 제안을 발동할 시점과 boot의 파일 읽기 계약 중 무엇을 바꿀지에 대한 합의가 필요한 경우는 허브가 A-1로 owner에게 올려야 한다. [결정 권한](skills/pace-project-dev/references/decision-rights.md#L7)\n\n**근거와 노출 범위.** 호스트가 제공한 `AGENTS.md`, 환경, owner 원문과 대상 `BACKLOG.md`를 받았다. 로컬에서 대상 `BACKLOG.md`와 BR01~BR06, `docs/mock/E2E.dc.html` 일부, `pace-project-dev/SKILL.md`와 `references/decision-rights.md`·`e2e.md`, `docs/README.md`·`DASHBOARD.md`·`HANDOFF.md`·`SECURITY.md`, `templates/project/PROJECT.md`, `src/cli.ts`·`src/boot.ts` 및 `src/project/`의 `harness.ts`·`event-log.ts`·`metrics.ts`·`metrics-report.ts`·`tokens.ts`·`team-input.ts` 관련 구간을 읽었다. 관련 백로그 BL261118_02·BL261124_01·BL261125_01(변경 기반 검사)의 일부를 대조했다. 검색 출력에 앞의 두 관련 백로그에 내장된 과거 검토 요약 일부가 노출됐다. fin-link에서는 공용 표준 `docs/E2E-SCENARIOS.md`와 `docs/templates/e2e-scenario-timeline.html`의 관련 구간을 읽었다.\n\n대상 검토 원장과 기록은 파일명만 노출됐다. 대상 TASK·테스트 표·작성자 마감/자체 판정·지적 대응과 fin-link P032 실행 원본은 열지 않았다. 별도의 자동 부트·메모리 본문 주입이나 호스트 첨부는 가시 맥락에서 확인되지 않았다. 백로그 안에 인용된 메모리·작성자 조사 내용은 노출됐다. 이 범위 기록은 접근 차단이나 완전 격리를 확인한 결과가 아니다. 파일 변경과 브라우저 실측 없이 `main` `430bd75`에서 정적으로 대조했다. 이번 호출은 Codex의 1단계 판정이며 제공자 교차 여부는 미확인이다. 검토 주체 변경과 2단계 전달은 이 호출에서 발생하지 않았다.\n\n```pace-review\n{\n  \"version\": 2,\n  \"findings\": [\n    {\n      \"id\": \"F1\",\n      \"severity\": \"blocking\",\n      \"category\": \"goal\",\n      \"location\": \"backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR01_대시보드_데이터_생성.md:18\",\n      \"scenario\": \"진행 중 worktree에 질문·답변·리뷰 또는 check 실패가 기록돼도 해당 재생성이 설계에서 빠지면, 이후 다른 갱신 사건이 생길 때까지 칸반·간트·로그와 자비스 제안이 이전 상태를 보여 준다. D2의 이벤트 재생성과 BR06의 입력에 필요한 경로가 선택 사항으로 남아 있다.\",\n      \"reproduction\": \"src/cli.ts:807-810의 수동 사건 기록 경로와 src/project/harness.ts:2219의 checkTask를 BR01:18, BR02:16·28, BR06:16-21과 대조한다. 구현 검증에서는 진행 중 worktree의 질문 기록·답변 기록·check 실패 각각의 직후 main 화면의 새로고침 한 번으로 해당 변화가 관측되는지 확인한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"goal\",\n      \"criterion\": null,\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F2\",\n      \"severity\": \"blocking\",\n      \"category\": \"completion\",\n      \"location\": \"backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR05_E2E_스텝_뷰어.md:31\",\n      \"scenario\": \"SC01의 E2E 타일과 제안 영역이 예시 데이터만 표시하거나, 진행 중 worktree의 캡처가 main 진입 화면에서 열리지 않아도 브리프별 완료가 가능하다. BR05는 연결 검증을 Q3 선택과 BR02 존재에 조건부로 두고, BR06도 실제 화면 표시를 조건부로 둔다.\",\n      \"reproduction\": \"BR02:25, BR05:20-21·27-31, BR06:27-31을 순서대로 대입한다. 프로젝트 계약에서 미병합 worktree의 실제 record·capture 실행 후 main 화면 새로고침, 해당 프로젝트 타일에서 맞는 회차·캡처·마커·검증 열기, 대시보드와 세션 시작에서 같은 대상의 근거 있는 제안 확인을 필수 관측으로 묶어야 한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"B-2\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F3\",\n      \"severity\": \"blocking\",\n      \"category\": \"completion\",\n      \"location\": \"backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR02_대시보드_화면.md:26\",\n      \"scenario\": \"BR02의 칸반 열과 세부 간트 구간, BR01:24의 태스크 상태를 stats 출력과 비교할 수 있다는 전제가 틀렸다. stats는 시각·횟수·누적 시간을 주지만 칸반 분류나 검토·질문·실패의 구간 목록을 반환하지 않는다. 같은 총량에서도 사건 순서와 정확한 표시 구간은 다를 수 있다.\",\n      \"reproduction\": \"src/cli.ts:826-827, src/project/metrics-report.ts:81-91, src/project/tokens.ts:19, src/project/metrics.ts:52-59·99-114의 반환값을 대조한다. 사건 순서가 다르고 총량은 같은 두 픽스처에 기대 열과 구간 경계를 독립적으로 명시하면 검출력 차이가 드러난다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"B-2\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F4\",\n      \"severity\": \"blocking\",\n      \"category\": \"completion\",\n      \"location\": \"backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR03_E2E_시나리오_기록_형식과_명령.md:15\",\n      \"scenario\": \"스텝별 실제 캡처와 기대 텍스트만 기록한 정상 입력에는 BR05가 요구하는 승인 와이어의 원본·버전·비교 조건을 읽을 계약이 없다. 실제 화면을 기대 화면으로 재사용하거나 예시 와이어만 그려도 네 가지 UI 모드가 동작한다는 시험을 통과할 수 있다.\",\n      \"reproduction\": \"BR03:15·24와 BR05:18·27, docs/mock/E2E.dc.html:338-347을 대조한다. fin-link의 docs/E2E-SCENARIOS.md:14는 고정한 와이어와 같은 뷰포트의 대조를 요구한다. 실제 증거와 다른 승인 와이어를 넣고 두 출처와 회차를 구별해 표시하는지 확인할 입력 계약이 필요하다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"B-2\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F5\",\n      \"severity\": \"blocking\",\n      \"category\": \"goal\",\n      \"location\": \"backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR06_자비스_제안_규칙.md:17\",\n      \"scenario\": \"출처 백로그의 미결에 대응하는 로그 질문이 없으면 어떤 규칙이 이를 관측하고 실제 기록과 대조하는지 정의돼 있지 않다. 여러 질문의 답이 순서와 다르게 오거나 답이 참여 소통 원장에만 있으면, 단순 answer 존재 검사로는 실제 미결을 닫거나 이미 받은 답을 놓칠 수 있다. 식별자가 없는 과거 기록도 확정된 미결로 오인할 수 있다.\",\n      \"reproduction\": \"BR06:15-20·27을 src/project/event-log.ts:12-17·144-147과 docs/HANDOFF.md:80에 대조한다. 백로그 미결만 있는 경우, 같은 태스크의 두 질문 중 뒤 질문만 답한 경우, 연결된 원장 답이 있는 경우, 식별자가 없는 기록의 기대 제안과 근거를 각각 정한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"goal\",\n      \"criterion\": null,\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F6\",\n      \"severity\": \"blocking\",\n      \"category\": \"owner\",\n      \"location\": \"backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:94\",\n      \"scenario\": \"질문 기록 뒤 아무 사건 없이 N시간이 지나면 미리 계산한 제안은 갱신되지 않는다. Q4의 boot 시각 비교 후보는 BR06:22·29의 파일 읽기 전용 계약과 정리되지 않았고, 문턱 자체도 owner 결정으로 남았다. boot에서만 시각을 비교하면 같은 순간 SC01과 boot의 제안이 어긋날 수 있다.\",\n      \"reproduction\": \"질문 직후 생성된 동일 파일로 N시간 직전과 직후를 비교한다. D2·D6, Q4와 BR06:21-22·28-31을 대조해 두 표면의 발동 시각과 문턱의 결정권을 확정한다. 합의한 발동 동작이나 boot 역할을 실질적으로 바꾸는 안은 skills/pace-project-dev/references/decision-rights.md:11로 올린다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"B-4\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F7\",\n      \"severity\": \"blocking\",\n      \"category\": \"sequence\",\n      \"location\": \"backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:35\",\n      \"scenario\": \"권장 착수 순서는 BR05를 BR02·BR04 뒤에 두지만 승인된 선행 표에서는 BR03만 끝나면 BR05를 닫을 수 있다. 그런데 BR05는 BR01 자료 계약에 값을 쓰고 BR04 capture에 재생성을 붙이며 BR02의 타일에서 뷰어를 열어야 한다. BR06 역시 SC01 표시를 완료 기준에 두면서 BR02 없이 닫힐 수 있다.\",\n      \"reproduction\": \"BACKLOG:25·31-36·75·93과 BR05:14·20·31, BR06:14·31을 대조한다. 선행 표를 그대로 따라 BR03만 완료된 시점에 BR05에서 어떤 실제 생산자와 화면을 검증할 수 있는지 확인한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"B-3\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F8\",\n      \"severity\": \"should_fix\",\n      \"category\": \"sequence\",\n      \"location\": \"backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:130\",\n      \"scenario\": \"변경 기반 검사 백로그와의 접점을 finish 함수 수준으로만 보면, 두 작업이 모두 검사 선언을 확장할 때 검사 선택과 병합 순서가 달라질 수 있다. 실제 충돌은 해당 백로그가 같은 선언을 선택하거나 관련 변경을 먼저 병합할 때 발생한다.\",\n      \"reproduction\": \"backlogs/BL261125_01_변경_기반_검사_범위와_검사_선언_다중_명령/BACKLOG.md:25·28-31·45-46을 대상 BACKLOG:127-133 및 BR01:27과 대조한다. BL261124_01의 검사 지도 확장과 함께 착수 시 사용할 선언 기준과 재대조 책임을 정한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"B-3\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F9\",\n      \"severity\": \"should_fix\",\n      \"category\": \"completion\",\n      \"location\": \"backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR04_Orca_캡처와_마커.md:28\",\n      \"scenario\": \"실제 Orca가 있는 환경에서 격리 프로필이 실패하면 대안 기록만으로 기준을 충족할 수 있다. 실제 요소와 캡처의 마커 정합성을 확인하지 않은 채 가짜 좌표 시험과 폴백 문서로 완료할 여지가 있다.\",\n      \"reproduction\": \"BR04:25-28과 BR05:28을 대조한다. 필수 실측은 합성 환경에서 실제 캡처·마커가 나온 증거로 판정하고, 반복 검사에서의 환경 변수에 의한 생략과 별도로 추적한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"B-2\",\n      \"safety_path\": null\n    }\n  ],\n  \"criteria\": [\n    {\n      \"id\": \"B-1\",\n      \"state\": \"present\",\n      \"observation\": \"제공된 owner 원문의 세 결과가 대상 BACKLOG.md:11·13·66-71과 BR01·BR02·BR05·BR06의 목적에서 확인된다. 이벤트 재생성과 수동 화면 새로고침은 D2로 명시됐다. BR03:27은 fin-link 선례를 픽스처로 활용하고 D8은 실제 이전을 후속으로 둔다.\"\n    },\n    {\n      \"id\": \"B-2\",\n      \"state\": \"absent\",\n      \"observation\": \"BR01:24·26, BR02:25-28, BR03:24-28에는 관측 방법이 있다. 그러나 stats에 없는 값을 대조 대상으로 삼고 실제 기록부터 화면·boot까지 이어지는 필수 관측이 빠져 합의한 결과 전체의 완료를 판정할 수 없다.\"\n    },\n    {\n      \"id\": \"B-3\",\n      \"state\": \"absent\",\n      \"observation\": \"대상 BACKLOG.md:25의 권장 순서와 :35-36의 공식 선행이 다르며 BR05:20·31의 실제 연결에 필요한 소비자·생산자가 공식 선행에 빠져 있다. :127-130은 하네스와 검사 지도 접점을 일부 다루지만 변경 기반 검사 백로그 :28의 공유 선언 후보까지 조정하지 않았다.\"\n    },\n    {\n      \"id\": \"B-4\",\n      \"state\": \"absent\",\n      \"observation\": \"대상 BACKLOG.md:94는 N을 owner 미결로 명시한다. BR06:22·29의 boot 제약과 대시보드·boot의 발동 일관성을 함께 만족시키는 합의도 확인되지 않는다. 나머지 미결의 owner 확인 표기는 decision-rights.md:7·11·23에 따라 실제 합의 영향으로 다시 판정할 수 있다.\"\n    }\n  ]\n}\n```\n\nfail",
+    "agent": "codex",
+    "mode": "p",
+    "model": {
+      "value": "gpt-6.2-sol",
+      "source": "reported"
+    },
+    "reported_effort": "none",
+    "provider": {
+      "value": "openai",
+      "source": "reported"
+    },
+    "access": "read-only",
+    "enforcement": "codex exec --sandbox read-only + --ignore-user-config + approval never (사용자 auto_review가 쓰기를 승인하는 것 차단), 실행 뒤 머리글의 sandbox 값으로 재확인",
+    "session_id": null,
+    "stop_reason": "completed",
+    "is_error": false,
+    "duration_ms": 135170,
+    "usage": {
+      "input_tokens": null,
+      "output_tokens": 79888
+    },
+    "usage_total_tokens": 79888,
+    "raw_path": null,
+    "process_cleanup": "verified"
+  },
+  "review": {
+    "target": "BACKLOG.md",
+    "hash": "ddbec1d4e59ec9c78a7b37c07e8ab9efe32207d4b70d08ecee1c3edb6c7e17fb",
+    "kind": "goal",
+    "verdict": "fail",
+    "rereview_of": null,
+    "snapshot": "# BL261127_01 프로젝트 대시보드와 E2E 시나리오 뷰어\n\n- 상태: 대기\n- 작성: 2026-11-27\n- 프로젝트 기준 경로: projects/\n\n<!-- 개발 업무의 예시 형식. 형식·추적 정본: pace-project-dev의 references/document-shape.md. -->\n\n## 목표\n\n한 저장소 안의 프로젝트(`projects/P###_…`)마다 **프로젝트 대시보드**를 만든다. 대시보드는 현황 KPI, 태스크 칸반·간트, 수행 로그 분석, **자비스 제안**을 한 화면에 보여 준다. 각 프로젝트의 사건 기록(`log.jsonl`)과 호출 원장(`calls/log.jsonl`), 지표(`METRICS.md`)를 데이터로 쓴다. E2E 시나리오는 PACE 공통 형식(`scenarios.json`)과 기록 명령(`pace e2e record`·`capture`)으로 남긴다. 스텝마다 큰 캡처와 마커, 검증 항목을 보는 **E2E 스텝 뷰어**를 만들고 대시보드와 연결한다.\n\n- **상위 목적**: owner가 여러 프로젝트를 동시에 돌릴 때 각 프로젝트의 진행·막힘·검증 상태를 한눈에 본다. 자비스(허브)가 owner의 의도에 맞춰 다음 행동을 근거와 함께 먼저 제안한다.\n- **owner 원문(2026-11-27)**:\n  - \"여러 프로젝트를 하면서 프로젝트별 대시보드가 필요함을 생각했어, 현황을 볼 수 있고, 실시간 태스크별로 간트차트, 칸반보드 등 시각화를 하고, 수행 로그 분석 등도 하고 나의 의도를 생각해서, 자비스가 제안을 해줘.\"\n  - \"B, 프로젝트 별 log.jsonl로 조회를 해서 작업을 해주면 될듯 하고, /Volumes/Data/StoreLinkStudio/fin-link/AGENTS.md 보면, 테스트 시나리오를 작업을 했는데, 이것을 검토를 해줘. 프로젝트 관리 대시보드에 연결이 되었으면 함.\"\n  - \"테스트 시나리오는 기존 템플릿처럼, 스텝별로 캡처하고, 검증한 내용을 쉽고 편하게 볼 수 있는 UI/UX 를 원해.\"\n  - \"테스트한 결과를 설명을 하려면 캡처 위 마커가 필요하지 않나?\" / \"e2e 테스트시에 orca 브라우저로 하지 않나?\"\n- **고른 길**: [확정된 결정](#확정된-결정) D1~D9.\n- **버린 길**:\n  1. 저장소를 가로지르는 통합 대시보드 — owner가 범위를 한 저장소 안의 P### 단위로 정했다(D1).\n  2. 화면이 스스로 주기 갱신 — 이번 범위 밖으로 정했다(D2, idea `프로젝트-대시보드-주기-자동-갱신`).\n  3. fin-link 템플릿 그대로 복제(HTML 안에 JSON 내장) — 데이터가 복사본마다 갇히고 프로젝트 로그와 연결되지 않는다([재료](#재료) fin-link 검토).\n  4. 모델 호출로 만든 문장형 제안 — 1차는 규칙 기반이다. 비용·지연·비결정성을 피한다(D6, idea `자비스-문장형-제안`).\n- **관련·순서**: [백로그 간 점검](#백로그-간-점검)을 본다. 착수 순서 제안은 **BR01 → BR03 → (BR02 ∥ BR04) → BR05 → BR06**이다. BR01과 BR03은 선행이 없어 병행할 수 있다. 다만 둘 다 생성 지점(`src/project/harness.ts`·`src/cli.ts`)을 건드릴 수 있어 같은 worktree에서 직렬로 둔다.\n\n## 진행 현황\n\n| 브리프 | 상태 | 선행 | 프로젝트 | 비고 |\n|---|---|---|---|---|\n| [BR01 대시보드 데이터 생성](BR01_대시보드_데이터_생성.md) | 대기 | — | — | 코드(민감 경로 `src/project/harness.ts` 생성 지점, `src/cli.ts`) + `docs/DASHBOARD.md` |\n| [BR02 대시보드 화면](BR02_대시보드_화면.md) | 대기 | BR01 | — | 화면(`src/dashboard/**`, SC01) + `docs/DASHBOARD.md` |\n| [BR03 E2E 시나리오 기록 형식과 명령](BR03_E2E_시나리오_기록_형식과_명령.md) | 대기 | — | — | 코드(새 CLI `pace e2e record`, 민감 경로 여부 설계에서 확정) + 새 E2E 문서·`skills/pace-project-dev/references/e2e.md` |\n| [BR04 Orca 캡처와 마커](BR04_Orca_캡처와_마커.md) | 대기 | BR03 | — | 코드(셸 실행 `orca`·화면 캡처 — 민감 경로 행 추가 제안) + E2E 문서 |\n| [BR05 E2E 스텝 뷰어](BR05_E2E_스텝_뷰어.md) | 대기 | BR03 | — | 화면(SC02) + E2E 문서. 분량 큼 — [미결](#미결) Q5 |\n| [BR06 자비스 제안 규칙](BR06_자비스_제안_규칙.md) | 대기 | BR01, BR03 | — | 코드(민감 경로 `src/boot.ts`) + `docs/DASHBOARD.md` |\n\n## 화면 설계\n\n| BR | 화면 ID | Canvas 파일 | 화면 이름 |\n|---|---|---|---|\n| BR02, BR06 | SC01 | 대기 — 허브가 canvas-wireframe으로 작성 | 프로젝트 대시보드 |\n| BR05 | SC02 | 대기 — 허브가 canvas-wireframe으로 작성 | E2E 스텝 뷰어 |\n\nIA·화면 ID·흐름(`docs/plan.json`)과 Canvas(`docs/canvas/`)는 허브가 이어서 만든다. 아래 시안은 owner가 확인한 디자인 캔버스이고 Canvas 정본이 아니다.\n\n## 재료\n\n- **시안(owner 확인, 2026-11-27)**: [docs/mock/Main.dc.html](docs/mock/Main.dc.html)(프로젝트 대시보드), [docs/mock/E2E.dc.html](docs/mock/E2E.dc.html)(E2E 시나리오), [docs/mock/canvas.json](docs/mock/canvas.json)(보드 배치). 시안의 프로젝트 번호(P045 등)·시각·건수·토큰·제안 문장은 **모두 예시 데이터**다. 실제 값이나 기준으로 쓰지 않는다.\n- **fin-link 검토(읽기 전용, 2026-11-27)**:\n  - 표준: `fin-link/docs/E2E-SCENARIOS.md`(착수와 작성·실행과 증거·허브 PM 검수). 공용 템플릿 `docs/templates/e2e-scenario-timeline.html`은 `<script type=\"application/json\" id=\"scenario-data\">`(:47)에 데이터를 넣고 프로세스 맵·타임라인·상세를 그린다. 증거는 `evidence/`에 둔다.\n  - 선례: P032 T04 `e2e/S-1.md`~`S-4.md`(단계·행동·기대·실제·캡처 표). S-1은 8단계에서 결함을 찾고(`S-1.md:14`) 수정·재빌드 뒤 8′로 다시 확인했다(`:15`·`:19`). 실행 환경은 하네스 백엔드 + production Next + Orca 내장 브라우저이고 값은 모두 합성 값이다(`S-1.md:3`, `fin-link/docs/README.md:113`). P035 `p035-scenario-timeline.html`과 P039 `p039-scenario-concepts.html`은 파일 이름부터 다르다. \"형태가 서로 다르다\"는 허브 검토 결과이고 기획자는 내용을 열어 보지 않았다(미확인).\n  - 한계: 데이터가 복사한 HTML 안에 있다. 프로젝트 `log.jsonl`과 연결되지 않는다. 표준이 fin-link 전용이다. 결과물 형태가 프로젝트마다 다르다.\n- **PACE 기존 장치(현재 main 확인)**:\n  - 백로그 대시보드는 `src/dashboard/backlog/`의 공용 자산과 저장소별 `backlogs/dashboard/data.js`로 이뤄진다(`docs/DASHBOARD.md:5`·`:9`). 진입 HTML은 `<script defer src=\"dashboard/data.js\">`로 자료를 읽는다(`src/dashboard/backlog/page.html:2`, `app.js:3`). 별도 웹서버는 쓰지 않는다(`docs/DASHBOARD.md:15`).\n  - 기존 data.js는 이미 `projects/**`의 `.md`·`.jsonl`(파일당 500KB, 합계 8MB)과 그림(파일당 500KB, 합계 2MB)을 담는다(`src/project/dashboard.ts:90`·`:122`·`:127`). 화면은 `.jsonl`을 사건 목록으로 파싱한다(`src/dashboard/backlog/core.js:56`). 생성은 현재 체크아웃의 Git 인덱스 기준이다. 진행 중인 worktree의 로그는 main 화면에 들어오지 않는다.\n  - 지표: `pace project stats`는 main에서도 소유 worktree를 찾아 읽는다(`statsRepo`, `src/project/harness.ts:2245`; 호출 `src/cli.ts:826` `collectDashboard(statsRepo(r, ref), ref, { includeMainCalls: true })`). 호출 원장 판독은 `readAgentCalls`(`src/project/agent-calls.ts:129`)다.\n  - 기존 E2E 규칙: 프레임워크가 없는 저장소는 태스크 `e2e/S-n.md`(YAML do/expect)와 `evidence/`를 쓴다(`skills/pace-project-dev/references/e2e.md`, 템플릿 `templates/project/E2E-SCENARIO.md`). 판정 값은 통과·실패·막힘이다.\n  - Orca 선례: 플레이북 도구가 `orca eval --page … --expression`, `orca screenshot --page … --format jpeg`를 `--json`으로 부른다(`skills/pace-playbook-maker/tools/orca-adapter.mjs:51`·`:60`·`:61`). 같은 도구에 요소 좌표(`getBoundingClientRect`)와 가림 처리도 있다(`capture-core.mjs:47`·`:137`).\n- 근거 대조 상세는 [근거 대조](#근거-대조)에 있다.\n\n## 확정된 결정\n\n| # | 결정 | 근거 |\n|---|---|---|\n| D1 | 범위는 한 저장소 안의 P### 프로젝트 단위다. 각 `projects/P###_…/log.jsonl`과 `calls/log.jsonl`, `METRICS.md`를 읽는다 | 사용자 결정 2026-11-27 |\n| D2 | 갱신은 이벤트 때 데이터를 다시 만들고, 화면은 사용자가 새로고침 버튼으로 다시 연다. 주기 자동 갱신은 범위 밖이다(idea) | 사용자 결정 2026-11-27 |\n| D3 | E2E 기록은 PACE 명령(`pace e2e record`)이 결과와 로그 사건을 쓴다. fin-link 템플릿(HTML에 JSON 내장)을 PACE 공통 형식 `scenarios.json`과 PACE 제공 뷰어로 일반화한다. 사건을 쓰는 원장 위치는 [미결](#미결) Q1이다 | 사용자 결정 2026-11-27 |\n| D4 | 뷰어 UX: 스텝별 큰 캡처, 검증 항목(화면/API/DB 층, 기대·실제·판정), 실제/기대(와이어)/나란히/회차 비교, 분기 스텝, 기준 매트릭스, 실행 이력 | 사용자 결정 2026-11-27, 시안 `docs/mock/E2E.dc.html` |\n| D5 | 마커: `pace e2e capture`가 Orca CLI(`orca screenshot`, `orca eval`로 `getBoundingClientRect`·뷰포트)로 캡처와 요소 위치를 함께 기록한다. 위치는 비율 좌표로 회차에 저장한다. Orca가 없거나 화면이 아닌 단계는 마커 없이 기록한다(마커는 선택). Orca 격리 프로필(`orca tab profile create --scope isolated`)을 가정한다 | 사용자 결정 2026-11-27 |\n| D6 | 자비스 제안은 규칙 기반이다. PROJECT.md 기준·미결과 log·E2E를 대조한다(예: 게이트 실패 뒤 재검증 없음, 답 없는 질문 N시간, 기준에 E2E 미연결, 코드 변경으로 낡은 캡처). 제안마다 근거 링크가 필수다. 데이터를 다시 만들 때 미리 계산한다. `pace boot`는 결과 파일만 읽어 상위 1~3개를 전달한다(boot는 어떤 오류에도 0 종료, 세션 비차단) | 사용자 결정 2026-11-27 |\n| D7 | 마감 위험 제안은 이번 범위에서 제외한다. PROJECT.md에 마감 칸이 없다(idea `마감-위험-제안`) | 사용자 결정 2026-11-27 |\n| D8 | 범위 밖 후속: fin-link 문서·템플릿을 PACE 형식으로 이전, fin-link P035·P039 결과물 변환 | 사용자 결정 2026-11-27 |\n| D9 | 런타임 의존성을 추가하지 않는다. Orca는 셸 명령으로 부른다 | 사용자 결정 2026-11-27, `AGENTS.md` |\n| D10 | 브리프 구성은 BR01~BR06(아래 진행 현황의 선행 그대로)이다. 각 BR 완료 기준에 관련 문서 갱신(`docs/DASHBOARD.md`, 새 E2E 문서, `docs/README.md` 문서 표)을 넣는다 | 사용자 승인 2026-11-27 |\n| D11 | 캡처 그림은 대시보드 data 파일에 넣지 않고 경로로 참조한다. 커밋 파일이면 상대 경로만 쓴다. 이 PC 절대 경로는 Q2에서 자료를 Git 밖에 두기로 정할 때만 쓴다(`docs/DASHBOARD.md:7`). 기존 그림 상한이 파일당 500KB, 합계 2MB이기 때문이다(`src/project/dashboard.ts:127`) | 자체 판단(조사 2026-11-27) |\n\n## 가정\n\n| # | 가정 | 이유 | 틀리면 |\n|---|---|---|---|\n| A1 | 자료 파일은 `file://` 페이지에서 `fetch`로 읽을 수 없어 `<script>`로 싣는 `data.js` 방식을 따른다 | 기존 대시보드가 웹서버 없이 HTML을 직접 열고 `<script defer src=\"dashboard/data.js\">`로 읽는다(`page.html:2`, `docs/DASHBOARD.md:15`). `fetch` 차단 자체를 적은 코드·문서 근거는 없다 — **[추정]** 브라우저 기본 동작 | BR01 설계에서 Orca 내장 브라우저와 기본 브라우저로 `file://` JSON `fetch`를 한 번 실측한다. 되면 JSON 직접 읽기도 후보가 된다 |\n| A2 | E2E 캡처는 합성 데이터의 격리 환경에서 찍는다. 이번 백로그는 캡처 그림의 값 가림을 만들지 않는다 | PACE `e2e.md`가 비밀 원문 대신 `*_ref` 환경 변수만 쓴다. fin-link 표준이 격리 합성 데이터를 요구한다. finish 비밀 검사는 그림 내용을 보지 않는다 | 실데이터 화면을 찍어야 하면 플레이북 가림(`capture-core.mjs`)을 재사용하는 BR을 추가한다 |\n| A3 | D6의 \"PROJECT.md 미결\"은 PROJECT.md 절이 아니다. 출처 백로그의 `## 미결`과 log의 답 없는 question·escalation으로 읽는다 | 현재 PROJECT 템플릿에는 `## 기준`은 있지만 `## 미결` 절이 없다(`templates/project/PROJECT.md:31`, 절 목록 목적·재료·기준·설계·태스크·결정·진행 메모) | owner가 PROJECT.md에 미결 절을 원하면 템플릿·`intent check` 변경이 들어가는 별도 BR이 필요하다 |\n| A4 | Orca CLI의 `--page` 대상 지정과 `tab profile create --scope isolated`가 실제로 동작한다 | `--help`에서 옵션이 확인됐다(`orca screenshot --page <id>`, `orca tab profile create --label <name> [--scope <isolated\\|imported>]`). 플레이북 도구가 `eval`·`screenshot --page`를 쓴다. 격리 프로필은 실행해 보지 않았다 | BR04 설계에서 실측한다. 안 되면 기본 프로필에 탭 하나를 쓰고 프로필 오염 위험을 문서에 남긴다 |\n\n## 미결\n\n| # | 미결 | 영향 | 해결 조건 |\n|---|---|---|---|\n| Q1 | e2e 기록 사건을 어디에 쓰나. 루트 `log.jsonl`(D3 원문) 또는 별도 원장 `projects/P###_…/e2e/log.jsonl` | 루트에 새 type을 쓰려면 `LOG_TYPES`(`src/project/event-log.ts:8`)를 넓혀야 한다. 팀 채택 프로젝트의 엄격 판독기는 모르는 행 하나에 로그 전체를 거부한다(`src/project/team-input.ts:335`~`:350`, 호출 `team-metrics.ts:148`). 구판 PACE는 새 type 행을 버리거나 거부한다(`event-log.ts:85`~`:88`). 호출 원장도 같은 이유로 별도 경로를 쓴다(`docs/WORK-PROCESS.md:32`). BR03 범위와 BR06 판독 경로가 달라진다 | owner(또는 허브가 A로 판정한 주체)가 고른다. 추천: 별도 원장 |\n| Q2 | 프로젝트 대시보드 자료와 진입 화면의 위치, 커밋 여부 | 진행 중 worktree 로그로 만든 자료를 커밋하면 사건마다 Git이 더러워진다. finish 청결 검사와 태스크 커밋에도 들어간다(백로그 data.js는 커밋·stage됨: `harness.ts:162`~`:168`). worktree 명령이 다시 만들 때 main 쪽 파일에 써야 화면 하나로 모인다 | 추천: 자료는 Git 밖(`.gitignore`) main 체크아웃 한 곳, 진입 HTML은 PC 경로 없이 커밋. owner 확인 |\n| Q3 | 대시보드 시안의 E2E 타일·자비스 제안 영역을 어느 BR이 채우고, `pace e2e record`·`capture` 뒤 자료 재생성은 어느 BR이 붙이나 | BR02가 화면을 그리지만 값은 BR03·BR05·BR06에서 나온다. 승인된 선행(BR02←BR01)만으로는 E2E 값이 BR02 시점에 없다. 화면 표시까지 확인하려면 BR05·BR06에 BR02가 선행으로 필요하다. 또 record·capture 뒤 재생성을 붙이는 BR이 없다. D2와 BR06 규칙(E2E 미연결·낡은 캡처)이 여기에 기댄다 | 추천: BR01이 자료 계약에 선택 키 `e2e`·`suggestions`를 정의하고 BR02는 빈 상태를 그린다. 키 채우기는 BR05(E2E 요약)·BR06(제안)이 맡고, record·capture 뒤 재생성 연결은 BR05가 맡는다. 선행 변경: BR05 ← BR03·BR01·BR02, BR06 ← BR01·BR02·BR03. 지금 BR05·BR06 완료 기준은 계약 키 값으로 판정하고 SC01 표시는 BR02가 있을 때만 확인한다. owner 확인 |\n| Q4 | \"답 없는 질문 N시간\" 규칙의 N 값과 시각 계산 위치 | 재생성 때만 계산하면 사건이 없는 동안 경과 시간이 늘지 않는다. boot가 시계를 비교하면 boot에 계산이 생긴다 | 추천: 결과 파일에 질문 시각과 문턱을 두고 boot는 현재 시각과 비교만 한다. N은 owner가 정한다(근거 있는 기본값이 없다) |\n| Q5 | BR05 분량. 스텝 뷰어, 마커, 4가지 비교, 분기, 기준 매트릭스, 이력이 한 BR에 있다 | 한 태스크 분량을 넘을 수 있다([BR 분량 비교](#br-분량-비교)) | 추천: 승인 구성을 유지한다. 설계 단계에서 비교 모드가 한 태스크를 넘으면 회차·와이어 비교를 BR07로 분리하자고 허브에 제안한다 |\n| Q6 | `scenarios.json`과 기존 `e2e/S-n.md`(YAML)의 관계 | 기존 규칙(`e2e.md`)과 두 형식이 공존하면 어느 쪽이 정본인지 흐려진다 | 추천: S-n.md는 계획(무엇을 할지), `scenarios.json`은 실행 기록·뷰어 자료로 둔다. 같은 시나리오 ID로 연결하고 소급 이전은 하지 않는다. owner 확인 |\n| Q7 | 낡은 캡처 판정을 누가 계산하나 | BR05(표시)와 BR06(제안 규칙)에 겹친다 | 추천: BR03이 뷰어용 자료를 만들 때 스텝 코드 경로의 회차 이후 변경을 한 번 계산한다. BR05는 표시하고 BR06은 같은 값을 읽는다 |\n\n## 근거 대조\n\n허브가 전달한 전제를 현재 main(`430bd75`)에서 확인했다.\n\n| 전제 | 판정 | 확인 위치 |\n|---|---|---|\n| 루트 log.jsonl에 새 행 종류를 넣으면 판독이 달라져 calls는 별도 원장을 쓴다 | 확인 | `docs/WORK-PROCESS.md:32` |\n| stats/METRICS가 모르는 type을 견딘다 | 부분 확인 — 일반 판독(`readEvents`)은 모르는 type 행을 조용히 버린다. 팀 채택 프로젝트의 엄격 판독은 로그 전체를 거부한다. 쓰기도 `LOG_TYPES` 밖 type을 거부한다 | `src/project/event-log.ts:8`·`:28`·`:85`~`:88`, `src/project/team-input.ts:335`~`:350`, `src/project/team-metrics.ts:148` |\n| \"대표 태스크 범위가 달라질 수 있다\" | 미확인 — 문서 문장만 있고 코드 경로는 찾지 않았다 | `docs/WORK-PROCESS.md:32` |\n| 백로그 `dashboard/data.js`는 커밋된다 | 확인 — 추적 중이고 harness가 stage한다 | `git ls-files backlogs/dashboard`, `src/project/harness.ts:162`~`:168`, `docs/DASHBOARD.md:9` |\n| `file://`에서 로컬 JSON `fetch`가 막혀 data.js가 필요하다 | [추정] — 코드는 script 태그 방식만 보여 주고 fetch 차단 근거는 없다 | `src/dashboard/backlog/page.html:2`, `app.js:3`, `docs/DASHBOARD.md:15` |\n| stats의 소유 worktree 조회 재사용 | 확인 | `src/project/harness.ts:2245`, `src/cli.ts:826` |\n| 기존 대시보드 자동 갱신 지점: backlog new/brief, project new/start/task/done/finish/merge | 확인 + 보충. 누락 지점: `rebaseOnto`의 충돌 재생성. `pace project log`와 `check`에는 재생성이 없다 | `src/cli.ts:1241`(backlog new·brief), `:723`(project new), `harness.ts:892`(start, `startProjectRaw`)·`:2211`(start worktree)·`:2216`(task)·`:2225`(done 성공)·`:1789`·`:1824`·`:1883`(finish)·`:2050`(merge)·`:1476`(rebase 충돌), `pace project log` `src/cli.ts:807`~`:809` |\n| Orca는 `--help`만 확인됐다 | 낡음 — 저장소에 `eval --page`·`screenshot --page` 실사용 선례가 있다. `orca screenshot --help`에 `--page <id>`와 \"이미지는 CSS 픽셀, x/y가 페이지 좌표와 같다\"가 있다. 격리 프로필은 help만 확인 | `skills/pace-playbook-maker/tools/orca-adapter.mjs:51`·`:60`·`:61`, `orca tab profile create --help` |\n| Orca 안 전체 검사는 `PACE_SKIP_BROWSER_E2E=1` | 확인 | `.pace/memory/orca-안-전체-검사는-브라우저-e2e-끔.md`, `test/playbook/driver-e2e.test.mjs:30` |\n| 기존 대시보드가 이미 프로젝트 로그를 담는다 | 확인(새 발견) — `projects/**`의 `.jsonl`을 싣고 화면이 파싱한다. 현재 체크아웃 Git 인덱스 기준이다. 2026-11-27 이 초안을 넣은 뒤 `pace backlog refresh` 결과는 \"1098개, 7999952바이트, 제외 1294개\"로 텍스트 상한 8MB에 닿았다. 파일 크기는 HEAD 8,841,047바이트에서 현재 8,845,932바이트로 약 4.9KB만 늘었다. 이 초안(시안 HTML 약 63KB 포함)이 들어가면서 다른 파일이 밀려났을 수 있다. HEAD 시점에도 상한 근처였을 것으로 보지만, HEAD의 텍스트 바이트 수는 다시 재지 않았다([추정]). 프로젝트 자료를 같은 data.js에 더하면 다른 파일이 빠진다 | `src/project/dashboard.ts:90`·`:122`, `core.js:56`, refresh 출력, `git show HEAD:backlogs/dashboard/data.js \\| wc -c` |\n| PROJECT.md에 미결 절이 있다 | 낡음 — 템플릿에 `## 미결`이 없다(가정 A3) | `templates/project/PROJECT.md` 절 목록 |\n| 민감 경로 | 확인 — `src/boot.ts`(BR06), `harness.ts` new·done·merge·finish·start(BR01), 셸 실행·캡처(BR04, 플레이북 도구 행과 같은 성격으로 새 행 제안) | `docs/SECURITY.md:17`·`:20`·`:21`·`:26` |\n| fin-link 템플릿은 HTML에 JSON 내장 | 확인 | `fin-link/docs/templates/e2e-scenario-timeline.html:47`·`:97` |\n\n## 백로그 간 점검\n\n| 대상 | 관계 | 처리 |\n|---|---|---|\n| 백로그 대시보드(P003, `docs/DASHBOARD.md`) | 같은 생성기(`src/project/dashboard.ts`)·공용 자산·잠금·생성 지점을 쓴다. 기존 data.js가 프로젝트 로그를 이미 싣는다 | BR01이 기존 생성 지점을 재사용하고, 백로그 data.js의 커밋·stage 정책은 바꾸지 않는다(Q2) |\n| BL261116_01 플레이북 생성기 | Orca 호출 어댑터·요소 좌표·가림 처리 선례가 있다 | BR04가 호출 방식을 참고한다. 설치 스킬 폴더의 `.mjs`를 `src/`가 직접 import하지 않는다(설치 경계) — 재사용 방식은 BR04 설계에서 정한다 |\n| BL261125_01 문제 해결 전문가(P014, 완료) | 호출 원장 `calls/log.jsonl`과 판독기 | BR01이 `readAgentCalls`를 재사용한다. 선행은 충족됐다(병합 완료) |\n| BL261125_02 pace-team(P012)·팀 측정 | 루트 log.jsonl 엄격 판독 | Q1 — 별도 원장이면 영향 없음 |\n| BL261118_02 허브 PM main 직접 프로젝트 하네스 정비(대기) | 같은 `harness.ts` finish 경로를 고친다. 변경 집합에서 빼는 하네스 소유 파일 목록에 \"대시보드 자료\"가 있다(그 BACKLOG 공통 계약 2) | Q2에서 자료를 커밋하기로 하면 새 자료·제안 파일을 그 목록에 더해야 한다. Git 밖이면 영향이 없다. 두 백로그의 `harness.ts` 변경은 직렬로 둔다 |\n| BL261124_01 검사 동시 실행 안정화와 선택 검사 지도(대기) | `.pace/test-map.json` 단위 확장(그 BR02)과 게이트의 브라우저 E2E 범위 보존(그 결정·기록 2026-11-24 01:00) | BR04의 실제 Orca 시험은 그 백로그가 정한 게이트 브라우저 E2E 규칙을 따른다. test-map 단위 추가는 같은 파일이라 병합 순서를 착수 때 맞춘다 |\n| BL261124_02 읽기 전용 실행 경계(대기) | 겹침 없음(daemon·`pace agent`) | — |\n| 미추적 `backlogs/BL261125_01_변경_기반_검사_범위와_검사_선언_다중_명령/` | finish 경로(`harness.ts`)를 고칠 수 있다 | 같은 파일이지만 다른 함수다. BR01 착수 때 그 백로그 상태를 다시 확인한다 |\n| 미추적 `backlogs/BL261125_02_사전_검토_기준_재정의/` | 겹침 없음 | — |\n| 백로그 번호 중복 | `BL261125_01`·`BL261125_02` 접두가 두 폴더씩 있다(완료 2·미추적 2). `pace backlog brief BL261125_01`처럼 앞부분만 쓰면 모호해진다 | 이 백로그 범위 밖 — 허브에 보고만 한다 |\n| `.pace/test-map.json` | 새 소스(`pace e2e`, 프로젝트 대시보드 생성기)의 검사 단위가 없다 | BR01·BR03·BR04 완료 기준에 단위 등록을 넣는다 |\n\n## BR 분량 비교\n\n| BR | 종류 | 바꿀 경로(예상) | 민감 경로 | 새 명령·도구 | 시험 | 완료 기준 수 | 평가 |\n|---|---|---|---|---|---|---|---|\n| BR01 | 코드 + 문서 | 생성기 1~2, `harness.ts`·`cli.ts` 호출 지점, `DASHBOARD.md` | 예(`harness.ts`) | 없음(기존 refresh 확장) | 단위 | 5 | 보통 |\n| BR02 | 화면 + 문서 | `src/dashboard/` 새 화면 2~3 | 아니오 | 없음 | 단위(core 함수)·실측 캡처 | 5 | 보통 |\n| BR03 | 코드 + 문서 | 새 명령·형식 검사·자료 생성, 새 E2E 문서, `e2e.md` | 설계에서 확정 | `pace e2e record` | 단위 | 6 | 큼 |\n| BR04 | 코드 + 문서 | 캡처 모듈 1~2, E2E 문서, `SECURITY.md` 행 | 예(셸·캡처) | `pace e2e capture` | 가짜 실행기 단위 + 선택 실측 | 5 | 보통 |\n| BR05 | 화면 + 문서 | 뷰어 화면 2~3, E2E 문서 | 아니오 | 없음 | 단위·실측 캡처 | 6 | 큼(Q5) |\n| BR06 | 코드 + 문서 | 규칙 모듈 1, `boot.ts`, `DASHBOARD.md` | 예(`boot.ts`) | 없음 | 단위 + boot 0 종료 회귀 | 5 | 보통 |\n\n- 문서와 민감 경로 코드가 같은 BR에 있다(BR01·BR04·BR06). 문서는 그 코드의 구성 요소 문서(`docs/README.md` 문서 표의 적용 범위)라서 코드와 함께 바뀌어야 맞다. 따로 떼지 않는다 — D10.\n- BR03·BR05가 가장 크다. BR05는 Q5로 분할 후보를 남긴다. BR03은 형식·명령·자료 생성이 한 계약이라 나누면 경계 계약이 두 번 생긴다.\n\n## 범위 밖·후속\n\n- 대시보드 주기 자동 갱신 — 메모리 idea `프로젝트-대시보드-주기-자동-갱신`\n- 모델 호출로 만든 문장형 제안 — 메모리 idea `자비스-문장형-제안`\n- 마감 위험 제안 — 메모리 idea `마감-위험-제안`\n- fin-link E2E 문서·템플릿의 PACE 형식 이전과 P035·P039 결과물 변환 — fin-link 저장소의 별도 작업(D8)\n- 병합 뒤 실사용 확인(owner가 실제 프로젝트로 대시보드·뷰어 사용) — 마감 기준 밖, 병합 뒤 메모리 todo\n\n## 진행 기록\n\n| 날짜 | 내용 |\n|---|---|\n| 2026-11-27 | 수집: owner 요청 원문, fin-link E2E 표준·템플릿·선례(P032·P035·P039) 검토, 디자인 캔버스 시안(Main·E2E) owner 확인 |\n| 2026-11-27 | 목적·범위 확정: 한 저장소의 P### 프로젝트 대시보드 + PACE 공통 E2E 기록·뷰어, 대시보드와 연결 |\n| 2026-11-27 | 질문 1~4 결정 단계 완료 — owner 결정 D1~D9(범위 P### 단위, 이벤트 재생성 + 새로고침 버튼, `pace e2e record` + `scenarios.json`, 뷰어 UX, `pace e2e capture` + Orca 비율 좌표 마커, 규칙 기반 제안·boot 파일 읽기, 마감 위험 제외, 범위 밖 후속, 런타임 의존성 없음). 질문 번호와 결정의 대응은 허브 기록을 따른다 |\n| 2026-11-27 | 브리프 구성 BR01~BR06 승인. 기획자 초안 작성 — 근거 대조·백로그 간 점검·분량 비교, 미결 Q1~Q7 허브 반환 |\n\n## 결정·기록\n\n<!-- 작성일시는 로컬 시각 YYYY-MM-DD HH:mm(프로젝트 결정·진행 메모와 같은 형식), 아래에 한 줄씩 덧붙인다. 끝난 백로그에는 브리프를 덧붙이지 않는다. 새 묶음은 새 백로그로 만든다. -->\n\n| 작성일시 | 내용 |\n|---|---|\n| 2026-11-27 13:02 | 백로그 생성(`pace backlog new`, 브리프 6개 `pace backlog brief`) — owner 결정 D1~D10, 시안 `docs/mock/` 복사. 근거 대조에서 고친 전제: 루트 log 새 type은 엄격 판독이 거부(Q1), Orca `eval`·`screenshot --page` 선례 있음, `pace project log`·`check`에는 재생성 없음, PROJECT.md에 미결 절 없음(A3), 기존 data.js가 프로젝트 jsonl을 이미 실음 |\n",
+    "call_id": "96535b81-41a0-45f4-b34c-256f400d8f15",
+    "structured_stage": "backlog",
+    "required_criteria": [
+      "B-1",
+      "B-2",
+      "B-3",
+      "B-4"
+    ]
+  },
+  "assessment": {
+    "stage": "backlog",
+    "verdict": "fail",
+    "reported_verdict": "fail",
+    "differs": false,
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "blocking",
+        "category": "goal",
+        "confidence": "high",
+        "location": "backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR01_대시보드_데이터_생성.md:18",
+        "scenario": "진행 중 worktree에 질문·답변·리뷰 또는 check 실패가 기록돼도 해당 재생성이 설계에서 빠지면, 이후 다른 갱신 사건이 생길 때까지 칸반·간트·로그와 자비스 제안이 이전 상태를 보여 준다. D2의 이벤트 재생성과 BR06의 입력에 필요한 경로가 선택 사항으로 남아 있다.",
+        "reproduction": "src/cli.ts:807-810의 수동 사건 기록 경로와 src/project/harness.ts:2219의 checkTask를 BR01:18, BR02:16·28, BR06:16-21과 대조한다. 구현 검증에서는 진행 중 worktree의 질문 기록·답변 기록·check 실패 각각의 직후 main 화면의 새로고침 한 번으로 해당 변화가 관측되는지 확인한다.",
+        "impact": "goal",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F2",
+        "severity": "blocking",
+        "category": "completion",
+        "confidence": "high",
+        "location": "backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR05_E2E_스텝_뷰어.md:31",
+        "scenario": "SC01의 E2E 타일과 제안 영역이 예시 데이터만 표시하거나, 진행 중 worktree의 캡처가 main 진입 화면에서 열리지 않아도 브리프별 완료가 가능하다. BR05는 연결 검증을 Q3 선택과 BR02 존재에 조건부로 두고, BR06도 실제 화면 표시를 조건부로 둔다.",
+        "reproduction": "BR02:25, BR05:20-21·27-31, BR06:27-31을 순서대로 대입한다. 프로젝트 계약에서 미병합 worktree의 실제 record·capture 실행 후 main 화면 새로고침, 해당 프로젝트 타일에서 맞는 회차·캡처·마커·검증 열기, 대시보드와 세션 시작에서 같은 대상의 근거 있는 제안 확인을 필수 관측으로 묶어야 한다.",
+        "impact": "criterion",
+        "criterion": "B-2",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F3",
+        "severity": "blocking",
+        "category": "completion",
+        "confidence": "high",
+        "location": "backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR02_대시보드_화면.md:26",
+        "scenario": "BR02의 칸반 열과 세부 간트 구간, BR01:24의 태스크 상태를 stats 출력과 비교할 수 있다는 전제가 틀렸다. stats는 시각·횟수·누적 시간을 주지만 칸반 분류나 검토·질문·실패의 구간 목록을 반환하지 않는다. 같은 총량에서도 사건 순서와 정확한 표시 구간은 다를 수 있다.",
+        "reproduction": "src/cli.ts:826-827, src/project/metrics-report.ts:81-91, src/project/tokens.ts:19, src/project/metrics.ts:52-59·99-114의 반환값을 대조한다. 사건 순서가 다르고 총량은 같은 두 픽스처에 기대 열과 구간 경계를 독립적으로 명시하면 검출력 차이가 드러난다.",
+        "impact": "criterion",
+        "criterion": "B-2",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F4",
+        "severity": "blocking",
+        "category": "completion",
+        "confidence": "high",
+        "location": "backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR03_E2E_시나리오_기록_형식과_명령.md:15",
+        "scenario": "스텝별 실제 캡처와 기대 텍스트만 기록한 정상 입력에는 BR05가 요구하는 승인 와이어의 원본·버전·비교 조건을 읽을 계약이 없다. 실제 화면을 기대 화면으로 재사용하거나 예시 와이어만 그려도 네 가지 UI 모드가 동작한다는 시험을 통과할 수 있다.",
+        "reproduction": "BR03:15·24와 BR05:18·27, docs/mock/E2E.dc.html:338-347을 대조한다. fin-link의 docs/E2E-SCENARIOS.md:14는 고정한 와이어와 같은 뷰포트의 대조를 요구한다. 실제 증거와 다른 승인 와이어를 넣고 두 출처와 회차를 구별해 표시하는지 확인할 입력 계약이 필요하다.",
+        "impact": "criterion",
+        "criterion": "B-2",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F5",
+        "severity": "blocking",
+        "category": "goal",
+        "confidence": "high",
+        "location": "backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR06_자비스_제안_규칙.md:17",
+        "scenario": "출처 백로그의 미결에 대응하는 로그 질문이 없으면 어떤 규칙이 이를 관측하고 실제 기록과 대조하는지 정의돼 있지 않다. 여러 질문의 답이 순서와 다르게 오거나 답이 참여 소통 원장에만 있으면, 단순 answer 존재 검사로는 실제 미결을 닫거나 이미 받은 답을 놓칠 수 있다. 식별자가 없는 과거 기록도 확정된 미결로 오인할 수 있다.",
+        "reproduction": "BR06:15-20·27을 src/project/event-log.ts:12-17·144-147과 docs/HANDOFF.md:80에 대조한다. 백로그 미결만 있는 경우, 같은 태스크의 두 질문 중 뒤 질문만 답한 경우, 연결된 원장 답이 있는 경우, 식별자가 없는 기록의 기대 제안과 근거를 각각 정한다.",
+        "impact": "goal",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F6",
+        "severity": "blocking",
+        "category": "owner",
+        "confidence": "high",
+        "location": "backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:94",
+        "scenario": "질문 기록 뒤 아무 사건 없이 N시간이 지나면 미리 계산한 제안은 갱신되지 않는다. Q4의 boot 시각 비교 후보는 BR06:22·29의 파일 읽기 전용 계약과 정리되지 않았고, 문턱 자체도 owner 결정으로 남았다. boot에서만 시각을 비교하면 같은 순간 SC01과 boot의 제안이 어긋날 수 있다.",
+        "reproduction": "질문 직후 생성된 동일 파일로 N시간 직전과 직후를 비교한다. D2·D6, Q4와 BR06:21-22·28-31을 대조해 두 표면의 발동 시각과 문턱의 결정권을 확정한다. 합의한 발동 동작이나 boot 역할을 실질적으로 바꾸는 안은 skills/pace-project-dev/references/decision-rights.md:11로 올린다.",
+        "impact": "criterion",
+        "criterion": "B-4",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F7",
+        "severity": "blocking",
+        "category": "sequence",
+        "confidence": "high",
+        "location": "backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:35",
+        "scenario": "권장 착수 순서는 BR05를 BR02·BR04 뒤에 두지만 승인된 선행 표에서는 BR03만 끝나면 BR05를 닫을 수 있다. 그런데 BR05는 BR01 자료 계약에 값을 쓰고 BR04 capture에 재생성을 붙이며 BR02의 타일에서 뷰어를 열어야 한다. BR06 역시 SC01 표시를 완료 기준에 두면서 BR02 없이 닫힐 수 있다.",
+        "reproduction": "BACKLOG:25·31-36·75·93과 BR05:14·20·31, BR06:14·31을 대조한다. 선행 표를 그대로 따라 BR03만 완료된 시점에 BR05에서 어떤 실제 생산자와 화면을 검증할 수 있는지 확인한다.",
+        "impact": "criterion",
+        "criterion": "B-3",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F8",
+        "severity": "should_fix",
+        "category": "sequence",
+        "confidence": "high",
+        "location": "backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:130",
+        "scenario": "변경 기반 검사 백로그와의 접점을 finish 함수 수준으로만 보면, 두 작업이 모두 검사 선언을 확장할 때 검사 선택과 병합 순서가 달라질 수 있다. 실제 충돌은 해당 백로그가 같은 선언을 선택하거나 관련 변경을 먼저 병합할 때 발생한다.",
+        "reproduction": "backlogs/BL261125_01_변경_기반_검사_범위와_검사_선언_다중_명령/BACKLOG.md:25·28-31·45-46을 대상 BACKLOG:127-133 및 BR01:27과 대조한다. BL261124_01의 검사 지도 확장과 함께 착수 시 사용할 선언 기준과 재대조 책임을 정한다.",
+        "impact": "criterion",
+        "criterion": "B-3",
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F9",
+        "severity": "should_fix",
+        "category": "completion",
+        "confidence": "high",
+        "location": "backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR04_Orca_캡처와_마커.md:28",
+        "scenario": "실제 Orca가 있는 환경에서 격리 프로필이 실패하면 대안 기록만으로 기준을 충족할 수 있다. 실제 요소와 캡처의 마커 정합성을 확인하지 않은 채 가짜 좌표 시험과 폴백 문서로 완료할 여지가 있다.",
+        "reproduction": "BR04:25-28과 BR05:28을 대조한다. 필수 실측은 합성 환경에서 실제 캡처·마커가 나온 증거로 판정하고, 반복 검사에서의 환경 변수에 의한 생략과 별도로 추적한다.",
+        "impact": "criterion",
+        "criterion": "B-2",
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      }
+    ],
+    "evidence": {
+      "criteria": [
+        {
+          "id": "B-1",
+          "state": "present",
+          "observation": "제공된 owner 원문의 세 결과가 대상 BACKLOG.md:11·13·66-71과 BR01·BR02·BR05·BR06의 목적에서 확인된다. 이벤트 재생성과 수동 화면 새로고침은 D2로 명시됐다. BR03:27은 fin-link 선례를 픽스처로 활용하고 D8은 실제 이전을 후속으로 둔다."
+        },
+        {
+          "id": "B-2",
+          "state": "absent",
+          "observation": "BR01:24·26, BR02:25-28, BR03:24-28에는 관측 방법이 있다. 그러나 stats에 없는 값을 대조 대상으로 삼고 실제 기록부터 화면·boot까지 이어지는 필수 관측이 빠져 합의한 결과 전체의 완료를 판정할 수 없다."
+        },
+        {
+          "id": "B-3",
+          "state": "absent",
+          "observation": "대상 BACKLOG.md:25의 권장 순서와 :35-36의 공식 선행이 다르며 BR05:20·31의 실제 연결에 필요한 소비자·생산자가 공식 선행에 빠져 있다. :127-130은 하네스와 검사 지도 접점을 일부 다루지만 변경 기반 검사 백로그 :28의 공유 선언 후보까지 조정하지 않았다."
+        },
+        {
+          "id": "B-4",
+          "state": "absent",
+          "observation": "대상 BACKLOG.md:94는 N을 owner 미결로 명시한다. BR06:22·29의 boot 제약과 대시보드·boot의 발동 일관성을 함께 만족시키는 합의도 확인되지 않는다. 나머지 미결의 owner 확인 표기는 decision-rights.md:7·11·23에 따라 실제 합의 영향으로 다시 판정할 수 있다."
+        }
+      ],
+      "issues": []
+    }
+  }
+}

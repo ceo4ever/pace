@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>프로젝트 대시보드</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F8}
+a{color:#1E4FB8}a:hover{color:#163C8C}
+</style>
+</helmet>
+<div style="min-height: 2080px; background: #F3F5F8; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #17212B; font-size: 15px; line-height: 1.55">
+<div style="max-width: 1280px; margin: 0 auto; padding: 32px 24px 64px; box-sizing: border-box; display: flex; flex-direction: column; gap: 24px">
+
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px">
+  <div style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+    <div style="font-size: 13px; color: #5A6675">프로젝트 대시보드 · projects/</div>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em">P045 사용자 관리 실제 API 연결</h1>
+      <span style="font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #DCE7FA; color: #163C8C">구현 단계</span>
+      <span style="font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #FFF1E0; color: #8A3A05">예시 데이터</span>
+    </div>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+    <label for="proj" style="font-size: 13px; color: #5A6675">프로젝트</label>
+    <select id="proj" style="font: inherit; padding: 8px 10px; border: 1px solid #B8C1CC; border-radius: 8px; background: #FFFFFF; min-height: 44px">
+      <option>P045 사용자 관리 실제 API 연결</option>
+      <option>P044 부서 관리 실제 API 연결</option>
+      <option>P043 마이그레이션 검증 분리</option>
+    </select>
+    <span style="font-size: 13px; color: #5A6675">마지막 갱신 12:10 · log.jsonl 기준</span>
+    <button type="button" style="font: inherit; font-weight: 500; min-height: 44px; padding: 0 16px; border: 1px solid #B8C1CC; border-radius: 8px; background: #FFFFFF; color: #17212B; cursor: pointer">새로고침</button>
+  </div>
+</header>
+
+<section aria-label="요약 지표" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+  <sc-for list="{{ kpis }}" as="k" hint-placeholder-count="5">
+    <div style="background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px">
+      <div style="font-size: 13px; color: #5A6675">{{ k.label }}</div>
+      <div style="font-size: 26px; font-weight: 700; color: {{ k.color }}">{{ k.value }}</div>
+      <div style="font-size: 12px; color: #5A6675">{{ k.sub }}</div>
+    </div>
+  </sc-for>
+</section>
+
+<section aria-labelledby="jarvis-title" style="background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px">
+    <h2 id="jarvis-title" style="margin: 0; font-size: 18px; font-weight: 700">자비스 제안</h2>
+    <span style="font-size: 13px; color: #5A6675">로그·백로그 목적·프로젝트 메모리를 대조해 다음 행동 순으로 정리</span>
+  </div>
+  <ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px">
+    <sc-for list="{{ tips }}" as="t" hint-placeholder-count="4">
+      <li style="display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-start; padding: 14px 16px; border-radius: 10px; background: #F7F9FB; border: 1px solid #E3E7EC">
+        <span style="flex: none; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; {{ t.tagStyle }}">{{ t.tag }}</span>
+        <div style="flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+          <div style="font-weight: 700">{{ t.title }}</div>
+          <div style="font-size: 13px; color: #44505E">{{ t.why }}</div>
+          <div style="font-size: 12px; color: #5A6675">근거 · {{ t.src }}</div>
+        </div>
+        <button type="button" style="flex: none; font: inherit; font-size: 14px; font-weight: 500; min-height: 44px; padding: 0 14px; border: 1px solid #1E4FB8; border-radius: 8px; background: #FFFFFF; color: #1E4FB8; cursor: pointer">{{ t.action }}</button>
+      </li>
+    </sc-for>
+  </ol>
+</section>
+
+<section aria-labelledby="kanban-title" style="display: flex; flex-direction: column; gap: 12px">
+  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px">
+    <h2 id="kanban-title" style="margin: 0; font-size: 18px; font-weight: 700">칸반</h2>
+    <span style="font-size: 13px; color: #5A6675">task_start · review · task_done 이벤트로 열을 정한다</span>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px">
+    <sc-for list="{{ columns }}" as="c" hint-placeholder-count="4">
+      <div style="background: #E9EDF2; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 220px">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 2px 4px">
+          <span style="font-weight: 700">{{ c.name }}</span>
+          <span style="font-size: 13px; color: #44505E">{{ c.count }}</span>
+        </div>
+        <sc-for list="{{ c.cards }}" as="card" hint-placeholder-count="1">
+          <div style="background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: #5A6675"><span>{{ card.id }}</span><span>{{ card.role }}</span></div>
+            <div style="font-weight: 500">{{ card.title }}</div>
+            <div style="font-size: 12px; color: #5A6675">{{ card.meta }}</div>
+            <sc-if value="{{ card.hasFlag }}" hint-placeholder-val="{{ false }}">
+              <div style="font-size: 12px; font-weight: 700; padding: 4px 8px; border-radius: 6px; {{ card.flagStyle }}">{{ card.flag }}</div>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+</section>
+
+<section aria-labelledby="gantt-title" style="background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px">
+    <h2 id="gantt-title" style="margin: 0; font-size: 18px; font-weight: 700">태스크 간트</h2>
+    <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #44505E; align-items: center">
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 18px; height: 10px; border-radius: 3px; background: #1F4E9C"></span>작업</span>
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 18px; height: 10px; border-radius: 3px; background: repeating-linear-gradient(135deg, #9DB6E3 0 4px, #DCE7FA 4px 8px); border: 1px solid #1F4E9C"></span>검토 중</span>
+      <span style="display: flex; align-items: center; gap: 6px"><span style="width: 18px; height: 10px; border-radius: 3px; background: #DCE7FA; border: 1px solid #1F4E9C"></span>진행 중</span>
+      <span style="display: flex; align-items: center; gap: 6px"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 L11 6 L6 11 L1 6 Z" fill="#17212B"></path></svg>리뷰</span>
+      <span style="display: flex; align-items: center; gap: 6px"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2 L10 10 M10 2 L2 10" stroke="#B54708" stroke-width="2.5" stroke-linecap="round"></path></svg>게이트 실패</span>
+      <span style="display: flex; align-items: center; gap: 6px"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke="#6B3FA0" stroke-width="2"></circle></svg>질문·에스컬레이션</span>
+    </div>
+  </div>
+  <div style="overflow-x: auto">
+    <div style="min-width: 760px; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px">
+        <div></div>
+        <div style="position: relative; height: 20px; font-size: 12px; color: #5A6675">
+          <sc-for list="{{ ticks }}" as="tk" hint-placeholder-count="5">
+            <span style="position: absolute; top: 0; {{ tk.pos }}">{{ tk.label }}</span>
+          </sc-for>
+        </div>
+      </div>
+      <sc-for list="{{ bars }}" as="b" hint-placeholder-count="5">
+        <div style="display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-items: center">
+          <div style="font-size: 13px; min-width: 0"><b>{{ b.id }}</b> {{ b.title }}</div>
+          <div style="position: relative; height: 34px; border-radius: 6px; background: repeating-linear-gradient(90deg, #F3F5F8 0 calc(25% - 1px), #E3E7EC calc(25% - 1px) 25%)">
+            <div style="position: absolute; top: 7px; height: 20px; border-radius: 5px; box-sizing: border-box; {{ b.barStyle }}"></div>
+            <sc-if value="{{ b.hasReview }}" hint-placeholder-val="{{ false }}">
+              <div style="position: absolute; top: 7px; height: 20px; border-radius: 0 5px 5px 0; box-sizing: border-box; border: 1px solid #1F4E9C; background: repeating-linear-gradient(135deg, #9DB6E3 0 4px, #DCE7FA 4px 8px); {{ b.reviewStyle }}"></div>
+            </sc-if>
+            <sc-if value="{{ b.isTodo }}" hint-placeholder-val="{{ false }}">
+              <div style="position: absolute; top: 8px; left: 82%; font-size: 12px; color: #5A6675">미착수</div>
+            </sc-if>
+            <sc-for list="{{ b.marks }}" as="m" hint-placeholder-count="1">
+              <div style="position: absolute; top: 9px; width: 16px; height: 16px; margin-left: -8px; display: flex; align-items: center; justify-content: center; background: #FFFFFF; border-radius: 4px; {{ m.pos }}" role="img" aria-label="{{ m.label }}" title="{{ m.label }}">
+                <sc-if value="{{ m.isReview }}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1 L11 6 L6 11 L1 6 Z" fill="#17212B"></path></svg></sc-if>
+                <sc-if value="{{ m.isFail }}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2 L10 10 M10 2 L2 10" stroke="#B54708" stroke-width="2.5" stroke-linecap="round"></path></svg></sc-if>
+                <sc-if value="{{ m.isAsk }}" hint-placeholder-val="{{ false }}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke="#6B3FA0" stroke-width="2"></circle></svg></sc-if>
+              </div>
+            </sc-for>
+            <div style="position: absolute; top: -4px; bottom: -4px; left: 79.17%; width: 2px; background: #B54708" aria-hidden="true"></div>
+          </div>
+        </div>
+      </sc-for>
+      <div style="display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px">
+        <div></div>
+        <div style="position: relative; height: 18px; font-size: 12px; font-weight: 700; color: #8A3A05"><span style="position: absolute; left: 79.17%; margin-left: -20px">현재 12:10</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section aria-label="로그 분석과 E2E" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px">
+  <div style="background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+    <h2 style="margin: 0; font-size: 16px; font-weight: 700">시간 구성</h2>
+    <div style="display: flex; height: 18px; border-radius: 5px; overflow: hidden" role="img" aria-label="작업 128분, 리뷰 대기 22분, 질문 대기 15분, 게이트 재실행 15분">
+      <div style="width: 71.1%; background: #1F4E9C"></div>
+      <div style="width: 12.2%; background: #7FA0D9"></div>
+      <div style="width: 8.3%; background: #6B3FA0"></div>
+      <div style="width: 8.4%; background: #B54708"></div>
+    </div>
+    <dl style="margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 13px">
+      <dt style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #1F4E9C"></span>작업</dt><dd style="margin: 0">128분</dd>
+      <dt style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #7FA0D9"></span>리뷰 대기</dt><dd style="margin: 0">22분</dd>
+      <dt style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #6B3FA0"></span>질문 대기</dt><dd style="margin: 0">15분</dd>
+      <dt style="display: flex; align-items: center; gap: 8px"><span style="width: 10px; height: 10px; border-radius: 2px; background: #B54708"></span>게이트 재실행</dt><dd style="margin: 0">15분</dd>
+    </dl>
+  </div>
+
+  <div style="background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+    <h2 style="margin: 0; font-size: 16px; font-weight: 700">게이트·리뷰</h2>
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px">
+      <thead><tr style="text-align: left; color: #5A6675"><th style="padding: 4px 0; font-weight: 500">태스크</th><th style="padding: 4px 0; font-weight: 500">게이트</th><th style="padding: 4px 0; font-weight: 500">리뷰 지적</th></tr></thead>
+      <tbody>
+        <tr style="border-top: 1px solid #E3E7EC"><td style="padding: 6px 0">T01</td><td>2 / 2 통과</td><td>없음</td></tr>
+        <tr style="border-top: 1px solid #E3E7EC"><td style="padding: 6px 0">T02</td><td>3 / 3 통과</td><td>should_fix 1</td></tr>
+        <tr style="border-top: 1px solid #E3E7EC"><td style="padding: 6px 0">T03</td><td style="color: #8A3A05; font-weight: 700">1 / 2 · contract 실패</td><td>리뷰 대기</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div style="background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+    <h2 style="margin: 0; font-size: 16px; font-weight: 700">역할·도구별 출력 토큰</h2>
+    <sc-for list="{{ usage }}" as="u" hint-placeholder-count="3">
+      <div style="display: flex; flex-direction: column; gap: 4px; font-size: 13px">
+        <div style="display: flex; justify-content: space-between"><span>{{ u.who }}</span><span style="color: #44505E">{{ u.val }}</span></div>
+        <div style="height: 8px; border-radius: 4px; background: #E9EDF2"><div style="height: 8px; border-radius: 4px; background: #1F4E9C; {{ u.w }}"></div></div>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="background: #17212B; color: #FFFFFF; border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+    <h2 style="margin: 0; font-size: 16px; font-weight: 700">E2E 시나리오</h2>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px">
+      <span>통과 <b>9</b></span><span>실패 <b>1</b></span><span>막힘 <b>1</b></span><span>대기 <b>2</b></span>
+    </div>
+    <div style="font-size: 13px; color: #C9D2DC">기준 증명 2 / 6 · 시나리오 연결 5 / 6<br>재검증 필요 1 (S-2.3)</div>
+    <a href="E2E.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 8px; background: #FFFFFF; color: #17212B; font-weight: 700; text-decoration: none; align-self: flex-start">시나리오 화면 열기</a>
+  </div>
+</section>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2080}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tag = {
+      urgent: 'background: #B54708; color: #FFFFFF',
+      check: 'background: #1F4E9C; color: #FFFFFF',
+      intent: 'background: #6B3FA0; color: #FFFFFF',
+      risk: 'background: #FFF1E0; color: #8A3A05'
+    };
+    const tips = [
+      { tag: '지금', tagStyle: tag.urgent, title: 'T04 질문이 15분째 답이 없어요 — 허브 답변이 필요해요', why: '“일반 사용자에게 목록 읽기를 허용할지” 질문이 열린 채 T04가 멈춰 있어요. 답이 늦으면 T05 E2E 일정도 밀려요.', src: 'log.jsonl question 11:55 · 대응 answer 없음', action: '질문 보기' },
+      { tag: '재검증', tagStyle: tag.check, title: 'S-2.3은 통과 뒤 관련 코드가 바뀌었어요', why: '11:48 통과 기록 이후 12:02 커밋이 users.py를 고쳤어요. 같은 단계를 다시 실행해 판정을 갱신하세요.', src: 'scenarios.json S-2.3 경로 · git log', action: '재실행 명령 복사' },
+      { tag: '의도', tagStyle: tag.intent, title: '백로그 목적은 “DB 재조회까지”인데 S-2.4는 API 응답까지만 봐요', why: '저장 거절 시 DB 값이 그대로인지 확인하는 단계가 없어요. S-2.4에 DB 대조 기대값을 더하는 걸 제안해요.', src: 'BACKLOG.md 목적 · P-3 기준', action: '단계 초안 보기' },
+      { tag: '마감 위험', tagStyle: tag.risk, title: 'P-6 감사 이력 기준에 연결된 시나리오가 없어요', why: '이대로면 finish에서 미검증 기준으로 남아요. T05에 시나리오를 추가하거나 범위 조정 결정을 남기세요.', src: 'PROJECT.md 기준 표 · scenarios.json', action: '시나리오 추가' }
+    ];
+    const blk = 'background: #3F4652; color: #FFFFFF';
+    const fail = 'background: #FFF1E0; color: #8A3A05';
+    const columns = [
+      { name: '대기', count: '1', cards: [
+        { id: 'T05', role: '테스터', title: 'E2E 실행과 마감 증거', meta: '선행 T03·T04', hasFlag: false }
+      ] },
+      { name: '진행', count: '1', cards: [
+        { id: 'T04', role: '구현자', title: '화면 연결과 와이어프레임 대조', meta: '11:45 착수 · 25분 경과', hasFlag: true, flag: '막힘 · 질문 미응답 15분', flagStyle: blk }
+      ] },
+      { name: '검토', count: '1', cards: [
+        { id: 'T03', role: '리뷰어', title: '저장·권한 검증 API', meta: '구현 10:52–11:45 · 리뷰 진행 중', hasFlag: true, flag: '게이트 실패 1 · contract', flagStyle: fail }
+      ] },
+      { name: '완료', count: '2', cards: [
+        { id: 'T01', role: 'PM', title: '분석과 태스크 계약', meta: '09:10–09:40 · 게이트 2/2', hasFlag: false },
+        { id: 'T02', role: '구현자', title: '목록·상세 조회 API', meta: '09:42–10:50 · should_fix 1 반영', hasFlag: false }
+      ] }
+    ];
+    const done = 'background: #1F4E9C';
+    const doing = 'background: #DCE7FA; border: 1px solid #1F4E9C';
+    const ticks = ['09:00', '10:00', '11:00', '12:00', '13:00'].map((label, i) => ({
+      label, pos: i === 4 ? 'right: 0' : 'left: ' + (i * 25) + '%'
+    }));
+    const mk = (kind, at, label) => ({ isReview: kind === 'r', isFail: kind === 'f', isAsk: kind === 'q', pos: 'left: ' + at + '%', label });
+    const bars = [
+      { id: 'T01', title: '분석·계약', barStyle: done + '; left: 4.17%; width: 12.5%', marks: [mk('r', 15, '리뷰 통과 09:36')] },
+      { id: 'T02', title: '조회 API', barStyle: done + '; left: 17.5%; width: 28.33%', marks: [mk('r', 43.75, '리뷰 should_fix 1 · 10:45')] },
+      { id: 'T03', title: '저장·권한 API', barStyle: done + '; left: 46.67%; width: 22.08%; border-radius: 5px 0 0 5px', hasReview: true, reviewStyle: 'left: 68.75%; width: 10.42%', marks: [mk('f', 66.67, '게이트 실패 check: contract · 11:40')] },
+      { id: 'T04', title: '화면 연결', barStyle: doing + '; left: 68.75%; width: 10.42%', marks: [mk('q', 72.92, '질문 11:55 · 답 없음')] },
+      { id: 'T05', title: 'E2E·마감', barStyle: 'display: none', isTodo: true, marks: [] }
+    ];
+    const kpis = [
+      { label: '태스크', value: '2 / 5', sub: '진행 1 · 검토 1 · 대기 1', color: '#17212B' },
+      { label: '경과', value: '3시간', sub: '09:10 착수', color: '#17212B' },
+      { label: '게이트 실패', value: '1', sub: 'T03 check: contract', color: '#8A3A05' },
+      { label: '열린 질문', value: '1', sub: 'T04 · 15분째', color: '#6B3FA0' },
+      { label: 'E2E 기준 증명', value: '2 / 6', sub: '시나리오 연결 5 / 6', color: '#1F4E9C' }
+    ];
+    const usage = [
+      { who: '구현자 · Codex', val: '41.2k', w: 'width: 100%' },
+      { who: '리뷰어 · Claude', val: '9.8k', w: 'width: 23.8%' },
+      { who: '테스터 · Codex', val: '6.1k', w: 'width: 14.8%' }
+    ];
+    return { tips, columns, ticks, bars, kpis, usage };
+  }
+}
+</script>
+</body>
+</html>

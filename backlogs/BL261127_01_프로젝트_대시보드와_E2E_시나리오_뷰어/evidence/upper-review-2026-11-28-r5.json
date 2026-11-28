@@ -1,0 +1,15 @@
+{
+  "trigger": "6ce91675-a5fc-46c3-8fb0-673b2234e0df",
+  "slot": 1,
+  "target": "BACKLOG.md",
+  "hash": "6374b48f612e72d0355493475e86b2251ead0cc4f70137980d331cadb23c547c",
+  "reviewer": "pace-troubleshooter (새 맥락 상위 검토)",
+  "author": "pace-backlog-planner",
+  "worker": "hub-pm",
+  "provider": "anthropic",
+  "context": "upper-review-slot1-2026-11-28-fresh-troubleshooter",
+  "cross": false,
+  "cross_unavailable": "상위 검토는 새 맥락의 원인·해결안 대조가 요건이고 R1~R5 독립 검증자는 codex(openai). 원인 진단은 작성자와 다른 새 Anthropic 맥락으로 수행했고, 적용 뒤 한정 확인은 codex 교차 검증으로 받는다.",
+  "root_cause": "BACKLOG.md:98 D23만 정본 선언 없이 BR06:26-48과 셀 규칙 본문을 이중 기재 — 수정이 BR06만 따라가 '기록 명령 1회' 문장이 남아 경계 셀(D22 PACE 밖 행)과 충돌. F10·F14에 이은 같은 기제 세 번째.",
+  "analysis": "원문 근거와 해결안은 evidence/upper-review-2026-11-28-r5.md. 해결안 A: D23은 셀 유형 둘(기록·경계)만 밝히고 절차·기대값 정의 정본은 BR06. 묶음 A(BR06:27 PACE 밖 행 축 대입, :70 단계별 증거), 묶음 B(E2E 원본 재생성 연결 주체를 D14대로 BR05로 정합: BACKLOG.md:96·:27, BR01:34·:61), 낡은 규모 표. A-1·A-3 비해당 의견, D19·D20·D22 무변경."
+}

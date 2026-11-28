@@ -1,0 +1,14 @@
+{
+  "v": 3,
+  "createdOnFiles": {"v": 1, "at": "2026-11-27T12:20:00+09:00"},
+  "title": "PACE 프로젝트 대시보드 시안",
+  "launch": {"view": "canvas"},
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {"x": 0, "y": 0, "w": 1440, "h": 2080, "title": "프로젝트 대시보드", "expand": "fill", "is_interactive": true},
+    "E2E.dc.html": {"x": 1520, "y": 0, "w": 1440, "h": 1760, "title": "E2E 시나리오", "expand": "fill", "is_interactive": true}
+  },
+  "order": ["Main.dc.html", "E2E.dc.html"],
+  "notes": {},
+  "designSystems": []
+}

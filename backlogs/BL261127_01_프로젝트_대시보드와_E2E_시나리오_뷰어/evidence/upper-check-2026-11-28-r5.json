@@ -1,0 +1,9 @@
+{
+  "upper": "bd3d495e-7239-4aea-ab2e-c48b22f36cd1",
+  "agreement": "equivalent",
+  "previous": "2c964930afeb331001d14273beeb1b3e34b1e7e413a8145573c0ef0395d4eabd",
+  "contract": "7f2f489692f1dd84da8170368f68666e2467d0d7f563b496801531a4b62723ed",
+  "comparison": "합의 구간(## 목표)에서 바뀐 곳은 BACKLOG.md:27 한 줄의 이유 구절뿐이다. 이전: '둘 다 기록 함수 뒤 재생성 연결(src/project/harness.ts·src/cli.ts)을 건드릴 수 있어 같은 worktree에서 직렬로 둔다'. 이후: '둘 다 src/cli.ts(최상위 명령 분기 :208~:240)를 건드릴 수 있어 같은 worktree에서 직렬로 둔다'. 결정(BR01·BR03 직렬), 목표·결과·범위·선행은 같다. E2E 재생성 연결 주체를 D14(BR05)에 맞춘 사실 정정이다.",
+  "verification": "required",
+  "change": "상위 검토 해결안 A 적용: D23(BACKLOG.md:98) 셀 문장을 셀 유형 둘(기록·경계) 명시와 BR06 '통합 관찰 생성 규칙(D23 정의 정본)' 지시로 교체. BR06:26 정본 표시, :27 PACE 밖 행 축 대입, :28 값 목록 예시, :70 단계별 증거. E2E 원본 재생성 연결 주체 D14 정합(BACKLOG.md:96, BR01:34·:61), BACKLOG.md:27 이유 구절, 규모 표 :169-173. 진행 기록 :203, 결정·기록 :219. D19·D20·D22(:94·:95·:97), 이력 행, BR02·BR03·BR04·BR05·BR07 무변경. owner 결정 영향 없음 — 허브 판단 A-1·A-3 비해당."
+}

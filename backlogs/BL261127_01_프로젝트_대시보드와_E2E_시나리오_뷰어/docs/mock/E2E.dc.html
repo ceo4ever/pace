@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>E2E 시나리오 스텝 뷰어</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&amp;display=swap">
+<style>
+body{margin:0;background:#F3F5F8}
+a{color:#1E4FB8}a:hover{color:#163C8C}
+</style>
+</helmet>
+<div style="min-height: 1760px; background: #F3F5F8; font-family: 'Noto Sans KR', system-ui, sans-serif; color: #17212B; font-size: 15px; line-height: 1.55">
+<div style="max-width: 1360px; margin: 0 auto; padding: 28px 24px 64px; box-sizing: border-box; display: flex; flex-direction: column; gap: 16px">
+
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px 16px">
+  <div style="display: flex; flex-direction: column; gap: 4px; min-width: 0">
+    <a href="Main.dc.html" style="font-size: 13px">프로젝트 대시보드로</a>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+      <h1 style="margin: 0; font-size: 26px; font-weight: 700">P045 · E2E 시나리오</h1>
+      <span style="font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #FFF1E0; color: #8A3A05">예시 데이터</span>
+    </div>
+  </div>
+  <div role="tablist" aria-label="보기" style="display: flex; flex-wrap: wrap; gap: 6px">
+    <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="3">
+      <button type="button" role="tab" aria-selected="{{ t.sel }}" onClick="{{ t.pick }}" style="font: inherit; font-size: 14px; min-height: 44px; padding: 0 16px; border-radius: 8px; cursor: pointer; {{ t.style }}">{{ t.label }}</button>
+    </sc-for>
+  </div>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+  <sc-for list="{{ scenarios }}" as="s" hint-placeholder-count="4">
+    <button type="button" onClick="{{ s.pick }}" aria-pressed="{{ s.sel }}" style="font: inherit; font-size: 14px; min-height: 44px; padding: 4px 14px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; gap: 8px; {{ s.style }}">
+      <b>{{ s.id }}</b><span>{{ s.short }}</span><span style="font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; {{ s.chip }}">{{ s.summary }}</span>
+    </button>
+  </sc-for>
+</div>
+
+<sc-if value="{{ isSteps }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+
+  <nav aria-label="단계 목록" style="flex: 1 1 260px; max-width: 320px; min-width: 0; background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px">
+    <div style="font-size: 13px; color: #5A6675; padding: 0 6px 6px">{{ cur.title }}</div>
+    <sc-for list="{{ list }}" as="st" hint-placeholder-count="5">
+      <button type="button" onClick="{{ st.pick }}" aria-current="{{ st.current }}" style="font: inherit; text-align: left; min-height: 48px; padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; {{ st.rowStyle }}">
+        <span style="flex: none; width: 14px; height: 14px; display: flex">
+          <sc-if value="{{ st.isPass }}" hint-placeholder-val="{{ true }}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#1F4E9C"></circle><path d="M4 7.2 L6.2 9.2 L10 5" fill="none" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></sc-if>
+          <sc-if value="{{ st.isFail }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#B54708"></circle><path d="M4.5 4.5 L9.5 9.5 M9.5 4.5 L4.5 9.5" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"></path></svg></sc-if>
+          <sc-if value="{{ st.isBlocked }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="1" y="1" width="12" height="12" rx="2" fill="#3F4652"></rect><path d="M4 10 L10 4" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round"></path></svg></sc-if>
+          <sc-if value="{{ st.isPending }}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="#5A6675" stroke-width="1.6" stroke-dasharray="2.5 2"></circle></svg></sc-if>
+        </span>
+        <span style="min-width: 0; display: flex; flex-direction: column; {{ st.indent }}">
+          <sc-if value="{{ st.isBranch }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; color: #5A6675">분기 · {{ st.cond }}</span></sc-if>
+          <span style="font-size: 14px"><b style="font-size: 12px; color: #44505E">{{ st.id }}</b> {{ st.title }}</span>
+          <sc-if value="{{ st.stale }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; font-weight: 700; color: #8A3A05">재검증 필요</span></sc-if>
+        </span>
+      </button>
+    </sc-for>
+  </nav>
+
+  <main tabindex="0" onKeyDown="{{ onKey }}" aria-label="단계 뷰어 — 왼쪽·오른쪽 화살표로 이동" style="flex: 999 1 640px; min-width: 0; background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 18px 20px; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; outline-offset: 3px">
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px">
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0">
+        <h2 style="margin: 0; font-size: 20px; font-weight: 700">{{ step.id }} {{ step.title }}</h2>
+        <span style="font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; {{ step.chip }}">{{ step.label }}</span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px">
+        <button type="button" onClick="{{ prev }}" aria-label="이전 단계" style="font: inherit; min-width: 44px; min-height: 44px; border: 1px solid #C3CBD5; border-radius: 8px; background: #FFFFFF; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 L5 8 L10 13" fill="none" stroke="#17212B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+        <span style="font-size: 14px; color: #44505E; min-width: 48px; text-align: center">{{ pos }}</span>
+        <button type="button" onClick="{{ next }}" aria-label="다음 단계" style="font: inherit; min-width: 44px; min-height: 44px; border: 1px solid #C3CBD5; border-radius: 8px; background: #FFFFFF; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 L11 8 L6 13" fill="none" stroke="#17212B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg></button>
+      </div>
+    </div>
+
+    <sc-if value="{{ step.stale }}" hint-placeholder-val="{{ false }}">
+      <div style="padding: 10px 14px; border-radius: 10px; background: #FFF1E0; color: #6B2C04; font-size: 14px"><b>재검증 필요</b> · {{ step.staleMsg }}</div>
+    </sc-if>
+
+    <div role="group" aria-label="캡처 보기 방식" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: #EEF1F5; border-radius: 10px; align-self: flex-start">
+      <sc-for list="{{ views }}" as="v" hint-placeholder-count="3">
+        <button type="button" onClick="{{ v.pick }}" aria-pressed="{{ v.sel }}" style="font: inherit; font-size: 14px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px; cursor: pointer; {{ v.style }}">{{ v.label }}</button>
+      </sc-for>
+    </div>
+
+    <div style="display: grid; gap: 12px; {{ paneCols }}">
+      <sc-for list="{{ panes }}" as="p" hint-placeholder-count="1">
+        <figure style="margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0">
+          <div style="aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; box-sizing: border-box; font-size: 12px; line-height: 1.4; {{ p.frame }}">
+            <div style="flex: none; height: 30px; display: flex; align-items: center; gap: 10px; padding: 0 12px; font-size: 11px; {{ p.top }}"><b>워크링크</b><span>{{ p.crumb }}</span><span style="margin-left: auto">{{ p.who }}</span></div>
+            <div style="flex: 1; display: flex; min-height: 0">
+              <div style="flex: none; width: 16%; padding: 10px 8px; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; {{ p.nav }}">
+                <span style="height: 8px; border-radius: 4px; background: #C9D0D8"></span><span style="height: 8px; border-radius: 4px; background: #C9D0D8; width: 70%"></span><span style="height: 8px; border-radius: 4px; background: #C9D0D8; width: 85%"></span><span style="height: 8px; border-radius: 4px; background: #C9D0D8; width: 60%"></span>
+              </div>
+              <div style="flex: 1; min-width: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box; overflow: hidden">
+
+                <sc-if value="{{ p.kTable }}" hint-placeholder-val="{{ false }}">
+                  <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px">
+                    <b style="font-size: 14px">사용자 관리</b>
+                    <sc-if value="{{ p.addBtn }}" hint-placeholder-val="{{ true }}"><span style="padding: 3px 10px; border-radius: 6px; font-size: 11px; {{ p.btn }}">사용자 추가</span></sc-if>
+                    <sc-if value="{{ p.markAdd }}" hint-placeholder-val="{{ false }}"><span style="width: 20px; height: 20px; border-radius: 50%; background: #B54708; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">1</span></sc-if>
+                  </div>
+                  <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; font-size: 11px; border-radius: 6px; overflow: hidden; {{ p.field }}">
+                    <span style="padding: 5px 8px; font-weight: 700; {{ p.thead }}">이름</span><span style="padding: 5px 8px; font-weight: 700; {{ p.thead }}">이메일</span><span style="padding: 5px 8px; font-weight: 700; {{ p.thead }}">부서</span><span style="padding: 5px 8px; font-weight: 700; {{ p.thead }}">상태</span>
+                    <sc-for list="{{ p.rows }}" as="r" hint-placeholder-count="3">
+                      <span style="padding: 5px 8px; {{ r.hi }}">{{ r.a }}</span><span style="padding: 5px 8px; {{ r.hi }}">{{ r.b }}</span><span style="padding: 5px 8px; {{ r.hi }}">{{ r.c }}</span><span style="padding: 5px 8px; {{ r.hi }}">{{ r.d }}</span>
+                    </sc-for>
+                  </div>
+                </sc-if>
+
+                <sc-if value="{{ p.kDetail }}" hint-placeholder-val="{{ false }}">
+                  <b style="font-size: 14px">사용자 상세</b>
+                  <div style="display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 6px 10px; align-items: center; font-size: 11px">
+                    <span>이름</span><span style="padding: 4px 8px; border-radius: 5px; {{ p.field }}">{{ p.nameVal }}</span>
+                    <span>이메일</span><span style="padding: 4px 8px; border-radius: 5px; {{ p.emailField }}">{{ p.emailVal }}</span>
+                    <span>부서</span><span style="padding: 4px 8px; border-radius: 5px; {{ p.field }}">재무팀</span>
+                  </div>
+                  <sc-if value="{{ p.errText }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; font-weight: 700; color: #B54708; margin-left: 66px">이메일을 입력하세요</span></sc-if>
+                  <div style="display: flex; align-items: center; gap: 8px; margin-top: 4px">
+                    <sc-if value="{{ p.saveBtn }}" hint-placeholder-val="{{ true }}"><span style="padding: 3px 14px; border-radius: 6px; font-size: 11px; {{ p.btn }}">저장</span></sc-if>
+                    <sc-if value="{{ p.noSave }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; color: #5A6675">읽기 전용</span></sc-if>
+                    <sc-if value="{{ p.mark }}" hint-placeholder-val="{{ false }}"><span style="width: 20px; height: 20px; border-radius: 50%; background: #B54708; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">1</span></sc-if>
+                  </div>
+                  <sc-if value="{{ p.hasToast }}" hint-placeholder-val="{{ false }}"><span style="align-self: flex-end; margin-top: auto; padding: 6px 12px; border-radius: 6px; font-size: 11px; font-weight: 700; {{ p.toastStyle }}">{{ p.toast }}</span></sc-if>
+                </sc-if>
+
+                <sc-if value="{{ p.kHome }}" hint-placeholder-val="{{ false }}">
+                  <b style="font-size: 14px">마이데스크</b>
+                  <span style="font-size: 11px">안녕하세요, 테스트 사용자님</span>
+                  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: 1">
+                    <span style="border-radius: 6px; padding: 8px; {{ p.field }}">내 요청</span><span style="border-radius: 6px; padding: 8px; {{ p.field }}">월간 업무</span><span style="border-radius: 6px; padding: 8px; {{ p.field }}">알림함</span>
+                  </div>
+                  <sc-if value="{{ p.mark }}" hint-placeholder-val="{{ false }}"><span style="width: 20px; height: 20px; border-radius: 50%; background: #B54708; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">1</span></sc-if>
+                </sc-if>
+
+                <sc-if value="{{ p.kCode }}" hint-placeholder-val="{{ false }}">
+                  <b style="font-size: 14px">{{ p.codeTitle }}</b>
+                  <pre style="margin: 0; flex: 1; padding: 10px 12px; border-radius: 6px; font-family: ui-monospace, Menlo, monospace; font-size: 11px; white-space: pre-wrap; overflow: hidden; {{ p.codeStyle }}">{{ p.code }}</pre>
+                </sc-if>
+
+                <sc-if value="{{ p.kEmpty }}" hint-placeholder-val="{{ false }}">
+                  <div style="flex: 1; display: flex; align-items: center; justify-content: center; text-align: center; color: #5A6675; font-size: 13px; white-space: pre-line">{{ p.emptyText }}</div>
+                </sc-if>
+
+              </div>
+            </div>
+          </div>
+          <figcaption style="font-size: 12px; color: #44505E; display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 2px; {{ p.capDot }}"></span>{{ p.caption }}</figcaption>
+        </figure>
+      </sc-for>
+    </div>
+
+    <div style="font-size: 14px; padding: 10px 14px; background: #F7F9FB; border-radius: 10px"><span style="color: #5A6675">조작</span> · {{ step.action }}</div>
+
+    <div style="display: flex; flex-direction: column; gap: 8px">
+      <h3 style="margin: 0; font-size: 15px; font-weight: 700">검증 내용</h3>
+      <ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px">
+        <sc-for list="{{ step.checks }}" as="c" hint-placeholder-count="3">
+          <li style="display: grid; grid-template-columns: 24px 56px minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px; border: 1px solid #E3E7EC; font-size: 14px">
+            <span style="width: 22px; height: 22px; border-radius: 50%; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; {{ c.numStyle }}">{{ c.n }}</span>
+            <span style="font-size: 12px; font-weight: 700; padding: 2px 0; text-align: center; border-radius: 6px; background: #E9EDF2; color: #2E3946">{{ c.layer }}</span>
+            <span><span style="display: block; font-size: 11px; color: #5A6675">기대</span>{{ c.exp }}</span>
+            <span><span style="display: block; font-size: 11px; color: #5A6675">실제</span><b style="font-weight: 500">{{ c.act }}</b></span>
+            <span style="font-size: 12px; font-weight: 700; padding: 2px 10px; border-radius: 999px; {{ c.chip }}">{{ c.label }}</span>
+          </li>
+        </sc-for>
+      </ol>
+    </div>
+
+    <details style="font-size: 13px; color: #44505E">
+      <summary style="cursor: pointer; min-height: 32px">근거 파일·연결 · 기록 명령</summary>
+      <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 8px">
+        <sc-for list="{{ step.evidence }}" as="e" hint-placeholder-count="2"><a href="#">{{ e }}</a></sc-for>
+        <span>태스크 {{ step.task }} · {{ step.test }}</span>
+        <code style="display: block; padding: 8px 10px; border-radius: 8px; background: #17212B; color: #E8EDF3; font-family: ui-monospace, Menlo, monospace; font-size: 12px; overflow-x: auto; white-space: pre">{{ step.cmd }}</code>
+      </div>
+    </details>
+  </main>
+</div>
+
+<section aria-label="필름스트립" style="background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 12px; overflow-x: auto">
+  <div style="display: flex; gap: 10px">
+    <sc-for list="{{ list }}" as="st" hint-placeholder-count="5">
+      <button type="button" onClick="{{ st.pick }}" aria-label="{{ st.aria }}" style="font: inherit; flex: none; width: 150px; padding: 6px; border-radius: 10px; cursor: pointer; background: #FFFFFF; text-align: left; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; {{ st.thumbRing }}">
+        <span style="display: flex; flex-direction: column; aspect-ratio: 16 / 10; border-radius: 6px; overflow: hidden; border: 1px solid #D9DEE5; background: #F7F9FB">
+          <span style="height: 8px; {{ st.thumbBar }}"></span>
+          <span style="flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 8px">
+            <span style="height: 5px; width: 60%; border-radius: 3px; background: #C9D0D8"></span>
+            <span style="height: 5px; width: 85%; border-radius: 3px; background: #DCE1E7"></span>
+            <span style="height: 5px; width: 75%; border-radius: 3px; background: #DCE1E7"></span>
+          </span>
+        </span>
+        <span style="font-size: 12px; line-height: 1.3"><b>{{ st.id }}</b> {{ st.label }}<br><span style="color: #44505E">{{ st.title }}</span></span>
+      </button>
+    </sc-for>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{ isMatrix }}" hint-placeholder-val="{{ false }}">
+<section aria-label="기준 매트릭스" style="background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 20px 22px; display: flex; flex-direction: column; gap: 12px">
+  <div style="font-size: 14px; color: #44505E">증명 2 / 6 · 연결 5 / 6 — 칸을 누르면 그 시나리오의 스텝 보기로 이동</div>
+  <div style="overflow-x: auto">
+    <table style="width: 100%; min-width: 720px; border-collapse: separate; border-spacing: 6px; font-size: 14px">
+      <thead><tr><th scope="col" style="text-align: left; font-weight: 500; color: #5A6675; padding: 4px 8px">프로젝트 기준</th>
+        <sc-for list="{{ scenarios }}" as="s" hint-placeholder-count="4"><th scope="col" style="padding: 4px 8px">{{ s.id }}<br><span style="font-weight: 400; font-size: 12px; color: #5A6675">{{ s.short }}</span></th></sc-for>
+      </tr></thead>
+      <tbody>
+        <sc-for list="{{ matrix }}" as="row" hint-placeholder-count="6">
+          <tr>
+            <th scope="row" style="text-align: left; font-weight: 400; padding: 6px 8px; {{ row.headStyle }}"><b>{{ row.id }}</b> {{ row.title }}<sc-if value="{{ row.orphan }}" hint-placeholder-val="{{ false }}"><span style="display: block; font-size: 12px; font-weight: 700; color: #8A3A05">연결된 시나리오 없음</span></sc-if></th>
+            <sc-for list="{{ row.cells }}" as="cell" hint-placeholder-count="4">
+              <td style="padding: 0">
+                <sc-if value="{{ cell.has }}" hint-placeholder-val="{{ true }}"><button type="button" onClick="{{ cell.pick }}" aria-label="{{ cell.aria }}" style="font: inherit; font-size: 13px; font-weight: 700; width: 100%; min-height: 44px; border-radius: 8px; cursor: pointer; box-sizing: border-box; {{ cell.style }}">{{ cell.label }}</button></sc-if>
+                <sc-if value="{{ cell.none }}" hint-placeholder-val="{{ false }}"><span style="display: block; min-height: 44px; line-height: 44px; text-align: center; border-radius: 8px; background: #F3F5F8; color: #5A6675">—</span></sc-if>
+              </td>
+            </sc-for>
+          </tr>
+        </sc-for>
+      </tbody>
+    </table>
+  </div>
+</section>
+</sc-if>
+
+<sc-if value="{{ isRuns }}" hint-placeholder-val="{{ false }}">
+<section aria-label="실행 이력" style="background: #FFFFFF; border: 1px solid #D9DEE5; border-radius: 12px; padding: 20px 22px; overflow-x: auto">
+  <table style="width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px">
+    <thead><tr style="text-align: left; color: #5A6675"><th style="padding: 6px 8px 6px 0; font-weight: 500">단계</th><th style="padding: 6px 8px; font-weight: 500">회차</th><th style="padding: 6px 8px; font-weight: 500">시각</th><th style="padding: 6px 8px; font-weight: 500">커밋</th><th style="padding: 6px 8px; font-weight: 500">판정</th><th style="padding: 6px 8px; font-weight: 500">메모</th></tr></thead>
+    <tbody>
+      <sc-for list="{{ allRuns }}" as="r" hint-placeholder-count="5">
+        <tr style="border-top: 1px solid #E3E7EC">
+          <td style="padding: 8px 8px 8px 0"><button type="button" onClick="{{ r.pick }}" style="font: inherit; padding: 0; border: 0; background: none; color: #1E4FB8; cursor: pointer; text-decoration: underline; min-height: 32px">{{ r.step }}</button></td>
+          <td style="padding: 8px">{{ r.n }}</td><td style="padding: 8px">{{ r.at }}</td>
+          <td style="padding: 8px; font-family: ui-monospace, Menlo, monospace">{{ r.commit }}</td>
+          <td style="padding: 8px"><span style="font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; {{ r.chip }}">{{ r.label }}</span></td>
+          <td style="padding: 8px; color: #44505E">{{ r.note }}</td>
+        </tr>
+      </sc-for>
+    </tbody>
+  </table>
+</section>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1760}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const S = {
+      pass: { label: '통과', chip: 'background: #1F4E9C; color: #FFFFFF', bar: 'background: #1F4E9C' },
+      fail: { label: '실패', chip: 'background: #B54708; color: #FFFFFF', bar: 'background: #B54708' },
+      blocked: { label: '막힘', chip: 'background: repeating-linear-gradient(135deg, #3F4652 0 6px, #2B313A 6px 12px); color: #FFFFFF', bar: 'background: repeating-linear-gradient(135deg, #3F4652 0 4px, #2B313A 4px 8px)' },
+      pending: { label: '대기', chip: 'background: #FFFFFF; color: #17212B; border: 1px dashed #5A6675', bar: 'background: #DCE1E7' }
+    };
+    const run = (n, at, commit, status, note, shot) => ({ n, at, commit, status, note, shot });
+    const chk = (layer, exp, act, status) => ({ layer, exp, act, status });
+    const users = [['김하늘', 'sky@example.test', '재무팀', '사용'], ['박도윤', 'doyun@example.test', '인사팀', '사용'], ['이서연', 'seoyeon@example.test', '재무팀', '사용']];
+    const scenarios = [
+      { id: 'S-1', short: '관리자 생성', title: '관리자가 사용자를 만들고 다시 조회', who: '관리자 테스트', steps: [
+        { id: 'S-1.1', title: '사용자 목록 열기', status: 'pass', shot: { k: 'table', add: true }, action: '시스템관리 › 사용자 관리 메뉴를 연다.', checks: [chk('화면', '합성 사용자 3명이 이름순', '3명 이름순 표시', 'pass'), chk('API', 'GET /users → 200', '200', 'pass')], runs: [run('#1', '09:58', 'c81a07', 'pass', '')], task: 'T02', test: 'users.spec.ts:18', evidence: ['evidence/S-1.1-list.png', 'evidence/S-1.1-get-users.json'] },
+        { id: 'S-1.2', title: '새 사용자 저장', status: 'pass', shot: { k: 'detail', save: true, name: '최유나', toast: '저장했어요', tone: 'ok' }, action: '이름·이메일·부서를 입력하고 저장한다.', checks: [chk('화면', '저장 완료 안내', '안내 표시', 'pass'), chk('API', 'POST /users → 201 + 새 ID', '201 · id 4', 'pass')], runs: [run('#1', '10:31', 'c81a07', 'pass', '')], task: 'T03', test: 'users.spec.ts:34', evidence: ['evidence/S-1.2-saved.png', 'evidence/S-1.2-post.json'] },
+        { id: 'S-1.3', title: 'DB 저장 값 대조', status: 'pass', shot: { k: 'code', title: 'DB 대조 · 사용자 테이블 id 4', exp: 'name        최유나\nemail       yuna@example.test\ndept        재무팀\ncreated_by  관리자 테스트', act: 'name        최유나        일치\nemail       yuna@example.test  일치\ndept        재무팀        일치\ncreated_by  관리자 테스트   일치' }, action: '사용자 테이블에서 새 행을 조회한다.', checks: [chk('DB', '이름·이메일·부서가 입력값과 같다', '3필드 일치', 'pass'), chk('DB', '생성자 기록', 'created_by 기록', 'pass')], runs: [run('#1', '10:33', 'c81a07', 'pass', '')], task: 'T03', test: 'users.spec.ts:52', evidence: ['evidence/S-1.3-db-diff.json'] },
+        { id: 'S-1.4', title: '새 세션 재조회', status: 'pass', shot: { k: 'table', add: true, extra: true }, action: '로그아웃 후 다시 로그인해 목록을 연다.', checks: [chk('화면', '새 사용자가 목록에 있다', '4명 · 최유나 포함', 'pass')], runs: [run('#1', '10:36', 'c81a07', 'pass', '')], task: 'T03', test: 'users.spec.ts:61', evidence: ['evidence/S-1.4-relogin.png'] },
+        { id: 'S-1.5', title: '필수값 누락 거절', status: 'pass', from: 'S-1.2', cond: '입력 오류', shot: { k: 'detail', save: true, name: '최유나', err: true, toast: '입력을 확인하세요', tone: 'bad' }, action: '이메일 없이 저장한다.', checks: [chk('화면', '이메일 필드 오류 안내', '안내 표시', 'pass'), chk('API', 'POST /users → 422', '422', 'pass'), chk('DB', '행 수 3 유지', '3', 'pass')], runs: [run('#1', '10:40', 'c81a07', 'pass', '')], task: 'T03', test: 'users.spec.ts:70', evidence: ['evidence/S-1.5-error.png', 'evidence/S-1.5-rowcount.json'] }
+      ] },
+      { id: 'S-2', short: '일반 사용자 권한', title: '일반 사용자는 읽기만 할 수 있다', who: '일반 직원 테스트', steps: [
+        { id: 'S-2.1', title: '일반 사용자 로그인', status: 'pass', shot: { k: 'home' }, action: '일반 직원 테스트 계정으로 로그인한다.', checks: [chk('화면', '마이데스크가 열린다', '마이데스크 표시', 'pass')], runs: [run('#1', '11:00', 'a3f1c2', 'pass', '')], task: 'T03', test: 'users-perm.spec.ts:12', evidence: ['evidence/S-2.1-login.png'] },
+        { id: 'S-2.2', title: '목록 읽기 전용', status: 'pass', shot: { k: 'table', add: false }, action: '사용자 관리 목록을 연다.', checks: [chk('화면', '추가 버튼이 없다', '없음', 'pass'), chk('화면', '목록 3명 표시', '3명', 'pass')], runs: [run('#1', '11:01', 'a3f1c2', 'pass', '')], task: 'T04', test: 'users-perm.spec.ts:20', evidence: ['evidence/S-2.2-readonly.png'] },
+        { id: 'S-2.3', title: '화면에서 저장 거절', status: 'pass', stale: true, staleMsg: '11:48 통과 뒤 12:02 커밋 d41e88이 users.py를 바꿨어요. 이 단계를 다시 실행하세요.', shot: { k: 'detail', save: false, name: '김하늘', toast: '권한이 없어요 · 403', tone: 'bad' }, action: '상세 패널에서 이름을 바꾸고 단축키로 저장을 시도한다.', checks: [chk('화면', '저장 버튼이 없다', '없음', 'pass'), chk('API', '단축키 저장 → 403', '403', 'pass'), chk('DB', '이름 값 그대로', '그대로', 'pass')], runs: [run('#1', '11:02', 'a3f1c2', 'fail', '저장 버튼이 보이고 누르면 저장됨', { k: 'detail', save: true, name: '김하늘-변경', toast: '저장했어요', tone: 'ok' }), run('#2', '11:48', 'b7c9e0', 'pass', '수정 커밋 b7c9e0 연결 · #1 증거 유지')], task: 'T03', test: 'users-perm.spec.ts:31', evidence: ['evidence/S-2.3-run1-fail.png', 'evidence/S-2.3-run2.png', 'evidence/S-2.3-run2-403.json'] },
+        { id: 'S-2.4', title: 'API 직접 수정 거절', status: 'fail', from: 'S-2.3', cond: '화면 우회', shot: { k: 'code', title: 'API · PUT /users/3 (일반 사용자 세션)', exp: 'HTTP 403 Forbidden\n{ "detail": "권한이 없습니다" }\n\nDB name = 김하늘 (변경 없음)', act: 'HTTP 200 OK\n{ "id": 3, "name": "김하늘-변경" }\n\nDB name = 김하늘-변경 (변경됨)' }, action: '일반 사용자 세션으로 PUT /users/{id}를 직접 호출한다.', checks: [chk('API', '403 Forbidden', '200 OK', 'fail'), chk('DB', '이름 값 그대로', '김하늘-변경으로 바뀜', 'fail')], runs: [run('#1', '12:05', 'd41e88', 'fail', '라우터 권한 검사 누락')], task: 'T03', test: 'users-perm.spec.ts:44', evidence: ['evidence/S-2.4-put-200.json', 'evidence/S-2.4-db-diff.json'] }
+      ] },
+      { id: 'S-3', short: '비활성화 이력', title: '삭제 대신 비활성화하고 이력을 남긴다', who: '관리자 테스트', steps: [
+        { id: 'S-3.1', title: '사용자 비활성화', status: 'blocked', shot: { k: 'detail', save: true, name: '박도윤', toast: '비활성화했어요', tone: 'ok' }, action: '상세 패널에서 비활성화를 실행한다.', checks: [chk('화면', '상태가 비활성으로 표시', '실행 막힘', 'blocked'), chk('DB', '감사 이력 1건', '테이블 없음', 'blocked')], runs: [run('#1', '12:08', 'd41e88', 'blocked', '테스트 DB에 감사 이력 테이블 없음 — 마이그레이션 대기')], task: 'T05', test: 'users-deactivate.spec.ts:10', evidence: ['evidence/S-3.1-blocked.txt'] },
+        { id: 'S-3.2', title: '이력 재조회', status: 'pending', shot: { k: 'table', add: false }, action: '감사 이력 화면에서 해당 사용자를 조회한다.', checks: [chk('화면', '비활성화 1건이 시각·처리자와 함께 보인다', '—', 'pending')], runs: [], task: 'T05', test: 'users-deactivate.spec.ts:24', evidence: [] }
+      ] },
+      { id: 'S-4', short: '와이어프레임 대조', title: '승인 와이어프레임과 같은 뷰포트로 대조', who: '관리자 테스트', steps: [
+        { id: 'S-4.1', title: '목록 화면 대조', status: 'pass', shot: { k: 'table', add: true }, action: '목록 화면을 열어 와이어프레임과 영역·헤더·탭을 비교한다.', checks: [chk('화면', '영역 배치가 같다', '같음', 'pass'), chk('화면', '헤더·주요 상태가 같다', '같음', 'pass')], runs: [run('#1', '11:58', 'b7c9e0', 'pass', '')], task: 'T04', test: 'users-visual.spec.ts:8', evidence: ['evidence/S-4.1-compare.png'] },
+        { id: 'S-4.2', title: '상세 패널 대조', status: 'pending', shot: { k: 'detail', save: true, name: '김하늘' }, action: '상세 패널을 열어 와이어프레임과 비교한다.', checks: [chk('화면', '필드 순서·버튼·상태 표시가 같다', '—', 'pending')], runs: [], task: 'T04', test: 'users-visual.spec.ts:20', evidence: [] }
+      ] }
+    ];
+    const st = this.state || {};
+    const tab = st.tab || 'steps';
+    const cur = scenarios.find((s) => s.id === (st.sc || 'S-2'));
+    const order = [];
+    for (const s of cur.steps.filter((x) => !x.from)) {
+      order.push(s);
+      for (const b of cur.steps.filter((x) => x.from === s.id)) order.push(b);
+    }
+    const sel = order.find((s) => s.id === st.st) || order.find((s) => s.id === 'S-2.3') || order[0];
+    const idx = order.indexOf(sel);
+    const go = (s) => this.setState({ sc: cur.id, st: s.id, view: null, tab: 'steps' });
+    const prev = () => go(order[(idx - 1 + order.length) % order.length]);
+    const next = () => go(order[(idx + 1) % order.length]);
+    const onKey = (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); next(); } if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); } };
+
+    const list = order.map((s) => ({
+      id: s.id, title: s.title, label: S[s.status].label, cond: s.cond || '',
+      isPass: s.status === 'pass', isFail: s.status === 'fail', isBlocked: s.status === 'blocked', isPending: s.status === 'pending',
+      isBranch: !!s.from, indent: s.from ? 'padding-left: 14px; border-left: 2px solid #C3CBD5' : '',
+      stale: !!s.stale, current: s.id === sel.id ? 'step' : 'false',
+      rowStyle: s.id === sel.id ? 'border: 0; background: #EEF3FC; box-shadow: inset 3px 0 0 #1E4FB8; color: #17212B' : 'border: 0; background: #FFFFFF; color: #17212B',
+      thumbBar: S[s.status].bar,
+      thumbRing: s.id === sel.id ? 'border: 2px solid #1E4FB8' : 'border: 1px solid #D9DEE5',
+      aria: s.id + ' ' + s.title + ', ' + S[s.status].label,
+      pick: () => go(s)
+    }));
+
+    const MODE = {
+      real: { frame: 'background: #FFFFFF; border: 1px solid #C3CBD5; color: #17212B', top: 'background: #17212B; color: #FFFFFF', nav: 'background: #EEF1F5', btn: 'background: #1E4FB8; color: #FFFFFF; border: 1px solid #1E4FB8', field: 'border: 1px solid #C3CBD5; background: #FFFFFF', thead: 'background: #EEF1F5', hi: 'background: #EEF3FC; font-weight: 700', code: 'background: #17212B; color: #E8EDF3' },
+      wire: { frame: 'background: #FAFAF7; border: 1px dashed #8A95A3; color: #3A434E', top: 'background: #E4E6E9; color: #3A434E', nav: 'background: #F0F1F2', btn: 'background: #FFFFFF; color: #3A434E; border: 1px dashed #5A6675', field: 'border: 1px dashed #8A95A3; background: #FFFFFF', thead: 'background: #F0F1F2', hi: 'background: #F0F1F2; font-weight: 700', code: 'background: #FFFFFF; color: #3A434E; border: 1px dashed #8A95A3' }
+    };
+    const pane = (mode, shot, caption, capDot, opts) => {
+      const m = MODE[mode];
+      const o = opts || {};
+      const p = { ...m, caption, capDot, crumb: '시스템관리 › 사용자 관리', who: cur.who, kTable: false, kDetail: false, kHome: false, kCode: false, kEmpty: false, mark: false, markAdd: false };
+      if (o.empty) return { ...p, kEmpty: true, emptyText: o.empty };
+      if (shot.k === 'table') {
+        const rows = users.map((u) => ({ a: u[0], b: u[1], c: u[2], d: u[3], hi: '' }));
+        if (shot.extra) rows.push({ a: '최유나', b: 'yuna@example.test', c: '재무팀', d: '사용', hi: m.hi });
+        return { ...p, kTable: true, addBtn: shot.add, markAdd: mode === 'real' && !shot.add, rows };
+      }
+      if (shot.k === 'detail') {
+        const bad = shot.tone === 'bad';
+        return { ...p, kDetail: true, nameVal: shot.name, emailVal: shot.err ? '' : 'sky@example.test', emailField: shot.err ? 'border: 2px solid #B54708; background: #FFF6EE' : m.field, errText: !!shot.err, saveBtn: !!shot.save, noSave: !shot.save, mark: mode === 'real', hasToast: !!shot.toast, toast: shot.toast || '', toastStyle: mode === 'wire' ? 'background: #FFFFFF; color: #3A434E; border: 1px dashed #5A6675' : (bad ? 'background: #B54708; color: #FFFFFF' : 'background: #1F4E9C; color: #FFFFFF') };
+      }
+      if (shot.k === 'home') return { ...p, kHome: true, crumb: '마이데스크', mark: mode === 'real' };
+      if (shot.k === 'code') return { ...p, kCode: true, codeTitle: shot.title, code: mode === 'wire' ? shot.exp : shot.act, codeStyle: m.code };
+      return p;
+    };
+
+    const lastRun = sel.runs[sel.runs.length - 1];
+    const hasReal = !!lastRun && sel.status !== 'blocked';
+    const isCode = sel.shot.k === 'code';
+    const viewDefs = [{ id: 'real', label: '실제' }, { id: 'wire', label: isCode ? '기대' : '기대(와이어프레임)' }, { id: 'side', label: '나란히' }];
+    if (sel.runs.length > 1) viewDefs.push({ id: 'runs', label: '회차 비교' });
+    const view = st.view || (hasReal ? 'real' : 'wire');
+    const capReal = lastRun ? '실제 · 실행 ' + lastRun.n + ' ' + lastRun.at + ' · ' + lastRun.commit + ' · 1440×900' : '실제 · 실행 전';
+    const capWire = isCode ? '기대 · 시나리오 기대값' : '기대 · 승인 와이어프레임 v3.1 · 1440×900';
+    const realPane = hasReal ? pane('real', sel.shot, capReal, S[sel.status].bar) : pane('real', sel.shot, capReal, S[sel.status].bar, { empty: sel.status === 'blocked' ? '캡처 없음 — 실행 막힘\n' + (lastRun ? lastRun.note : '') : '아직 실행 전이에요' });
+    const wirePane = pane('wire', sel.shot, capWire, 'background: #8A95A3');
+    let panes;
+    if (view === 'wire') panes = [wirePane];
+    else if (view === 'side') panes = [wirePane, realPane];
+    else if (view === 'runs') panes = sel.runs.map((r) => pane('real', r.shot || sel.shot, '실행 ' + r.n + ' ' + r.at + ' · ' + r.commit + ' · ' + S[r.status].label + (r.note ? ' — ' + r.note : ''), S[r.status].bar));
+    else panes = [realPane];
+    const views = viewDefs.map((v) => ({ label: v.label, sel: v.id === view ? 'true' : 'false', style: v.id === view ? 'background: #FFFFFF; color: #17212B; font-weight: 700; box-shadow: 0 1px 2px rgba(23,33,43,0.18)' : 'background: transparent; color: #44505E', pick: () => this.setState({ view: v.id }) }));
+
+    const verb = { pass: '--pass', fail: '--fail', blocked: '--blocked', pending: '--pass' };
+    const step = {
+      id: sel.id, title: sel.title, action: sel.action, label: S[sel.status].label, chip: S[sel.status].chip,
+      stale: !!sel.stale, staleMsg: sel.staleMsg || '', task: sel.task, test: sel.test, evidence: sel.evidence,
+      checks: sel.checks.map((c, i) => ({ ...c, n: String(i + 1), label: S[c.status].label, chip: S[c.status].chip, numStyle: i === 0 && hasReal && !isCode ? 'background: #B54708; color: #FFFFFF' : 'background: #E9EDF2; color: #2E3946' })),
+      cmd: 'pace e2e record ' + sel.id + ' ' + verb[sel.status] + ' \\\n  --check 1=pass --check 2=pass \\\n  --shot evidence/' + sel.id + '.png'
+    };
+
+    const summ = (s) => {
+      const c = { pass: 0, fail: 0, blocked: 0, pending: 0 };
+      s.steps.forEach((x) => { c[x.status] += 1; });
+      if (c.fail) return { t: '실패 ' + c.fail, chip: S.fail.chip };
+      if (c.blocked) return { t: '막힘 ' + c.blocked, chip: S.blocked.chip };
+      if (c.pending) return { t: '대기 ' + c.pending, chip: S.pending.chip };
+      return { t: '통과 ' + c.pass + '/' + s.steps.length, chip: S.pass.chip };
+    };
+    const pickSc = (id) => () => this.setState({ sc: id, st: null, view: null, tab: 'steps' });
+    const scenarioBtns = scenarios.map((s) => { const m = summ(s); return { id: s.id, short: s.short, summary: m.t, chip: m.chip, sel: s.id === cur.id ? 'true' : 'false', style: s.id === cur.id ? 'border: 2px solid #1E4FB8; background: #EEF3FC; color: #17212B' : 'border: 1px solid #C3CBD5; background: #FFFFFF; color: #17212B', pick: pickSc(s.id) }; });
+
+    const criteria = [
+      { id: 'P-1', title: '권한별 목록 표시', cells: { 'S-1': 'pass', 'S-2': 'pass' } },
+      { id: 'P-2', title: '생성·수정 저장 후 재조회', cells: { 'S-1': 'pass' } },
+      { id: 'P-3', title: '권한 없는 저장 거절', cells: { 'S-2': 'fail' } },
+      { id: 'P-4', title: '비활성화와 이력', cells: { 'S-3': 'blocked' } },
+      { id: 'P-5', title: '승인 와이어프레임 대조', cells: { 'S-4': 'pending' } },
+      { id: 'P-6', title: '감사 이력 기록', cells: {} }
+    ];
+    const cellStyle = { pass: 'background: #1F4E9C; color: #FFFFFF; border: 1px solid #1F4E9C', fail: 'background: #B54708; color: #FFFFFF; border: 1px solid #B54708', blocked: S.blocked.chip + '; border: 1px solid #2B313A', pending: 'background: #FFFFFF; color: #17212B; border: 1px dashed #5A6675' };
+    const matrix = criteria.map((c) => {
+      const orphan = Object.keys(c.cells).length === 0;
+      return { id: c.id, title: c.title, orphan, headStyle: orphan ? 'background: #FFF1E0; border-radius: 8px' : '', cells: scenarios.map((s) => {
+        const v = c.cells[s.id];
+        if (!v) return { has: false, none: true };
+        return { has: true, none: false, label: S[v].label, style: cellStyle[v], aria: c.id + ' ' + s.id + ' ' + S[v].label + ', 스텝 보기 열기', pick: pickSc(s.id) };
+      }) };
+    });
+    const allRuns = [];
+    order.forEach((s) => s.runs.forEach((r) => allRuns.push({ step: s.id + ' ' + s.title, n: r.n, at: r.at, commit: r.commit, note: r.note || '—', label: S[r.status].label, chip: S[r.status].chip, pick: () => go(s) })));
+
+    const tabs = [{ id: 'steps', label: '스텝 보기' }, { id: 'matrix', label: '기준 매트릭스' }, { id: 'runs', label: '실행 이력' }].map((t) => ({ label: t.label, sel: t.id === tab ? 'true' : 'false', style: t.id === tab ? 'border: 2px solid #17212B; background: #17212B; color: #FFFFFF; font-weight: 700' : 'border: 1px solid #C3CBD5; background: #FFFFFF; color: #17212B', pick: () => this.setState({ tab: t.id }) }));
+
+    return {
+      tabs, scenarios: scenarioBtns, cur, list, step, views, panes,
+      paneCols: panes.length > 1 ? 'grid-template-columns: repeat(2, minmax(0, 1fr))' : 'grid-template-columns: minmax(0, 1fr)',
+      pos: (idx + 1) + ' / ' + order.length, prev, next, onKey,
+      isSteps: tab === 'steps', isMatrix: tab === 'matrix', isRuns: tab === 'runs', matrix, allRuns
+    };
+  }
+}
+</script>
+</body>
+</html>

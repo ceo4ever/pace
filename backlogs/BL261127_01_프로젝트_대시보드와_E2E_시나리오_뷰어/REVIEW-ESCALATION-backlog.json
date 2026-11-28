@@ -1,0 +1,210 @@
+{
+  "stage": "backlog",
+  "target": "BACKLOG.md",
+  "hash": "ca30f74d31a6f25f71a095b86d4ae8b96f13114f0a947f471c21a6803bec26e1",
+  "action": "classify_followup",
+  "decision": null,
+  "recommendation": null,
+  "choices": [],
+  "joint_attempts": 2,
+  "joint_decisions": [
+    {
+      "stage": "backlog",
+      "target": "BACKLOG.md",
+      "hash": "d6ad7476e97ec952295c9b1469e3b38b7c483442e85917cff1a9714273971e99",
+      "evidence": "evidence/owner-decision-2026-11-27-review-round3.md",
+      "evidence_hash": "c4412311d2147d44d79c149d04e6d1fc688134725e0385e9b3a75bbde8d68d9c",
+      "summary": "예산 소진 뒤 허브 조치: 구조 진단(통합 관측 환경·시점, 질문 닫힘 판정·갱신 경로) 반영 F1·F5·F10·F11, owner Q4 결정(N 제거·requestId 강제)으로 F6 해소. owner가 재검토 승인(원문: 3회차 검토도 진행해줘)",
+      "at": "2026-11-27T12:43:33.671Z",
+      "id": "71e430ee-f24b-4ac4-8a4f-9204f5179d13",
+      "type": "joint",
+      "choice": "독립 공동 검토 1회",
+      "rounds": 1
+    },
+    {
+      "stage": "backlog",
+      "target": "BACKLOG.md",
+      "hash": "492d1293ca9830ddab3db469c682977ae70cc2e408414dbdac9ae49f03b532bb",
+      "evidence": "evidence/owner-decision-2026-11-28-rewrite-plan1.md",
+      "evidence_hash": "d9691774ec2f629517c3b05742658692199ba32dc57ac453c0a13f3b04c58f22",
+      "summary": "3회차 공동 검토 fail 뒤 pace-troubleshooter 진단(원인 층: 기획 — 설계 필요 하위 체계를 나열 문장으로 확정, 지적 재현문을 완료 기준에 전사). owner 안 1 승인으로 구조 재작성: D21 갱신 불변식·원본 표, D22 PACE 밖 변경 경계 선언, D23 통합 관찰 생성 규칙, D24 BR07 질문·답 추적 분리. 전체 독립 검토 1회.",
+      "at": "2026-11-27T22:18:39.366Z",
+      "id": "fc9c76b1-4691-4450-aa10-650bbc3315c8",
+      "type": "joint",
+      "choice": "안 1 재작성본 전체 독립 목표 검토 1회",
+      "rounds": 1
+    }
+  ],
+  "confirmation_count": 1,
+  "diagnostic_confirmation_count": 0,
+  "confirmations": [
+    {
+      "id": "0bcc014c-3197-4c20-8174-96e05b4ee9c4",
+      "finding": {
+        "id": "F14",
+        "location": "backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR02_대시보드_화면.md:16"
+      },
+      "source": "review-records/R4.json",
+      "target": "BACKLOG.md",
+      "hash": "6374b48f612e72d0355493475e86b2251ead0cc4f70137980d331cadb23c547c",
+      "verdict": "fail",
+      "record": "review-records/R5.json",
+      "diagnosed": false,
+      "cross": true
+    }
+  ],
+  "upper_reviews": [
+    {
+      "id": "bd3d495e-7239-4aea-ab2e-c48b22f36cd1",
+      "slot": 1,
+      "evidence": "evidence/upper-review-2026-11-28-r5.json",
+      "provider": "anthropic",
+      "cross": false,
+      "cross_unavailable": "상위 검토는 새 맥락의 원인·해결안 대조가 요건이고 R1~R5 독립 검증자는 codex(openai). 원인 진단은 작성자와 다른 새 Anthropic 맥락으로 수행했고, 적용 뒤 한정 확인은 codex 교차 검증으로 받는다."
+    }
+  ],
+  "upper_results": [
+    {
+      "root_review": "bd3d495e-7239-4aea-ab2e-c48b22f36cd1",
+      "target": "BACKLOG.md",
+      "hash": "ca30f74d31a6f25f71a095b86d4ae8b96f13114f0a947f471c21a6803bec26e1",
+      "record": "review-records/R6.json",
+      "verdict": "pass",
+      "cross": true
+    }
+  ],
+  "verdict_summary": "일반 유효 판정 2회, 최신 유효 판정 pass",
+  "review_history": [
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-27T04:14:00.335Z",
+      "target": "BACKLOG.md",
+      "hash": "ddbec1d4e59ec9c78a7b37c07e8ab9efe32207d4b70d08ecee1c3edb6c7e17fb",
+      "record": "review-records/R1.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F1 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR01_대시보드_데이터_생성.md:18 — 진행 중 worktree에 질문·답변·리뷰 또는 check 실패가 기록돼도 해당 재생성이 설계에서 빠지면, 이후 다른 갱신 사건이 생길 때까지 칸반·간트·로그와 자비스 제안이 이전 상태를 보여 준다. D2의 이벤트 재생성과 BR06의 입력에 필요한 경로가 선택 사항으로 남아 있다.",
+        "F2 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR05_E2E_스텝_뷰어.md:31 — SC01의 E2E 타일과 제안 영역이 예시 데이터만 표시하거나, 진행 중 worktree의 캡처가 main 진입 화면에서 열리지 않아도 브리프별 완료가 가능하다. BR05는 연결 검증을 Q3 선택과 BR02 존재에 조건부로 두고, BR06도 실제 화면 표시를 조건부로 둔다.",
+        "F3 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR02_대시보드_화면.md:26 — BR02의 칸반 열과 세부 간트 구간, BR01:24의 태스크 상태를 stats 출력과 비교할 수 있다는 전제가 틀렸다. stats는 시각·횟수·누적 시간을 주지만 칸반 분류나 검토·질문·실패의 구간 목록을 반환하지 않는다. 같은 총량에서도 사건 순서와 정확한 표시 구간은 다를 수 있다.",
+        "F4 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR03_E2E_시나리오_기록_형식과_명령.md:15 — 스텝별 실제 캡처와 기대 텍스트만 기록한 정상 입력에는 BR05가 요구하는 승인 와이어의 원본·버전·비교 조건을 읽을 계약이 없다. 실제 화면을 기대 화면으로 재사용하거나 예시 와이어만 그려도 네 가지 UI 모드가 동작한다는 시험을 통과할 수 있다.",
+        "F5 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR06_자비스_제안_규칙.md:17 — 출처 백로그의 미결에 대응하는 로그 질문이 없으면 어떤 규칙이 이를 관측하고 실제 기록과 대조하는지 정의돼 있지 않다. 여러 질문의 답이 순서와 다르게 오거나 답이 참여 소통 원장에만 있으면, 단순 answer 존재 검사로는 실제 미결을 닫거나 이미 받은 답을 놓칠 수 있다. 식별자가 없는 과거 기록도 확정된 미결로 오인할 수 있다.",
+        "F6 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:94 — 질문 기록 뒤 아무 사건 없이 N시간이 지나면 미리 계산한 제안은 갱신되지 않는다. Q4의 boot 시각 비교 후보는 BR06:22·29의 파일 읽기 전용 계약과 정리되지 않았고, 문턱 자체도 owner 결정으로 남았다. boot에서만 시각을 비교하면 같은 순간 SC01과 boot의 제안이 어긋날 수 있다.",
+        "F7 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:35 — 권장 착수 순서는 BR05를 BR02·BR04 뒤에 두지만 승인된 선행 표에서는 BR03만 끝나면 BR05를 닫을 수 있다. 그런데 BR05는 BR01 자료 계약에 값을 쓰고 BR04 capture에 재생성을 붙이며 BR02의 타일에서 뷰어를 열어야 한다. BR06 역시 SC01 표시를 완료 기준에 두면서 BR02 없이 닫힐 수 있다."
+      ]
+    },
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-27T04:20:09.815Z",
+      "target": "BACKLOG.md",
+      "hash": "886f0f08b65c83e74745ba7c20b569d17b7c997bd0345f21bace9f018911dfd5",
+      "record": "review-records/R2.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F1 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR01_대시보드_데이터_생성.md:46 — BR01은 질문·답변·리뷰와 check의 재생성을 필수화했으나 SC01이 없으면 자료 diff로 통과하고 화면 확인을 BR06에 넘긴다. BR06은 질문을 기록하고 답하지 않는 흐름만 관측한다. 답변이나 check 실패 뒤 자료가 바뀌어도 실제 칸반·간트가 그 변화를 반영하지 않는 회귀가 통과할 수 있다.",
+        "F5 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR06_자비스_제안_규칙.md:27 — owner에게 질문을 전달하는 데 성공했으나 답을 받지 않은 경우, 판정 표는 질문 제안을 숨긴다. 전달 성공과 실제 답변은 별개의 상태다. 현재 표의 기대값을 그대로 시험하면 기한이 지난 실제 미결을 숨기는 동작이 통과한다.",
+        "F6 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:99 — D19의 기한 비교로 사건 없이 시간이 흐르는 문제는 해소됐다. 그러나 설정하지 않은 설치에서 사용할 기본값이나 동작은 끝나지 않았다. 시험용 N으로 BR06을 구현하고 시험할 수 있어도, 현재 계약대로 실제 기본 동작을 확정하려면 owner 답이 필요하다.",
+        "F10 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:161 — 추가된 분량 설명은 모든 BR을 병합한 뒤에야 통합 관측을 판정할 수 있다고 한다. 같은 관측은 BR06의 필수 완료 조건이며 검증 대상은 미병합 worktree다. BR06을 닫아야 프로젝트를 병합할 수 있으므로, 문서대로는 완료 판정에 필요한 관측과 병합의 선후가 순환한다.",
+        "F11 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR06_자비스_제안_규칙.md:32 — 새 판정 표는 참여 소통 원장에만 기록된 답을 읽지만 제안은 BR01 목록의 사건에서만 미리 계산한다. 원장에 답만 기록하면 main 결과 파일이 갱신되지 않아 화면을 새로고침하거나 새 세션을 열어도 이미 답한 질문을 계속 제안할 수 있다."
+      ]
+    },
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-27T12:45:30.025Z",
+      "target": "BACKLOG.md",
+      "hash": "d6ad7476e97ec952295c9b1469e3b38b7c483442e85917cff1a9714273971e99",
+      "record": "review-records/R3.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F11 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR06_자비스_제안_규칙.md:50 — 원장 답변 기록을 재생성 지점에 넣었으나, 시험은 답변을 기록하기 전에 대시보드와 boot 양쪽에서 해당 질문이 실제로 노출됐다는 증거를 요구하지 않는다. boot가 다른 제안에 밀려 해당 질문을 한 번도 출력하지 않았다면, 답변 뒤에도 파일에 제안이 남는 회귀를 boot 관측이 놓친다. 별도의 통합 관측은 새 질문의 노출까지만 확인한다.",
+        "F12 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR01_대시보드_데이터_생성.md:35 — 기존 전달 흐름에서는 작업자가 원질문을 기록하고 허브가 owner에게 전달할 때 question을 한 번 더 기록한다. D20의 기본 동작대로 두 번 자동 발급하면 같은 요청에 ID가 두 개 생긴다. BR01은 답에 ID를 넣는 안내와 개별 발급 시험을 요구하지만 전달과 답변이 원질문의 ID를 보존하는 기준은 없다. BR06은 답변의 ID 하나만 닫으므로 답을 받은 요청이 다른 ID로 계속 제안될 수 있다."
+      ]
+    },
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-27T22:20:31.582Z",
+      "target": "BACKLOG.md",
+      "hash": "492d1293ca9830ddab3db469c682977ae70cc2e408414dbdac9ae49f03b532bb",
+      "record": "review-records/R4.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F14 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR02_대시보드_화면.md:16 — D22는 직접 편집이나 Git 커밋으로 바뀐 입력을 새로고침 때 반영한다고 정한다. BR02의 버튼은 이미 생성된 자료를 다시 열고, 완료 기준도 별도 재생성 뒤 버튼을 누르는 경우만 확인한다. 원본 편집 후 화면을 새로고침하는 정상 경로에서 이전 기준과 그 기준에 따른 자비스 제안이 남아도 BR02는 완료할 수 있다.",
+        "F15 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR06_자비스_제안_규칙.md:56 — 완료 기준은 이관 항목 7을 생성된 셀에 포함하라고 요구한다. 생성 규칙은 셀마다 PACE 기록 명령 1회를 요구하며, 항목 7의 원본 행에는 그 명령이 없다. 기존 방식대로 셀을 생성하면 필수 관측이 빠지고, PACE 쓰기 명령을 대신 넣으면 외부 편집 뒤 화면 새로고침만으로 반영되는지 구별할 수 없다.",
+        "F16 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BR06_자비스_제안_규칙.md:38 — 직전 F1을 해소했던 질문·답변·check 실패 각각의 독립 기대 칸반 열과 간트 구간을 새 이관 항목은 '변화'로만 표현한다. 앞뒤 캡처로 변화가 보이고 BR01·BR02의 픽스처 시험이 통과해도, 실제 기록에서 잘못된 열이나 구간이 표시되는 회귀를 통합 완료 기준이 걸러내지 못한다."
+      ]
+    },
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-28T02:27:45.992Z",
+      "target": "BACKLOG.md",
+      "hash": "6374b48f612e72d0355493475e86b2251ead0cc4f70137980d331cadb23c547c",
+      "record": "review-records/R5.json",
+      "verdict": "fail",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": [
+        "F15 [blocking] backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/BACKLOG.md:98 — BR06은 PACE 밖 변경을 기록 명령 없이 검증하는 경계 셀을 정의했으나, D23은 각 셀이 원본 기록 명령 1회를 거쳐야 한다고 규정한다. D23으로 셀을 생성하면 필수 이관 항목 7을 누락하고, BR06으로 생성하면 D23의 셀 정의와 충돌한다."
+      ]
+    },
+    {
+      "from": "REVIEW-LOG.jsonl",
+      "at": "2026-11-28T02:44:04.110Z",
+      "target": "BACKLOG.md",
+      "hash": "ca30f74d31a6f25f71a095b86d4ae8b96f13114f0a947f471c21a6803bec26e1",
+      "record": "review-records/R6.json",
+      "verdict": "pass",
+      "interrupted": false,
+      "invalidated": null,
+      "cross": true,
+      "blocking": null
+    }
+  ],
+  "calls": [
+    {
+      "type": "call",
+      "at": "2026-11-27T04:11:45.151Z",
+      "target": "BACKLOG.md",
+      "kind": "goal",
+      "call_id": "96535b81-41a0-45f4-b34c-256f400d8f15",
+      "from": "REVIEW-LOG.jsonl"
+    },
+    {
+      "type": "call",
+      "at": "2026-11-27T04:18:21.770Z",
+      "target": "BACKLOG.md",
+      "kind": "goal",
+      "call_id": "28a367cf-eaf0-4077-8b52-ae565a1e14c5",
+      "from": "REVIEW-LOG.jsonl"
+    }
+  ],
+  "diagnoses": [
+    {
+      "type": "diagnosis",
+      "at": "2026-11-28T02:25:56.335Z",
+      "target": "BACKLOG.md",
+      "layer": "planning",
+      "summary": "R4 F14·F15·F16 구조 진단(pace-troubleshooter): 안 1의 D22·D23 정의 빈칸(부류 I·III 재발). owner D22 재정의 뒤 D22 단일 정의·수동 재생성 명령·셀 두 유형·기대값 사전 고정 적용",
+      "file": "/Volumes/Data/AIStudio/workspace/pace/backlogs/BL261127_01_프로젝트_대시보드와_E2E_시나리오_뷰어/evidence/diagnosis-2026-11-28-r4.md",
+      "recovery_id": "6ce91675-a5fc-46c3-8fb0-673b2234e0df",
+      "recovery_evidence": {
+        "source": "review-records/R4.json",
+        "evidence_hash": "635592fc986e4a211002311d98e161ee745eeeffef7682bccaee46a5f8526c4d"
+      },
+      "from": "REVIEW-LOG.jsonl"
+    }
+  ],
+  "voids": [],
+  "finding_assessments": []
+}

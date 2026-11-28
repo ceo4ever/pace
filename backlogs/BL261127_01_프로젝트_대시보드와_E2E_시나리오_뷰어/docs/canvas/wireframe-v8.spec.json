@@ -1,0 +1,738 @@
+{
+  "name": "BL261127_01 프로젝트 대시보드와 E2E 스텝 뷰어 v4 (basic-kit 1.4.0)",
+  "size": { "screen": [1440, 1000], "panel": 480 },
+  "boards": [
+    {
+      "id": "1",
+      "title": "SC01 프로젝트 대시보드",
+      "ia": ["프로젝트 대시보드"],
+      "head": { "br": "BR02, BR06", "status": "신규", "review": "검토 대기", "open": "생성된 진입 HTML을 열 때 · 수동 재생성 명령 뒤" },
+      "purpose": "owner가 한 저장소 안 P### 프로젝트의 현황·태스크 흐름·로그 분석·자비스 제안을 한 화면에서 본다(D1).",
+      "when": "PACE 기록 명령 뒤 자료가 다시 만들어진 뒤(D21), 또는 수동 재생성 명령이 화면을 열 때(D22 (b)).",
+      "todo": "데이터 기준 시각을 확인하고, 막힘·게이트 실패·답 대기 질문을 찾고, 제안 근거를 따라간다.",
+      "next": "E2E 타일 → SC02 E2E 스텝 뷰어. 자료가 바뀌었으면 새로고침으로 최신 자료를 다시 연다.",
+      "screen": { "t": "frame", "pad": 24, "gap": 16, "fill": "#F3F5F8", "children": [
+        { "t": "frame", "name": "상단 바", "dir": "h", "gap": 16, "pad": 12, "align": "center", "fill": "#FFFFFF", "children": [
+          { "t": "text", "name": "화면 이름", "text": "프로젝트 대시보드", "size": 20, "weight": 700 },
+          { "t": "use", "kit": "basic-kit", "component": "Controls / Select", "variant": { "Size": "Small" }, "props": { "Label": "P045 사용자 관리", "Show icon": true }, "name": "프로젝트 선택" },
+          { "t": "frame", "name": "상단 여백", "grow": true, "h": 8, "children": [] },
+          { "t": "frame", "name": "데이터 기준 시각", "w": 300, "gap": 2, "children": [
+            { "t": "text", "name": "기준 시각 값", "text": "데이터 기준 11-28 12:10", "size": 14, "weight": 700 },
+            { "t": "text", "name": "기준 시각 출처", "text": "자료 생성 시각 · main 체크아웃 생성본", "size": 12, "color": "#5A6675" } ] },
+          { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Primary", "Size": "Small" }, "props": { "Label": "새로고침", "Show icon": false }, "name": "새로고침 버튼" } ] },
+        { "t": "frame", "name": "KPI 행", "dir": "h", "gap": 12, "children": [
+          { "t": "frame", "name": "KPI 태스크", "grow": true, "pad": 12, "gap": 4, "fill": "#FFFFFF", "children": [
+            { "t": "text", "text": "태스크", "size": 12, "color": "#5A6675" }, { "t": "text", "text": "2 / 5", "size": 22, "weight": 700 }, { "t": "text", "text": "진행 1 · 검토 1 · 대기 1", "size": 12 } ] },
+          { "t": "frame", "name": "KPI 경과", "grow": true, "pad": 12, "gap": 4, "fill": "#FFFFFF", "children": [
+            { "t": "text", "text": "경과", "size": 12, "color": "#5A6675" }, { "t": "text", "text": "3시간", "size": 22, "weight": 700 }, { "t": "text", "text": "09:10 착수", "size": 12 } ] },
+          { "t": "frame", "name": "KPI 게이트 실패", "grow": true, "pad": 12, "gap": 4, "fill": "#FFFFFF", "children": [
+            { "t": "text", "text": "게이트 실패", "size": 12, "color": "#5A6675" }, { "t": "text", "text": "1", "size": 22, "weight": 700, "color": "#8A3A05" }, { "t": "text", "text": "T03 check: contract", "size": 12 } ] },
+          { "t": "frame", "name": "KPI 열린 질문", "grow": true, "pad": 12, "gap": 4, "fill": "#FFFFFF", "children": [
+            { "t": "text", "text": "열린 질문", "size": 12, "color": "#5A6675" }, { "t": "text", "text": "2", "size": 22, "weight": 700, "color": "#6B3FA0" }, { "t": "text", "text": "가장 오래된 질문 2시간 30분", "size": 12 } ] },
+          { "t": "frame", "name": "KPI E2E 기준 증명", "grow": true, "pad": 12, "gap": 4, "fill": "#FFFFFF", "children": [
+            { "t": "text", "text": "E2E 기준 증명", "size": 12, "color": "#5A6675" }, { "t": "text", "name": "E2E 증명 값", "text": "2 / 6", "size": 22, "weight": 700, "color": "#1F4E9C" }, { "t": "text", "name": "E2E 연결 값", "text": "시나리오 연결 5 / 6", "size": 12 } ] } ] },
+        { "t": "frame", "name": "본문", "dir": "h", "gap": 16, "children": [
+          { "t": "frame", "name": "왼쪽 열", "grow": true, "gap": 16, "children": [
+            { "t": "frame", "name": "칸반", "pad": 12, "gap": 8, "fill": "#FFFFFF", "children": [
+              { "t": "text", "name": "칸반 제목", "text": "칸반", "size": 16, "weight": 700 },
+              { "t": "text", "text": "열은 태스크마다 마지막 유효 사건으로 정한다(BR01 도출 규칙)", "size": 12, "color": "#5A6675" },
+              { "t": "frame", "name": "칸반 열들", "dir": "h", "gap": 8, "children": [
+                { "t": "frame", "name": "대기 열", "grow": true, "pad": 8, "gap": 6, "fill": "#EEF1F5", "children": [
+                  { "t": "text", "text": "대기 1", "size": 13, "weight": 700 },
+                  { "t": "frame", "name": "T05 카드", "pad": 8, "gap": 2, "fill": "#FFFFFF", "children": [
+                    { "t": "text", "text": "T05 테스터", "size": 12, "weight": 700 }, { "t": "text", "text": "E2E 실행과 마감 증거", "size": 12 } ] } ] },
+                { "t": "frame", "name": "진행 열", "grow": true, "pad": 8, "gap": 6, "fill": "#EEF1F5", "children": [
+                  { "t": "text", "text": "진행 1", "size": 13, "weight": 700 },
+                  { "t": "frame", "name": "T04 카드", "pad": 8, "gap": 4, "fill": "#FFFFFF", "children": [
+                    { "t": "text", "text": "T04 구현자", "size": 12, "weight": 700 }, { "t": "text", "text": "화면 연결과 와이어 대조", "size": 12 },
+                    { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "막힘", "Show icon": false }, "name": "막힘 표시" },
+                    { "t": "text", "text": "답 대기 질문", "size": 11, "color": "#5A6675" } ] } ] },
+                { "t": "frame", "name": "검토 열", "grow": true, "pad": 8, "gap": 6, "fill": "#EEF1F5", "children": [
+                  { "t": "text", "text": "검토 1", "size": 13, "weight": 700 },
+                  { "t": "frame", "name": "T03 카드", "pad": 8, "gap": 4, "fill": "#FFFFFF", "children": [
+                    { "t": "text", "text": "T03 리뷰어", "size": 12, "weight": 700 }, { "t": "text", "text": "저장·권한 검증 API", "size": 12 },
+                    { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Error", "Size": "Small" }, "props": { "Label": "실패", "Show icon": false }, "name": "게이트 실패 표시" },
+                    { "t": "text", "text": "게이트 1 · contract", "size": 11, "color": "#8A3A05" } ] } ] },
+                { "t": "frame", "name": "완료 열", "grow": true, "pad": 8, "gap": 6, "fill": "#EEF1F5", "children": [
+                  { "t": "text", "text": "완료 2", "size": 13, "weight": 700 },
+                  { "t": "frame", "name": "T01 카드", "pad": 8, "gap": 2, "fill": "#FFFFFF", "children": [
+                    { "t": "text", "text": "T01 PM", "size": 12, "weight": 700 }, { "t": "text", "text": "분석과 태스크 계약", "size": 12 } ] },
+                  { "t": "frame", "name": "T02 카드", "pad": 8, "gap": 2, "fill": "#FFFFFF", "children": [
+                    { "t": "text", "text": "T02 구현자", "size": 12, "weight": 700 }, { "t": "text", "text": "목록·상세 조회 API", "size": 12 } ] } ] } ] } ] },
+            { "t": "frame", "name": "태스크 간트", "pad": 12, "gap": 8, "fill": "#FFFFFF", "children": [
+              { "t": "text", "name": "간트 제목", "text": "태스크 간트", "size": 16, "weight": 700 },
+              { "t": "text", "name": "간트 범례", "text": "작업 · 검토 · 질문 대기 · 게이트 실패 구간(BR01 시작·끝 사건 쌍)", "size": 12, "color": "#5A6675" },
+              { "t": "frame", "name": "간트 T01", "dir": "h", "gap": 8, "align": "center", "children": [
+                { "t": "frame", "w": 150, "children": [ { "t": "text", "text": "T01 분석·계약", "size": 12 } ] },
+                { "t": "frame", "name": "T01 트랙", "dir": "h", "grow": true, "h": 18, "fill": "#F3F5F8", "children": [
+                  { "t": "frame", "w": 30, "h": 18, "children": [] }, { "t": "frame", "name": "T01 작업 막대", "w": 90, "h": 18, "fill": "#1F4E9C", "children": [] } ] } ] },
+              { "t": "frame", "name": "간트 T02", "dir": "h", "gap": 8, "align": "center", "children": [
+                { "t": "frame", "w": 150, "children": [ { "t": "text", "text": "T02 조회 API", "size": 12 } ] },
+                { "t": "frame", "name": "T02 트랙", "dir": "h", "grow": true, "h": 18, "fill": "#F3F5F8", "children": [
+                  { "t": "frame", "w": 126, "h": 18, "children": [] }, { "t": "frame", "name": "T02 작업 막대", "w": 204, "h": 18, "fill": "#1F4E9C", "children": [] } ] } ] },
+              { "t": "frame", "name": "간트 T03", "dir": "h", "gap": 8, "align": "center", "children": [
+                { "t": "frame", "w": 150, "children": [ { "t": "text", "text": "T03 저장·권한 API", "size": 12 } ] },
+                { "t": "frame", "name": "T03 트랙", "dir": "h", "grow": true, "h": 18, "fill": "#F3F5F8", "children": [
+                  { "t": "frame", "w": 336, "h": 18, "children": [] }, { "t": "frame", "name": "T03 작업 막대", "w": 150, "h": 18, "fill": "#1F4E9C", "children": [] },
+                  { "t": "frame", "name": "T03 게이트 실패 구간", "w": 12, "h": 18, "fill": "#B54708", "children": [] }, { "t": "frame", "name": "T03 검토 막대", "w": 75, "h": 18, "fill": "#8FA9D9", "children": [] } ] } ] },
+              { "t": "frame", "name": "간트 T04", "dir": "h", "gap": 8, "align": "center", "children": [
+                { "t": "frame", "w": 150, "children": [ { "t": "text", "text": "T04 화면 연결", "size": 12 } ] },
+                { "t": "frame", "name": "T04 트랙", "dir": "h", "grow": true, "h": 18, "fill": "#F3F5F8", "children": [
+                  { "t": "frame", "w": 495, "h": 18, "children": [] }, { "t": "frame", "name": "T04 작업 막대", "w": 30, "h": 18, "fill": "#DCE7FA", "children": [] },
+                  { "t": "frame", "name": "T04 질문 대기 구간", "w": 45, "h": 18, "fill": "#6B3FA0", "children": [] } ] } ] },
+              { "t": "frame", "name": "간트 T05", "dir": "h", "gap": 8, "align": "center", "children": [
+                { "t": "frame", "w": 150, "children": [ { "t": "text", "text": "T05 E2E·마감", "size": 12 } ] },
+                { "t": "text", "text": "미착수", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "name": "현재 시각 줄", "dir": "h", "gap": 8, "children": [
+                { "t": "frame", "w": 150, "children": [] },
+                { "t": "text", "name": "현재 시각선", "text": "▲ 현재 14:25(화면 연 시각) · 눈금 09:00–15:00", "size": 12, "color": "#B54708" } ] } ] },
+            { "t": "frame", "name": "로그 분석", "dir": "h", "gap": 16, "children": [
+              { "t": "frame", "name": "시간 구성", "grow": true, "pad": 12, "gap": 4, "fill": "#FFFFFF", "children": [
+                { "t": "text", "text": "시간 구성", "size": 14, "weight": 700 }, { "t": "text", "text": "작업 128분", "size": 12 }, { "t": "text", "text": "리뷰 대기 22분", "size": 12 }, { "t": "text", "text": "질문 대기 15분", "size": 12 }, { "t": "text", "text": "게이트 재실행 15분", "size": 12 } ] },
+              { "t": "frame", "name": "게이트·리뷰", "grow": true, "pad": 12, "gap": 4, "fill": "#FFFFFF", "children": [
+                { "t": "text", "text": "게이트·리뷰", "size": 14, "weight": 700 }, { "t": "text", "text": "T01 2/2 통과 · 지적 없음", "size": 12 }, { "t": "text", "text": "T02 3/3 통과 · should_fix 1", "size": 12 }, { "t": "text", "text": "T03 1/2 · contract 실패", "size": 12 } ] },
+              { "t": "frame", "name": "출력 토큰", "grow": true, "pad": 12, "gap": 4, "fill": "#FFFFFF", "children": [
+                { "t": "text", "text": "역할·도구별 출력 토큰", "size": 14, "weight": 700 }, { "t": "text", "text": "구현자 · claude 41k", "size": 12 }, { "t": "text", "text": "리뷰어 · codex 18k", "size": 12 }, { "t": "text", "text": "PM · claude 9k", "size": 12 } ] } ] } ] },
+          { "t": "frame", "name": "오른쪽 열", "w": 440, "gap": 16, "children": [
+            { "t": "frame", "name": "자비스 제안", "pad": 12, "gap": 8, "fill": "#FFFFFF", "children": [
+              { "t": "text", "name": "제안 제목", "text": "자비스 제안", "size": 16, "weight": 700 },
+              { "t": "text", "name": "경과 기준 안내", "text": "경과는 화면을 연 시각 14:25 기준", "size": 12, "color": "#5A6675" },
+              { "t": "frame", "name": "답 대기 질문", "gap": 6, "children": [
+                { "t": "text", "text": "답 대기 질문 · 오래된 순", "size": 12, "weight": 700, "color": "#6B3FA0" },
+                { "t": "frame", "name": "질문 제안 1", "pad": 10, "gap": 4, "fill": "#F5F0FB", "children": [
+                  { "t": "text", "name": "질문 1 경과", "text": "2시간 30분 경과 · T04", "size": 12, "weight": 700, "color": "#6B3FA0" },
+                  { "t": "text", "text": "목록 읽기 권한 질문에 답이 없어요", "size": 13 },
+                  { "t": "text", "name": "질문 1 근거", "text": "근거 · log.jsonl question 11:55 · requestId q-0412", "size": 11, "color": "#1E4FB8" } ] },
+                { "t": "frame", "name": "질문 제안 2", "pad": 10, "gap": 4, "fill": "#F5F0FB", "children": [
+                  { "t": "text", "text": "5일 경과 · 연결 확인 안 됨", "size": 12, "weight": 700, "color": "#6B3FA0" },
+                  { "t": "text", "text": "requestId 없는 옛 질문 기록", "size": 13 },
+                  { "t": "text", "text": "근거 · log.jsonl question 11-23 10:02", "size": 11, "color": "#1E4FB8" } ] } ] },
+              { "t": "frame", "name": "그 밖의 제안", "gap": 6, "children": [
+                { "t": "text", "text": "그 밖의 제안 · 규칙 우선순위 순", "size": 12, "weight": 700 },
+                { "t": "frame", "name": "재검증 제안", "pad": 10, "gap": 4, "fill": "#EEF3FC", "children": [
+                  { "t": "text", "text": "게이트 실패 뒤 재검증 없음 · T03", "size": 13 },
+                  { "t": "text", "text": "근거 · log.jsonl gate fail 11:40", "size": 11, "color": "#1E4FB8" } ] },
+                { "t": "frame", "name": "낡은 캡처 제안", "pad": 10, "gap": 4, "fill": "#EEF3FC", "children": [
+                  { "t": "text", "text": "S-2.3 캡처가 코드 변경으로 낡았어요", "size": 13 },
+                  { "t": "text", "text": "근거 · scenarios.json S-2.3 · 커밋 c9d0e1", "size": 11, "color": "#1E4FB8" } ] },
+                { "t": "frame", "name": "기준 미연결 제안", "pad": 10, "gap": 4, "fill": "#EEF3FC", "children": [
+                  { "t": "text", "text": "P-6 기준에 연결된 E2E 시나리오 없음", "size": 13 },
+                  { "t": "text", "text": "근거 · PROJECT.md 기준 표 · scenarios.json", "size": 11, "color": "#1E4FB8" } ] } ] } ] },
+            { "t": "frame", "name": "E2E 타일", "pad": 12, "gap": 8, "fill": "#FFFFFF", "children": [
+              { "t": "text", "name": "E2E 타일 제목", "text": "E2E 시나리오", "size": 16, "weight": 700 },
+              { "t": "frame", "name": "판정 수", "dir": "h", "gap": 6, "align": "center", "children": [
+                { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과 9", "Show icon": false }, "name": "통과 수" },
+                { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Error", "Size": "Small" }, "props": { "Label": "실패 1", "Show icon": false }, "name": "실패 수" },
+                { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "막힘 1", "Show icon": false }, "name": "막힘 수" },
+                { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "대기 2", "Show icon": false }, "name": "대기 수" } ] },
+              { "t": "text", "name": "기준 증명 수", "text": "기준 증명 2 / 6 · 시나리오 연결 5 / 6", "size": 12 },
+              { "t": "text", "name": "재검증 필요 스텝", "text": "재검증 필요 1 (S-2.3)", "size": 12, "color": "#8A3A05" },
+              { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Primary", "Size": "Small" }, "props": { "Label": "시나리오 화면 열기 →", "Show icon": false }, "name": "시나리오 화면 열기" } ] } ] } ] } ] },
+      "areas": [
+        { "name": "상단", "note": "프로젝트 선택·데이터 기준 시각·새로고침", "target": "상단 바",
+          "cells": { "조건": "자료 파일을 읽은 뒤 항상", "액션": "프로젝트를 고르거나 새로고침을 누른다", "결과": "고른 프로젝트의 영역 전체가 같은 자료로 다시 그려진다", "이동": "—", "근거": "BR02:16, D22" },
+          "elements": [
+            { "name": "프로젝트 선택", "target": "프로젝트 선택", "cells": { "조건": "자료의 프로젝트 목록이 1개 이상", "액션": "목록에서 P###를 고른다", "결과": "KPI·칸반·간트·제안·E2E 타일이 그 프로젝트 값으로 바뀐다(키트 Select)", "근거": "BR02:16, D1" } },
+            { "name": "데이터 기준 시각", "target": "데이터 기준 시각", "cells": { "조건": "자료 계약의 데이터 기준 시각 값이 있다", "결과": "자료 생성 시각과 출처를 항상 보인다. 화면 연 시각이 아니다", "근거": "BR02:16, BR01:23, D22" } },
+            { "name": "새로고침 버튼", "target": "새로고침 버튼", "cells": { "액션": "누른다", "결과": "재생성이 아니라 이미 만든 최신 자료를 다시 열기(D2·D22). 기준 시각은 자료가 다시 만들어졌을 때만 바뀐다", "이동": "같은 화면", "근거": "BR02:16, D2, D22" } } ] },
+        { "name": "KPI", "note": "현황 KPI 행", "target": "KPI 행",
+          "cells": { "조건": "자료 계약 KPI 키", "결과": "태스크·경과·게이트 실패·열린 질문·E2E 기준 증명을 보인다. e2e 키가 없으면 마지막 칸은 —", "근거": "BR02:17, BR01:23, D14" } },
+        { "name": "자비스 제안", "note": "규칙 기반 제안(BR06)", "target": "자비스 제안",
+          "cells": { "조건": "suggestions 키가 있다(없으면 빈 상태)", "액션": "근거 링크를 누른다", "결과": "제안마다 근거 파일·사건 시각을 보인다. 마감 위험 제안은 없다(D7)", "이동": "근거 파일 열기", "근거": "BR02:18, BR06:15, D6, D7, D14" },
+          "elements": [
+            { "name": "답 대기 질문 묶음", "target": "답 대기 질문", "cells": { "조건": "미마감 프로젝트에서 requestId로 연결된 열린 질문", "결과": "기준 시간 N 없이 경과 시간과 함께 항상 보이고 오래된 순으로 정렬한다", "근거": "BR02:19, D19, BR06:17" } },
+            { "name": "질문 경과 시간", "target": "질문 1 경과", "cells": { "결과": "화면을 연 시각으로 경과를 계산한다(boot와 공유하는 순수 함수)", "근거": "BR02:19, D19" } },
+            { "name": "연결 확인 안 됨 라벨", "target": "질문 제안 2", "cells": { "조건": "requestId 없는 옛 질문 기록", "결과": "'연결 확인 안 됨' 라벨만 단다", "근거": "D19, BR07" } },
+            { "name": "제안 근거 링크", "target": "질문 1 근거", "cells": { "액션": "누른다", "결과": "실제로 존재하는 근거 파일·사건으로 간다", "근거": "D6, BR06:61" } },
+            { "name": "그 밖의 제안 묶음", "target": "그 밖의 제안", "cells": { "결과": "재검증 없음·낡은 캡처·기준 미연결·출처 백로그 미결 규칙의 결과를 우선순위 순으로", "근거": "BR06:15~20" } } ] },
+        { "name": "E2E 타일", "note": "e2e 키 요약과 뷰어 진입", "target": "E2E 타일",
+          "cells": { "조건": "e2e 키가 있다(없으면 'E2E 기록 없음')", "액션": "시나리오 화면 열기를 누른다", "결과": "타일 수치는 뷰어 집계와 같다", "이동": "SC02 E2E 스텝 뷰어", "근거": "BR02:18, BR05:25~26, D14" },
+          "elements": [
+            { "name": "판정 수", "target": "판정 수", "cells": { "결과": "통과·실패·막힘·대기 수를 키트 Badge로", "근거": "BR05:25" } },
+            { "name": "재검증 필요 스텝", "target": "재검증 필요 스텝", "cells": { "결과": "BR03이 계산한 낡은 캡처 스텝", "근거": "BR05:25, D15" } },
+            { "name": "시나리오 화면 열기", "target": "시나리오 화면 열기", "cells": { "액션": "누른다", "이동": "SC02 E2E 스텝 뷰어(같은 프로젝트)", "근거": "BR05:26, BR05:45" } } ] },
+        { "name": "칸반", "note": "태스크 칸반", "target": "칸반",
+          "cells": { "조건": "자료 계약 칸반 열 키", "결과": "열은 BR01 도출 규칙(마지막 유효 사건)대로. 막힘·게이트 실패 표시를 카드에 키트 Badge로 단다", "근거": "BR02:17, BR01:18~21" },
+          "elements": [
+            { "name": "막힘 표시", "target": "막힘 표시", "cells": { "결과": "답 대기 질문으로 막힌 태스크", "근거": "BR02:17, BR01:20" } },
+            { "name": "게이트 실패 표시", "target": "게이트 실패 표시", "cells": { "결과": "게이트 실패 수와 검사 이름", "근거": "BR02:17, BR01:20" } } ] },
+        { "name": "태스크 간트", "note": "구간과 현재 시각선", "target": "태스크 간트",
+          "cells": { "조건": "자료 계약 간트 구간 키", "결과": "작업·검토·질문 대기·게이트 실패 구간과 현재 시각선", "근거": "BR02:17, BR01:20" },
+          "elements": [
+            { "name": "현재 시각선", "target": "현재 시각선", "cells": { "결과": "화면을 연 시각에 선을 긋는다. 데이터 기준 시각과 다를 수 있다", "근거": "BR02:17, D22" } } ] },
+        { "name": "로그 분석", "note": "시간 구성·게이트·리뷰·출력 토큰", "target": "로그 분석",
+          "cells": { "조건": "log.jsonl·calls/log.jsonl·METRICS.md에서 만든 값", "결과": "시간 구성·게이트·리뷰·역할·도구별 출력 토큰", "근거": "BR02:17, D1, BR01:17" } } ],
+      "moves": { "down": ["2"] },
+      "decisions": [
+        { "id": "Q-1", "title": "답 대기 질문 제안을 다른 제안과 따로 묶을지", "options": ["A. '답 대기 질문'(오래된 순)과 '그 밖의 제안'(규칙 우선순위 순) 두 묶음", "B. 한 목록에 섞고 BR06 우선순위만 따름"], "advice": "A" } ]
+    },
+    {
+      "id": "1-a",
+      "title": "SC01 프로젝트 대시보드 · 빈",
+      "head": { "br": "BR02, BR06", "status": "신규", "review": "검토 대기", "open": "e2e·suggestions 키가 없는 자료를 열 때" },
+      "purpose": "선택 키 e2e·suggestions가 없는 자료에서도 오류 없이 빈 상태를 보인다(D14).",
+      "when": "BR05·BR06이 아직 값을 채우지 않았거나 E2E 기록·제안이 없을 때.",
+      "todo": "빈 상태 안내를 확인한다.",
+      "next": "pace e2e record 뒤 자료가 다시 만들어지면 새로고침으로 다시 연다.",
+      "patch": [
+        { "target": "자비스 제안", "set": { "children": [
+          { "t": "text", "name": "제안 제목", "text": "자비스 제안", "size": 16, "weight": 700 },
+          { "t": "frame", "name": "제안 없음 안내", "pad": 16, "gap": 6, "fill": "#F3F5F8", "children": [
+            { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "없음", "Show icon": false }, "name": "제안 없음 배지" },
+            { "t": "text", "text": "제안 없음", "size": 14, "weight": 700 },
+            { "t": "text", "text": "자료에 suggestions 키가 없어요", "size": 12, "color": "#5A6675" } ] } ] } },
+        { "target": "E2E 타일", "set": { "children": [
+          { "t": "text", "name": "E2E 타일 제목", "text": "E2E 시나리오", "size": 16, "weight": 700 },
+          { "t": "frame", "name": "E2E 기록 없음 안내", "pad": 16, "gap": 6, "fill": "#F3F5F8", "children": [
+            { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "없음", "Show icon": false }, "name": "기록 없음 배지" },
+            { "t": "text", "text": "E2E 기록 없음", "size": 14, "weight": 700 },
+            { "t": "text", "text": "pace e2e record로 기록하면 여기에 보여요", "size": 12, "color": "#5A6675" } ] } ] } },
+        { "target": "E2E 증명 값", "set": { "text": "—" } },
+        { "target": "E2E 연결 값", "set": { "text": "E2E 기록 없음" } }
+      ],
+      "areas": [
+        { "no": 3, "name": "자비스 제안", "note": "suggestions 키 없음", "target": "자비스 제안",
+          "cells": { "조건": "suggestions 키가 없다", "결과": "'제안 없음'을 보인다. 오류로 다루지 않는다", "근거": "BR02:18, BR02:26, D14" },
+          "elements": [ { "name": "제안 없음 안내", "target": "제안 없음 안내", "cells": { "결과": "제안 없음 + 이유 한 줄", "근거": "BR02:18" } } ] },
+        { "no": 4, "name": "E2E 타일", "note": "e2e 키 없음", "target": "E2E 타일",
+          "cells": { "조건": "e2e 키가 없다", "결과": "'E2E 기록 없음'을 보이고 뷰어 열기 버튼은 없다. KPI E2E 칸은 —", "이동": "없음", "근거": "BR02:18, D14" },
+          "elements": [ { "name": "E2E 기록 없음 안내", "target": "E2E 기록 없음 안내", "cells": { "결과": "기록 방법 한 줄 안내", "근거": "BR02:18, D3" } } ] } ]
+    },
+    {
+      "id": "1-b",
+      "title": "SC01 프로젝트 대시보드 · 오류",
+      "head": { "br": "BR02, BR06", "status": "신규", "review": "검토 대기", "open": "자료 파일이 없거나 손상돼 읽지 못할 때" },
+      "purpose": "자료를 읽지 못하면 빈 화면 대신 이유와 다음 행동을 보인다.",
+      "when": "자료 파일 없음·형식 손상·계약 버전 불일치.",
+      "todo": "수동 재생성 명령으로 자료를 다시 만들고 새로고침한다.",
+      "next": "자료가 생기면 새로고침 → SC01 기본.",
+      "patch": [
+        { "target": "본문", "set": { "children": [
+          { "t": "frame", "name": "오류 안내", "grow": true, "pad": 32, "gap": 8, "fill": "#FFFFFF", "children": [
+            { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Error", "Size": "Small" }, "props": { "Label": "오류", "Show icon": false }, "name": "오류 배지" },
+            { "t": "text", "text": "자료를 읽지 못했어요", "size": 20, "weight": 700, "color": "#8A3A05" },
+            { "t": "text", "name": "오류 이유", "text": "이유 · 자료 파일이 없거나 형식이 맞지 않아요", "size": 14 },
+            { "t": "text", "name": "재생성 안내", "text": "수동 재생성 명령을 한 번 실행한 뒤 새로고침하세요(명령 이름은 BR01 설계)", "size": 14, "color": "#5A6675" } ] } ] } },
+        { "target": "KPI 행", "remove": true },
+        { "target": "기준 시각 값", "set": { "text": "데이터 기준 시각 없음" } },
+        { "target": "기준 시각 출처", "set": { "text": "자료를 읽지 못함" } }
+      ],
+      "areas": [
+        { "no": 1, "name": "상단", "note": "기준 시각 없음", "target": "상단 바",
+          "cells": { "조건": "자료를 읽지 못했다", "결과": "기준 시각 자리에 '데이터 기준 시각 없음'", "근거": "D22" },
+          "elements": [
+            { "no": "1.3", "name": "새로고침 버튼", "target": "새로고침 버튼", "cells": { "액션": "누른다", "결과": "자료 파일을 다시 읽는다(재생성 아님)", "이동": "자료가 있으면 SC01 기본", "근거": "D2, D22" } } ] },
+        { "name": "오류 안내", "note": "이유와 다음 행동", "target": "오류 안내",
+          "cells": { "조건": "자료 파일 없음·손상", "결과": "이유와 수동 재생성 안내를 보인다. 자료 문자열은 텍스트로만 그린다", "근거": "BR02:21, D22 (b), BR01:36" },
+          "elements": [
+            { "name": "오류 이유", "target": "오류 이유", "cells": { "결과": "없음·손상 구분", "근거": "BR02:21" } },
+            { "name": "재생성 안내", "target": "재생성 안내", "cells": { "결과": "수동 재생성 명령 안내", "근거": "D22 (b)" } } ] } ]
+    },
+    {
+      "id": "2",
+      "title": "SC02 E2E 스텝 뷰어",
+      "size": [1440, 900],
+      "ia": ["프로젝트 대시보드", "E2E 스텝 뷰어"],
+      "head": { "br": "BR05", "status": "신규", "review": "검토 대기", "open": "SC01 E2E 타일의 '시나리오 화면 열기'" },
+      "purpose": "스텝별 캡처와 검증한 내용을 쉽고 편하게 본다(D4).",
+      "when": "SC01 E2E 타일에서 프로젝트의 뷰어를 열 때.",
+      "todo": "시나리오·스텝을 고르고, 캡처와 마커·층별 검증을 보고, 비교 모드로 기대와 실제를 대조한다.",
+      "next": "기준 매트릭스·실행 이력 탭, 또는 '프로젝트 대시보드로' → SC01.",
+      "screen": { "t": "frame", "pad": 24, "gap": 14, "fill": "#F3F5F8", "children": [
+        { "t": "frame", "name": "상단 바", "dir": "h", "gap": 32, "pad": 24, "align": "center", "fill": "#FFFFFF", "children": [
+          { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Secondary", "Size": "Small" }, "props": { "Label": "← 프로젝트 대시보드로", "Show icon": false }, "name": "대시보드로 돌아가기" },
+          { "t": "text", "name": "뷰어 제목", "text": "P045 · E2E 시나리오", "size": 20, "weight": 700 },
+          { "t": "frame", "name": "상단 여백", "grow": true, "h": 8, "children": [] },
+          { "t": "frame", "name": "데이터 기준 시각", "w": 300, "gap": 2, "children": [
+            { "t": "text", "name": "기준 시각 값", "text": "데이터 기준 11-28 12:10", "size": 14, "weight": 700 },
+            { "t": "text", "name": "기준 시각 출처", "text": "자료 생성 시각 · scenarios.json", "size": 12, "color": "#5A6675" } ] } ] },
+        { "t": "frame", "name": "탭 행", "dir": "h", "gap": 8, "children": [
+          { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Primary", "Size": "Small" }, "props": { "Label": "스텝 보기", "Show icon": false }, "name": "스텝 보기 탭" },
+          { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Secondary", "Size": "Small" }, "props": { "Label": "기준 매트릭스", "Show icon": false }, "name": "기준 매트릭스 탭" },
+          { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Secondary", "Size": "Small" }, "props": { "Label": "실행 이력", "Show icon": false }, "name": "실행 이력 탭" } ] },
+        { "t": "frame", "name": "시나리오 선택", "dir": "h", "gap": 8, "children": [
+          { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Secondary", "Size": "Small" }, "props": { "Label": "S-1 관리자 생성 · 통과 5/5", "Show icon": false }, "name": "시나리오 S-1" },
+          { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Primary", "Size": "Small" }, "props": { "Label": "S-2 일반 사용자 권한 · 실패 1", "Show icon": false }, "name": "시나리오 S-2" },
+          { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Secondary", "Size": "Small" }, "props": { "Label": "S-3 비활성화와 이력 · 막힘 1", "Show icon": false }, "name": "시나리오 S-3" },
+          { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Secondary", "Size": "Small" }, "props": { "Label": "S-4 와이어 대조 · 대기 2", "Show icon": false }, "name": "시나리오 S-4" } ] },
+        { "t": "frame", "name": "본문", "dir": "h", "gap": 40, "children": [
+          { "t": "frame", "name": "스텝 목록", "w": 340, "pad": 10, "gap": 16, "fill": "#FFFFFF", "children": [
+            { "t": "text", "text": "S-2 일반 사용자 권한", "size": 13, "weight": 700 },
+            { "t": "use", "kit": "basic-kit", "component": "Data / List item", "variant": { "Kind": "Default", "Size": "Small" }, "props": { "Label": "S-2.1 사용자 로그인 · 통과", "Show icon": false }, "name": "스텝 S-2.1" },
+            { "t": "use", "kit": "basic-kit", "component": "Data / List item", "variant": { "Kind": "Default", "Size": "Small" }, "props": { "Label": "S-2.2 목록 읽기 · 통과", "Show icon": false }, "name": "스텝 S-2.2" },
+            { "t": "frame", "name": "스텝 S-2.3", "gap": 2, "children": [
+              { "t": "use", "kit": "basic-kit", "component": "Data / List item", "variant": { "Kind": "Selected", "Size": "Small" }, "props": { "Label": "S-2.3 상세 열기 · 통과", "Show icon": false }, "name": "S-2.3 항목" },
+              { "t": "text", "name": "S-2.3 재검증", "text": "재검증 필요", "size": 11, "color": "#8A3A05" } ] },
+            { "t": "use", "kit": "basic-kit", "component": "Data / List item", "variant": { "Kind": "Default", "Size": "Small" }, "props": { "Label": "S-2.4 저장 시도 · 실패", "Show icon": false }, "name": "스텝 S-2.4" },
+            { "t": "frame", "name": "스텝 S-2.5", "gap": 2, "children": [
+              { "t": "text", "text": "↳ 분기 · 권한 없음(S-2.4에서)", "size": 11, "color": "#5A6675" },
+              { "t": "use", "kit": "basic-kit", "component": "Data / List item", "variant": { "Kind": "Default", "Size": "Small" }, "props": { "Label": "S-2.5 거절 안내 확인 · 대기", "Show icon": false }, "name": "S-2.5 항목" } ] } ] },
+          { "t": "frame", "name": "가운데 열", "grow": true, "gap": 16, "children": [
+            { "t": "frame", "name": "스텝 머리", "dir": "h", "gap": 10, "align": "center", "children": [
+              { "t": "text", "name": "스텝 제목", "text": "S-2.3 상세 열기 — 저장 버튼 숨김", "size": 16, "weight": 700 },
+              { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과", "Show icon": false }, "name": "스텝 판정" } ] },
+            { "t": "frame", "name": "낡은 캡처 표시", "pad": 8, "fill": "#FFF1E0", "children": [
+              { "t": "text", "text": "재검증 필요 · 11:48 통과 뒤 커밋 c9d0e1이 users.py를 바꿨어요", "size": 12, "color": "#8A3A05" } ] },
+            { "t": "frame", "name": "비교 모드", "dir": "h", "gap": 32, "pad": 8, "children": [
+              { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Primary", "Size": "Small" }, "props": { "Label": "실제", "Show icon": false }, "name": "실제 모드" },
+              { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Secondary", "Size": "Small" }, "props": { "Label": "기대(와이어)", "Show icon": false }, "name": "기대 모드" },
+              { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Secondary", "Size": "Small" }, "props": { "Label": "나란히", "Show icon": false }, "name": "나란히 모드" },
+              { "t": "use", "kit": "basic-kit", "component": "Controls / Button", "variant": { "Kind": "Secondary", "Size": "Small" }, "props": { "Label": "회차 비교", "Show icon": false }, "name": "회차 비교 모드" } ] },
+            { "t": "frame", "name": "캡처 영역", "pad": 12, "gap": 8, "fill": "#FFFFFF", "children": [
+              { "t": "frame", "name": "캡처 화면", "pad": 16, "gap": 10, "fill": "#F7F8FA", "children": [
+                { "t": "text", "text": "사용자 상세", "size": 15, "weight": 700 },
+                { "t": "text", "text": "이름 김하늘", "size": 13 },
+                { "t": "text", "text": "이메일 sky@example.test", "size": 13 },
+                { "t": "text", "text": "부서 재무팀", "size": 13 },
+                { "t": "frame", "name": "마커 줄", "dir": "h", "gap": 6, "align": "center", "children": [
+                  { "t": "frame", "name": "읽기 전용 배지", "dir": "h", "pad": 6, "fill": "#E4E8EE", "children": [ { "t": "text", "text": "읽기 전용", "size": 12 } ] },
+                  { "t": "frame", "name": "마커 1", "w": 22, "h": 22, "dir": "h", "align": "center", "main": "center", "fill": "#B54708", "children": [ { "t": "text", "text": "1", "size": 12, "weight": 700, "color": "#FFFFFF" } ] } ] } ] },
+              { "t": "text", "name": "캡처 출처", "text": "실제 · 실행 #2 11:48 · c81a07 · 1440×900", "size": 12, "color": "#5A6675" } ] } ] },
+          { "t": "frame", "name": "검증 패널", "w": 400, "pad": 12, "gap": 8, "fill": "#FFFFFF", "children": [
+            { "t": "text", "name": "조작", "text": "조작 · 일반 사용자로 사용자 상세를 연다", "size": 12 },
+            { "t": "text", "text": "검증 내용", "size": 14, "weight": 700 },
+            { "t": "frame", "name": "검증 1 화면", "gap": 4, "pad": 8, "fill": "#F7F8FA", "children": [
+              { "t": "frame", "name": "검증 1 머리", "dir": "h", "gap": 8, "align": "center", "children": [
+                { "t": "text", "text": "1 · 화면", "size": 12, "weight": 700, "color": "#B54708" },
+                { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과", "Show icon": false }, "name": "검증 1 판정" } ] },
+              { "t": "text", "text": "기대 저장 버튼 없음 · 실제 없음", "size": 12 } ] },
+            { "t": "frame", "name": "검증 2 API", "gap": 4, "pad": 8, "fill": "#F7F8FA", "children": [
+              { "t": "frame", "name": "검증 2 머리", "dir": "h", "gap": 8, "align": "center", "children": [
+                { "t": "text", "text": "2 · API", "size": 12, "weight": 700 },
+                { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과", "Show icon": false }, "name": "검증 2 판정" } ] },
+              { "t": "text", "text": "기대 GET /users/1 → 200 · 실제 200", "size": 12 } ] },
+            { "t": "frame", "name": "검증 3 DB", "gap": 4, "pad": 8, "fill": "#F7F8FA", "children": [
+              { "t": "frame", "name": "검증 3 머리", "dir": "h", "gap": 8, "align": "center", "children": [
+                { "t": "text", "text": "3 · DB", "size": 12, "weight": 700 },
+                { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과", "Show icon": false }, "name": "검증 3 판정" } ] },
+              { "t": "text", "text": "기대 조회만, 쓰기 없음 · 실제 변경 0행", "size": 12 } ] },
+            { "t": "frame", "name": "근거와 기록 명령", "gap": 2, "children": [
+              { "t": "text", "text": "근거 · evidence/S-2.3-detail.png", "size": 11, "color": "#1E4FB8" },
+              { "t": "text", "text": "태스크 T04 · pace e2e record S-2.3 --pass", "size": 11, "color": "#5A6675" } ] } ] } ] } ] },
+      "areas": [
+        { "name": "상단", "note": "돌아가기·데이터 기준 시각", "target": "상단 바",
+          "cells": { "조건": "SC01 타일에서 연 프로젝트", "액션": "돌아가기를 누른다", "결과": "같은 자료의 데이터 기준 시각을 보인다", "이동": "SC01 프로젝트 대시보드", "근거": "BR05:26, D22" },
+          "elements": [
+            { "name": "대시보드로 돌아가기", "target": "대시보드로 돌아가기", "cells": { "액션": "누른다", "이동": "SC01 프로젝트 대시보드", "근거": "BR05:26" } },
+            { "name": "데이터 기준 시각", "target": "데이터 기준 시각", "cells": { "결과": "자료 생성 시각", "근거": "D22" } } ] },
+        { "name": "탭", "note": "스텝 보기·기준 매트릭스·실행 이력", "target": "탭 행",
+          "cells": { "액션": "탭을 누른다", "결과": "본문이 그 탭으로 바뀐다. 선택된 탭만 Primary, 나머지는 Secondary", "이동": "같은 화면의 탭 상태", "근거": "BR05:23, D4" },
+          "elements": [
+            { "name": "스텝 보기 탭", "target": "스텝 보기 탭", "cells": { "결과": "스텝 목록·캡처·검증", "근거": "BR05:16" } },
+            { "name": "기준 매트릭스 탭", "target": "기준 매트릭스 탭", "cells": { "이동": "기준 매트릭스 상태", "근거": "BR05:23" } },
+            { "name": "실행 이력 탭", "target": "실행 이력 탭", "cells": { "이동": "실행 이력 상태", "근거": "BR05:23" } } ] },
+        { "name": "시나리오 선택", "note": "시나리오별 요약 판정", "target": "시나리오 선택",
+          "cells": { "액션": "시나리오를 고른다", "결과": "그 시나리오의 스텝 목록과 첫 스텝을 보인다. 고른 시나리오만 Primary", "근거": "BR05:16" } },
+        { "name": "스텝 목록", "note": "분기 스텝 포함", "target": "스텝 목록",
+          "cells": { "액션": "스텝을 고른다", "결과": "가운데 제목·캡처와 오른쪽 검증이 그 스텝으로 바뀐다. 고른 스텝만 Selected", "근거": "BR05:16, D4" },
+          "elements": [
+            { "name": "선택 스텝", "target": "스텝 S-2.3", "cells": { "결과": "선택 강조 + 재검증 필요 표시", "근거": "BR05:23" } },
+            { "name": "실패 스텝", "target": "스텝 S-2.4", "cells": { "이동": "캡처 없음 상태(그림 파일이 없는 예)", "근거": "BR05:28" } },
+            { "name": "분기 스텝", "target": "스텝 S-2.5", "cells": { "조건": "스텝에 분기 출발(from)과 조건이 있다", "결과": "분기 조건 줄로 구별", "이동": "와이어 없음 상태(와이어 없는 예)", "근거": "BR05:16, D4" } } ] },
+        { "name": "낡은 캡처 표시", "note": "BR03 계산값", "target": "낡은 캡처 표시",
+          "cells": { "조건": "BR03이 회차 이후 코드 변경을 계산해 stale 값이 있다", "결과": "재검증 필요와 바뀐 커밋·경로를 보인다. 뷰어가 다시 계산하지 않는다", "근거": "BR05:23, D15" } },
+        { "name": "비교 모드", "note": "실제·기대·나란히·회차 비교", "target": "비교 모드",
+          "cells": { "액션": "모드를 고른다", "결과": "캡처 영역이 그 모드로 바뀐다. 선택된 모드만 Primary. 회차가 하나면 회차 비교는 없다", "근거": "BR05:18~22, D4" },
+          "elements": [
+            { "name": "실제 모드", "target": "실제 모드", "cells": { "결과": "마지막 회차의 실제 캡처와 마커", "근거": "BR05:19" } },
+            { "name": "기대 모드", "target": "기대 모드", "cells": { "결과": "기대 와이어와 출처. 없으면 '와이어 없음'", "근거": "BR05:20" } },
+            { "name": "나란히 모드", "target": "나란히 모드", "cells": { "이동": "나란히 상태", "근거": "BR05:21" } },
+            { "name": "회차 비교 모드", "target": "회차 비교 모드", "cells": { "이동": "회차 비교 상태", "근거": "BR05:22" } } ] },
+        { "name": "캡처", "note": "큰 캡처와 마커", "target": "캡처 영역",
+          "cells": { "조건": "회차에 캡처 경로가 있다(자료에 그림을 싣지 않음)", "결과": "큰 캡처 위에 마커 번호. 마커 번호는 검증 항목 번호와 같다", "근거": "BR05:16, BR05:28, D5, D11" },
+          "elements": [
+            { "name": "마커", "target": "마커 1", "cells": { "조건": "BR04 비율 좌표가 있다", "결과": "비율을 그림 표시 크기로 바꿔 같은 요소 위에 둔다. 없으면 그림만", "근거": "BR05:16, BR05:40, D5" } },
+            { "name": "캡처 출처", "target": "캡처 출처", "cells": { "결과": "모드·회차·시각·커밋·크기 라벨", "근거": "BR05:21" } } ] },
+        { "name": "검증 항목", "note": "층별 기대·실제·판정", "target": "검증 패널",
+          "cells": { "결과": "화면·API·DB 층별 기대·실제와 판정 Badge, 근거 파일·기록 명령", "근거": "BR05:17, D4" },
+          "elements": [
+            { "name": "화면 층 검증", "target": "검증 1 화면", "cells": { "결과": "번호 1은 캡처 마커 1과 같다", "근거": "BR05:17" } },
+            { "name": "API 층 검증", "target": "검증 2 API", "cells": { "근거": "BR05:17" } },
+            { "name": "DB 층 검증", "target": "검증 3 DB", "cells": { "근거": "BR05:17" } },
+            { "name": "근거와 기록 명령", "target": "근거와 기록 명령", "cells": { "결과": "근거 파일 경로와 기록 명령. 문자열은 텍스트로만", "근거": "BR05:42" } } ] } ],
+      "moves": { "up": ["1"] }
+    },
+    {
+      "id": "2-a",
+      "title": "SC02 E2E 스텝 뷰어 · 와이어 없음",
+      "head": { "br": "BR05", "status": "신규", "review": "검토 대기", "open": "와이어가 없는 스텝(S-2.5)에서 기대 모드를 고를 때" },
+      "purpose": "승인 와이어가 없는 스텝은 기대 텍스트만 보이고 실제 캡처를 기대로 재사용하지 않는다.",
+      "when": "BR03 기대 와이어 출처 필드가 비어 있는 스텝.",
+      "todo": "기대 텍스트와 '와이어 없음'을 확인한다.",
+      "next": "실제 모드로 돌아가거나 다른 스텝을 고른다.",
+      "patch": [
+        { "target": "S-2.3 항목", "set": { "variant": { "Kind": "Default", "Size": "Small" } } },
+        { "target": "S-2.3 재검증", "remove": true },
+        { "target": "S-2.5 항목", "set": { "variant": { "Kind": "Selected", "Size": "Small" } } },
+        { "target": "스텝 제목", "set": { "text": "S-2.5 거절 안내 확인" } },
+        { "target": "스텝 판정", "set": { "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "대기", "Show icon": false } } },
+        { "target": "낡은 캡처 표시", "remove": true },
+        { "target": "실제 모드", "set": { "variant": { "Kind": "Secondary", "Size": "Small" } } },
+        { "target": "기대 모드", "set": { "variant": { "Kind": "Primary", "Size": "Small" } } },
+        { "target": "회차 비교 모드", "remove": true },
+        { "target": "캡처 영역", "set": { "children": [
+          { "t": "frame", "name": "와이어 없음 표시", "dir": "h", "gap": 8, "pad": 8, "align": "center", "fill": "#E4E8EE", "children": [
+            { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "없음", "Show icon": false }, "name": "와이어 없음 배지" },
+            { "t": "text", "text": "와이어 없음 — 이 스텝에 승인 와이어가 연결되지 않았어요", "size": 13, "weight": 700 } ] },
+          { "t": "frame", "name": "기대 텍스트", "pad": 16, "gap": 4, "fill": "#FAFAF7", "children": [
+            { "t": "text", "text": "기대", "size": 12, "color": "#5A6675" },
+            { "t": "text", "text": "저장하면 '저장 권한이 없어요' 안내가 보이고 값은 그대로다", "size": 14 } ] },
+          { "t": "text", "name": "캡처 출처", "text": "기대 · 시나리오 기대값(실제 캡처를 기대로 쓰지 않음)", "size": 12, "color": "#5A6675" } ] } },
+        { "target": "검증 패널", "set": { "children": [
+          { "t": "text", "name": "조작", "text": "조작 · 권한 없음 분기에서 거절 안내를 확인한다", "size": 12 },
+          { "t": "text", "text": "검증 내용", "size": 14, "weight": 700 },
+          { "t": "frame", "name": "검증 1 화면", "gap": 4, "pad": 8, "fill": "#F7F8FA", "children": [
+            { "t": "frame", "name": "검증 1 머리", "dir": "h", "gap": 8, "align": "center", "children": [
+              { "t": "text", "text": "1 · 화면", "size": 12, "weight": 700 },
+              { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "대기", "Show icon": false }, "name": "검증 1 판정" } ] },
+            { "t": "text", "text": "기대 '저장 권한이 없어요' 안내 · 실제 아직 없음", "size": 12 } ] },
+          { "t": "frame", "name": "검증 2 API", "gap": 4, "pad": 8, "fill": "#F7F8FA", "children": [
+            { "t": "frame", "name": "검증 2 머리", "dir": "h", "gap": 8, "align": "center", "children": [
+              { "t": "text", "text": "2 · API", "size": 12, "weight": 700 },
+              { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "대기", "Show icon": false }, "name": "검증 2 판정" } ] },
+            { "t": "text", "text": "기대 PUT /users/1 → 403 · 실제 아직 없음", "size": 12 } ] },
+          { "t": "frame", "name": "검증 3 DB", "gap": 4, "pad": 8, "fill": "#F7F8FA", "children": [
+            { "t": "frame", "name": "검증 3 머리", "dir": "h", "gap": 8, "align": "center", "children": [
+              { "t": "text", "text": "3 · DB", "size": 12, "weight": 700 },
+              { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "대기", "Show icon": false }, "name": "검증 3 판정" } ] },
+            { "t": "text", "text": "기대 변경 0행 · 실제 아직 없음", "size": 12 } ] },
+          { "t": "frame", "name": "근거와 기록 명령", "gap": 2, "children": [
+            { "t": "text", "text": "근거 · 아직 회차 없음", "size": 11, "color": "#5A6675" },
+            { "t": "text", "text": "태스크 T04 · pace e2e record S-2.5", "size": 11, "color": "#5A6675" } ] } ] } }
+      ],
+      "areas": [
+        { "no": 4, "name": "스텝 목록", "note": "S-2.5 선택", "target": "스텝 목록",
+          "cells": { "결과": "S-2.5만 Selected. 가운데 제목·오른쪽 검증도 S-2.5", "근거": "BR05:16" },
+          "elements": [
+            { "no": "4.1", "name": "S-2.3 줄", "target": "스텝 S-2.3", "cells": { "액션": "누른다", "이동": "SC02 기본(S-2.3)", "근거": "BR05:16" } },
+            { "no": "4.3", "name": "분기 스텝", "target": "스텝 S-2.5", "cells": { "결과": "선택됨", "근거": "BR05:16, D4" } } ] },
+        { "no": 6, "name": "비교 모드", "note": "기대 모드 선택", "target": "비교 모드",
+          "cells": { "결과": "기대 모드만 Primary. 회차가 없어 회차 비교는 없다", "근거": "BR05:20, BR05:22" },
+          "elements": [
+            { "no": "6.1", "name": "실제 모드", "target": "실제 모드", "cells": { "결과": "회차가 없어 실제 캡처가 없다. 이때 보일 방식은 Q-2", "근거": "BR05:19" } },
+            { "no": "6.2", "name": "기대 모드", "target": "기대 모드", "cells": { "결과": "선택됨", "근거": "BR05:20" } } ] },
+        { "no": 7, "name": "캡처", "note": "와이어 없음", "target": "캡처 영역",
+          "cells": { "조건": "기대 와이어 출처가 없다", "결과": "기대 텍스트와 '와이어 없음'만. 실제 캡처를 그리지 않는다", "근거": "BR05:20, BR05:37" },
+          "elements": [
+            { "name": "와이어 없음 표시", "target": "와이어 없음 표시", "cells": { "결과": "와이어 없음 라벨", "근거": "BR05:20" } },
+            { "name": "기대 텍스트", "target": "기대 텍스트", "cells": { "결과": "시나리오의 기대 문장", "근거": "BR05:37" } } ] },
+        { "no": 8, "name": "검증 항목", "note": "S-2.5 기대만", "target": "검증 패널",
+          "cells": { "조건": "아직 실행 회차가 없다", "결과": "층별 기대와 대기 판정, 기록 명령", "근거": "BR05:17" } } ],
+      "decisions": [
+        { "id": "Q-2", "title": "회차가 없는 스텝에서 실제·나란히 모드를 어떻게 보일지", "options": ["A. 버튼을 Disabled로 보인다", "B. 버튼을 숨긴다(회차 비교와 같은 규칙)", "C. 누르면 '캡처 없음'을 보인다"], "advice": "A" } ]
+    },
+    {
+      "id": "2-b",
+      "title": "SC02 E2E 스텝 뷰어 · 캡처 없음",
+      "head": { "br": "BR05", "status": "신규", "review": "검토 대기", "open": "회차의 캡처 파일을 찾지 못하는 스텝(S-2.4)을 고를 때" },
+      "purpose": "캡처 파일이 없거나 마커가 없는 스텝도 깨진 그림 없이 안전하게 보인다.",
+      "when": "회차에 캡처 경로가 없거나 파일이 사라졌을 때, 화면이 아닌 단계.",
+      "todo": "'캡처 없음'과 검증 항목을 확인한다.",
+      "next": "다른 스텝이나 회차를 고른다.",
+      "patch": [
+        { "target": "S-2.3 항목", "set": { "variant": { "Kind": "Default", "Size": "Small" } } },
+        { "target": "S-2.3 재검증", "remove": true },
+        { "target": "스텝 S-2.4", "set": { "variant": { "Kind": "Selected", "Size": "Small" } } },
+        { "target": "스텝 제목", "set": { "text": "S-2.4 저장 시도" } },
+        { "target": "스텝 판정", "set": { "variant": { "Kind": "Error", "Size": "Small" }, "props": { "Label": "실패", "Show icon": false } } },
+        { "target": "낡은 캡처 표시", "remove": true },
+        { "target": "회차 비교 모드", "remove": true },
+        { "target": "캡처 영역", "set": { "children": [
+          { "t": "frame", "name": "캡처 없음 표시", "pad": 40, "gap": 6, "fill": "#F7F8FA", "children": [
+            { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "없음", "Show icon": false }, "name": "캡처 없음 배지" },
+            { "t": "text", "text": "캡처 없음", "size": 16, "weight": 700 },
+            { "t": "text", "text": "evidence/S-2.4-save.png 파일을 찾지 못했어요 · 마커 없음", "size": 12, "color": "#5A6675" } ] },
+          { "t": "text", "name": "캡처 출처", "text": "실제 · 실행 #1 11:20 · a1b2c3", "size": 12, "color": "#5A6675" } ] } },
+        { "target": "검증 패널", "set": { "children": [
+          { "t": "text", "name": "조작", "text": "조작 · 일반 사용자로 상세에서 저장을 누른다", "size": 12 },
+          { "t": "text", "text": "검증 내용", "size": 14, "weight": 700 },
+          { "t": "frame", "name": "검증 1 화면", "gap": 4, "pad": 8, "fill": "#F7F8FA", "children": [
+            { "t": "frame", "name": "검증 1 머리", "dir": "h", "gap": 8, "align": "center", "children": [
+              { "t": "text", "text": "1 · 화면", "size": 12, "weight": 700 },
+              { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Error", "Size": "Small" }, "props": { "Label": "실패", "Show icon": false }, "name": "검증 1 판정" } ] },
+            { "t": "text", "text": "기대 저장 버튼 없음 · 실제 저장 버튼 노출", "size": 12 } ] },
+          { "t": "frame", "name": "검증 2 API", "gap": 4, "pad": 8, "fill": "#F7F8FA", "children": [
+            { "t": "frame", "name": "검증 2 머리", "dir": "h", "gap": 8, "align": "center", "children": [
+              { "t": "text", "text": "2 · API", "size": 12, "weight": 700 },
+              { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과", "Show icon": false }, "name": "검증 2 판정" } ] },
+            { "t": "text", "text": "기대 PUT /users/1 → 403 · 실제 403", "size": 12 } ] },
+          { "t": "frame", "name": "검증 3 DB", "gap": 4, "pad": 8, "fill": "#F7F8FA", "children": [
+            { "t": "frame", "name": "검증 3 머리", "dir": "h", "gap": 8, "align": "center", "children": [
+              { "t": "text", "text": "3 · DB", "size": 12, "weight": 700 },
+              { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과", "Show icon": false }, "name": "검증 3 판정" } ] },
+            { "t": "text", "text": "기대 변경 0행 · 실제 변경 0행", "size": 12 } ] },
+          { "t": "frame", "name": "근거와 기록 명령", "gap": 2, "children": [
+            { "t": "text", "text": "근거 · evidence/S-2.4-save.png(파일 없음)", "size": 11, "color": "#1E4FB8" },
+            { "t": "text", "text": "태스크 T04 · pace e2e record S-2.4 --fail", "size": 11, "color": "#5A6675" } ] } ] } }
+      ],
+      "areas": [
+        { "no": 4, "name": "스텝 목록", "note": "S-2.4 선택", "target": "스텝 목록",
+          "cells": { "결과": "S-2.4만 Selected. 가운데 제목·캡처와 오른쪽 검증·근거도 S-2.4", "근거": "BR05:16" },
+          "elements": [
+            { "no": "4.1", "name": "S-2.3 줄", "target": "스텝 S-2.3", "cells": { "액션": "누른다", "이동": "SC02 기본(S-2.3)", "근거": "BR05:16" } },
+            { "no": "4.2", "name": "실패 스텝", "target": "스텝 S-2.4", "cells": { "결과": "선택됨", "근거": "BR05:28" } } ] },
+        { "no": 6, "name": "비교 모드", "note": "실제 모드", "target": "비교 모드",
+          "cells": { "결과": "실제 모드만 Primary. 회차가 하나라 회차 비교는 없다", "근거": "BR05:19, BR05:22" },
+          "elements": [ { "no": "6.1", "name": "실제 모드", "target": "실제 모드", "cells": { "결과": "선택됨", "근거": "BR05:19" } } ] },
+        { "no": 7, "name": "캡처", "note": "캡처 없음", "target": "캡처 영역",
+          "cells": { "조건": "캡처 경로가 없거나 파일이 없다", "결과": "깨진 그림 대신 '캡처 없음'. 마커도 그리지 않는다", "근거": "BR05:28, BR05:42" },
+          "elements": [ { "name": "캡처 없음 표시", "target": "캡처 없음 표시", "cells": { "결과": "없는 경로를 텍스트로 보인다", "근거": "BR05:28" } } ] },
+        { "no": 8, "name": "검증 항목", "note": "S-2.4 검증", "target": "검증 패널",
+          "cells": { "결과": "S-2.4의 층별 기대·실제·판정과 근거·기록 명령", "근거": "BR05:17, BR05:42" } } ]
+    },
+    {
+      "id": "2-c",
+      "title": "SC02 E2E 스텝 뷰어 · 나란히",
+      "head": { "br": "BR05", "status": "신규", "review": "검토 대기", "open": "나란히 모드를 고를 때" },
+      "purpose": "기대 와이어와 실제 캡처를 출처를 붙여 구별해 나란히 본다.",
+      "when": "와이어가 있는 스텝에서 나란히 모드.",
+      "todo": "두 그림의 출처 라벨과 차이를 확인한다.",
+      "next": "다른 모드나 스텝을 고른다.",
+      "patch": [
+        { "target": "실제 모드", "set": { "variant": { "Kind": "Secondary", "Size": "Small" } } },
+        { "target": "나란히 모드", "set": { "variant": { "Kind": "Primary", "Size": "Small" } } },
+        { "target": "캡처 영역", "set": { "children": [
+          { "t": "frame", "name": "나란히 그림", "dir": "h", "gap": 12, "children": [
+            { "t": "frame", "name": "기대 그림", "grow": true, "pad": 12, "gap": 8, "fill": "#FAFAF7", "children": [
+              { "t": "text", "text": "사용자 상세(와이어)", "size": 14, "weight": 700 },
+              { "t": "text", "text": "이름 · 이메일 · 부서", "size": 12 },
+              { "t": "text", "text": "[읽기 전용]", "size": 12 },
+              { "t": "text", "name": "기대 출처", "text": "기대 · 승인 와이어 v3.1 · docs/canvas/users.canvas.json", "size": 11, "color": "#5A6675" } ] },
+            { "t": "frame", "name": "실제 그림", "grow": true, "pad": 12, "gap": 8, "fill": "#F7F8FA", "children": [
+              { "t": "text", "text": "사용자 상세", "size": 14, "weight": 700 },
+              { "t": "text", "text": "이름 김하늘 · sky@example.test", "size": 12 },
+              { "t": "frame", "name": "실제 마커 줄", "dir": "h", "gap": 6, "align": "center", "children": [
+                { "t": "text", "text": "[읽기 전용]", "size": 12 },
+                { "t": "frame", "name": "마커 1", "w": 22, "h": 22, "dir": "h", "align": "center", "main": "center", "fill": "#B54708", "children": [ { "t": "text", "text": "1", "size": 12, "weight": 700, "color": "#FFFFFF" } ] } ] },
+              { "t": "text", "name": "실제 출처", "text": "실제 · 실행 #2 11:48 · c81a07", "size": 11, "color": "#5A6675" } ] } ] } ] } }
+      ],
+      "areas": [
+        { "no": 6, "name": "비교 모드", "note": "나란히 선택", "target": "비교 모드",
+          "cells": { "결과": "나란히 모드만 Primary", "근거": "BR05:21" },
+          "elements": [
+            { "no": "6.1", "name": "실제 모드", "target": "실제 모드", "cells": { "이동": "SC02 기본", "근거": "BR05:19" } },
+            { "no": "6.3", "name": "나란히 모드", "target": "나란히 모드", "cells": { "결과": "선택됨", "근거": "BR05:21" } },
+            { "no": "6.4", "name": "회차 비교 모드", "target": "회차 비교 모드", "cells": { "이동": "회차 비교 상태", "근거": "BR05:22" } } ] },
+        { "no": 7, "name": "캡처", "note": "나란히", "target": "캡처 영역",
+          "cells": { "조건": "기대 와이어와 실제 회차가 모두 있다", "결과": "왼쪽 기대, 오른쪽 실제. 출처 라벨이 서로 다르다", "근거": "BR05:21, BR05:36" },
+          "elements": [
+            { "name": "기대 출처", "target": "기대 출처", "cells": { "결과": "와이어 경로·버전", "근거": "BR05:21" } },
+            { "name": "실제 출처", "target": "실제 출처", "cells": { "결과": "실제 회차·시각·커밋", "근거": "BR05:21" } } ] } ]
+    },
+    {
+      "id": "2-d",
+      "title": "SC02 E2E 스텝 뷰어 · 회차 비교",
+      "head": { "br": "BR05", "status": "신규", "review": "검토 대기", "open": "회차가 둘 이상인 스텝에서 회차 비교를 고를 때" },
+      "purpose": "결함 뒤 재실행처럼 두 회차의 실제 캡처를 회차 라벨로 구별해 본다.",
+      "when": "같은 스텝에 실행 회차가 둘 이상.",
+      "todo": "두 회차의 판정과 차이를 확인한다.",
+      "next": "실행 이력 탭에서 전체 회차를 본다.",
+      "patch": [
+        { "target": "실제 모드", "set": { "variant": { "Kind": "Secondary", "Size": "Small" } } },
+        { "target": "회차 비교 모드", "set": { "variant": { "Kind": "Primary", "Size": "Small" } } },
+        { "target": "캡처 영역", "set": { "children": [
+          { "t": "frame", "name": "회차 그림", "dir": "h", "gap": 12, "children": [
+            { "t": "frame", "name": "회차 1 그림", "grow": true, "pad": 12, "gap": 8, "fill": "#FFF6EE", "children": [
+              { "t": "text", "text": "사용자 상세", "size": 14, "weight": 700 },
+              { "t": "text", "text": "[저장] 버튼이 보임", "size": 12 },
+              { "t": "text", "name": "회차 1 라벨", "text": "실행 #1 11:22 · a1b2c3 · 실패", "size": 11, "color": "#B54708" } ] },
+            { "t": "frame", "name": "회차 2 그림", "grow": true, "pad": 12, "gap": 8, "fill": "#F7F8FA", "children": [
+              { "t": "text", "text": "사용자 상세", "size": 14, "weight": 700 },
+              { "t": "text", "text": "[읽기 전용]", "size": 12 },
+              { "t": "text", "name": "회차 2 라벨", "text": "실행 #2 11:48 · c81a07 · 통과", "size": 11, "color": "#1F4E9C" } ] } ] } ] } }
+      ],
+      "areas": [
+        { "no": 6, "name": "비교 모드", "note": "회차 비교 선택", "target": "비교 모드",
+          "cells": { "결과": "회차 비교 모드만 Primary", "근거": "BR05:22" },
+          "elements": [
+            { "no": "6.1", "name": "실제 모드", "target": "실제 모드", "cells": { "이동": "SC02 기본", "근거": "BR05:19" } },
+            { "no": "6.3", "name": "나란히 모드", "target": "나란히 모드", "cells": { "이동": "나란히 상태", "근거": "BR05:21" } },
+            { "no": "6.4", "name": "회차 비교 모드", "target": "회차 비교 모드", "cells": { "결과": "선택됨", "근거": "BR05:22" } } ] },
+        { "no": 7, "name": "캡처", "note": "회차 비교", "target": "캡처 영역",
+          "cells": { "조건": "회차가 둘 이상", "결과": "두 회차를 회차 라벨(번호·시각·커밋·판정)로 구별. 시각은 실행 이력과 같다", "근거": "BR05:22, BR05:38" },
+          "elements": [
+            { "name": "회차 1 라벨", "target": "회차 1 라벨", "cells": { "결과": "실행 이력 S-2.3 #1과 같은 값", "근거": "BR05:22" } },
+            { "name": "회차 2 라벨", "target": "회차 2 라벨", "cells": { "결과": "실행 이력 S-2.3 #2와 같은 값", "근거": "BR05:22" } } ] } ]
+    },
+    {
+      "id": "2-e",
+      "title": "SC02 E2E 스텝 뷰어 · 기준 매트릭스",
+      "head": { "br": "BR05", "status": "신규", "review": "검토 대기", "open": "기준 매트릭스 탭" },
+      "purpose": "프로젝트 기준(P-n)마다 어떤 시나리오가 증명했는지 본다.",
+      "when": "기준 매트릭스 탭을 고를 때.",
+      "todo": "연결 없는 기준과 실패 칸을 찾는다.",
+      "next": "칸을 누르면 그 시나리오의 스텝 보기.",
+      "patch": [
+        { "target": "스텝 보기 탭", "set": { "variant": { "Kind": "Secondary", "Size": "Small" } } },
+        { "target": "기준 매트릭스 탭", "set": { "variant": { "Kind": "Primary", "Size": "Small" } } },
+        { "target": "시나리오 선택", "remove": true },
+        { "target": "본문", "set": { "children": [
+          { "t": "frame", "name": "기준 매트릭스", "grow": true, "pad": 16, "gap": 2, "fill": "#FFFFFF", "children": [
+            { "t": "text", "name": "매트릭스 요약", "text": "증명 2 / 6 · 연결 5 / 6 — 칸을 누르면 그 시나리오의 스텝 보기", "size": 13, "weight": 700 },
+            { "t": "frame", "name": "매트릭스 머리", "dir": "h", "pad": 8, "align": "center", "fill": "#EEF1F5", "children": [
+              { "t": "frame", "w": 360, "children": [ { "t": "text", "text": "기준", "size": 12, "weight": 700 } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "S-1", "size": 12, "weight": 700 } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "S-2", "size": 12, "weight": 700 } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "S-3", "size": 12, "weight": 700 } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "S-4", "size": 12, "weight": 700 } ] } ] },
+            { "t": "frame", "name": "행 P-1", "dir": "h", "pad": 8, "align": "center", "children": [
+              { "t": "frame", "w": 360, "children": [ { "t": "text", "text": "P-1 권한별 목록 표시", "size": 12 } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과", "Show icon": false }, "name": "P-1 S-1" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과", "Show icon": false }, "name": "P-1 S-2" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] } ] },
+            { "t": "frame", "name": "행 P-2", "dir": "h", "pad": 8, "align": "center", "fill": "#F7F8FA", "children": [
+              { "t": "frame", "w": 360, "children": [ { "t": "text", "text": "P-2 생성·수정 저장 후 재조회", "size": 12 } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과", "Show icon": false }, "name": "P-2 S-1" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] } ] },
+            { "t": "frame", "name": "행 P-3", "dir": "h", "pad": 8, "align": "center", "children": [
+              { "t": "frame", "w": 360, "children": [ { "t": "text", "text": "P-3 권한 없는 저장 거절", "size": 12 } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "name": "P-3 S-2 칸", "w": 160, "children": [ { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Error", "Size": "Small" }, "props": { "Label": "실패", "Show icon": false }, "name": "P-3 S-2" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] } ] },
+            { "t": "frame", "name": "행 P-4", "dir": "h", "pad": 8, "align": "center", "fill": "#F7F8FA", "children": [
+              { "t": "frame", "w": 360, "children": [ { "t": "text", "text": "P-4 비활성화와 이력", "size": 12 } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "막힘", "Show icon": false }, "name": "P-4 S-3" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] } ] },
+            { "t": "frame", "name": "행 P-5", "dir": "h", "pad": 8, "align": "center", "children": [
+              { "t": "frame", "w": 360, "children": [ { "t": "text", "text": "P-5 승인 와이어 대조", "size": 12 } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "text", "text": "—", "size": 12, "color": "#5A6675" } ] },
+              { "t": "frame", "w": 160, "children": [ { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "대기", "Show icon": false }, "name": "P-5 S-4" } ] } ] },
+            { "t": "frame", "name": "행 P-6", "dir": "h", "pad": 8, "align": "center", "fill": "#FFF1E0", "children": [
+              { "t": "frame", "w": 360, "children": [ { "t": "text", "text": "P-6 감사 이력 기록", "size": 12, "color": "#8A3A05" } ] },
+              { "t": "frame", "name": "P-6 연결 칸", "grow": true, "children": [ { "t": "text", "text": "연결된 시나리오 없음", "size": 12, "weight": 700, "color": "#8A3A05" } ] } ] } ] } ] } }
+      ],
+      "areas": [
+        { "no": 2, "name": "탭", "note": "기준 매트릭스 선택", "target": "탭 행",
+          "cells": { "결과": "기준 매트릭스 탭만 Primary", "근거": "BR05:23" },
+          "elements": [
+            { "no": "2.1", "name": "스텝 보기 탭", "target": "스텝 보기 탭", "cells": { "이동": "SC02 기본", "근거": "BR05:23" } },
+            { "no": "2.3", "name": "실행 이력 탭", "target": "실행 이력 탭", "cells": { "이동": "실행 이력 상태", "근거": "BR05:23" } } ] },
+        { "name": "기준 매트릭스", "note": "기준 × 시나리오 판정 격자", "target": "기준 매트릭스",
+          "cells": { "조건": "PROJECT.md 기준과 scenarios.json 기준 참조", "액션": "칸을 누른다", "결과": "판정 칸은 키트 Badge. 판정 수가 스텝 판정과 일치. 연결 없는 기준을 강조", "이동": "그 시나리오의 스텝 보기", "근거": "BR05:23, BR05:41, BR06:18" },
+          "elements": [
+            { "name": "매트릭스 요약", "target": "매트릭스 요약", "cells": { "결과": "증명·연결 수(SC01 타일과 같음)", "근거": "BR05:25, BR05:45" } },
+            { "name": "실패 칸", "target": "P-3 S-2 칸", "cells": { "액션": "누른다", "이동": "S-2 스텝 보기(SC02 기본)", "근거": "BR05:23" } },
+            { "name": "연결 없는 기준", "target": "행 P-6", "cells": { "결과": "시나리오가 참조하지 않는 기준", "근거": "BR06:18" } } ] } ]
+    },
+    {
+      "id": "2-f",
+      "title": "SC02 E2E 스텝 뷰어 · 실행 이력",
+      "head": { "br": "BR05", "status": "신규", "review": "검토 대기", "open": "실행 이력 탭" },
+      "purpose": "스텝별 실행 회차를 시간순으로 본다.",
+      "when": "실행 이력 탭을 고를 때.",
+      "todo": "재실행 회차와 커밋을 확인한다.",
+      "next": "행을 누르면 그 스텝의 스텝 보기.",
+      "patch": [
+        { "target": "스텝 보기 탭", "set": { "variant": { "Kind": "Secondary", "Size": "Small" } } },
+        { "target": "실행 이력 탭", "set": { "variant": { "Kind": "Primary", "Size": "Small" } } },
+        { "target": "시나리오 선택", "remove": true },
+        { "target": "본문", "set": { "children": [
+          { "t": "frame", "name": "실행 이력 표", "grow": true, "pad": 16, "gap": 2, "fill": "#FFFFFF", "children": [
+            { "t": "frame", "name": "이력 머리", "dir": "h", "pad": 8, "align": "center", "fill": "#EEF1F5", "children": [
+              { "t": "frame", "w": 260, "children": [ { "t": "text", "text": "단계", "size": 12, "weight": 700 } ] },
+              { "t": "frame", "w": 80, "children": [ { "t": "text", "text": "회차", "size": 12, "weight": 700 } ] },
+              { "t": "frame", "w": 100, "children": [ { "t": "text", "text": "시각", "size": 12, "weight": 700 } ] },
+              { "t": "frame", "w": 120, "children": [ { "t": "text", "text": "커밋", "size": 12, "weight": 700 } ] },
+              { "t": "frame", "w": 120, "children": [ { "t": "text", "text": "판정", "size": 12, "weight": 700 } ] },
+              { "t": "frame", "grow": true, "children": [ { "t": "text", "text": "메모", "size": 12, "weight": 700 } ] } ] },
+            { "t": "frame", "name": "이력 S-2.4 1회", "dir": "h", "pad": 8, "align": "center", "children": [
+              { "t": "frame", "w": 260, "children": [ { "t": "text", "text": "S-2.4 저장 시도", "size": 12 } ] },
+              { "t": "frame", "w": 80, "children": [ { "t": "text", "text": "#1", "size": 12 } ] },
+              { "t": "frame", "w": 100, "children": [ { "t": "text", "text": "11:20", "size": 12 } ] },
+              { "t": "frame", "w": 120, "children": [ { "t": "text", "text": "a1b2c3", "size": 12 } ] },
+              { "t": "frame", "w": 120, "children": [ { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Error", "Size": "Small" }, "props": { "Label": "실패", "Show icon": false }, "name": "S-2.4 1회 판정" } ] },
+              { "t": "frame", "grow": true, "children": [ { "t": "text", "text": "저장 버튼 노출", "size": 12 } ] } ] },
+            { "t": "frame", "name": "이력 S-2.3 1회", "dir": "h", "pad": 8, "align": "center", "fill": "#F7F8FA", "children": [
+              { "t": "frame", "w": 260, "children": [ { "t": "text", "text": "S-2.3 상세 열기", "size": 12 } ] },
+              { "t": "frame", "w": 80, "children": [ { "t": "text", "text": "#1", "size": 12 } ] },
+              { "t": "frame", "w": 100, "children": [ { "t": "text", "text": "11:22", "size": 12 } ] },
+              { "t": "frame", "w": 120, "children": [ { "t": "text", "text": "a1b2c3", "size": 12 } ] },
+              { "t": "frame", "w": 120, "children": [ { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Error", "Size": "Small" }, "props": { "Label": "실패", "Show icon": false }, "name": "S-2.3 1회 판정" } ] },
+              { "t": "frame", "grow": true, "children": [ { "t": "text", "text": "저장 버튼이 보임", "size": 12 } ] } ] },
+            { "t": "frame", "name": "이력 S-2.3 2회", "dir": "h", "pad": 8, "align": "center", "fill": "#EEF3FC", "children": [
+              { "t": "frame", "w": 260, "children": [ { "t": "text", "text": "S-2.3 상세 열기", "size": 12 } ] },
+              { "t": "frame", "w": 80, "children": [ { "t": "text", "text": "#2", "size": 12 } ] },
+              { "t": "frame", "w": 100, "children": [ { "t": "text", "text": "11:48", "size": 12 } ] },
+              { "t": "frame", "w": 120, "children": [ { "t": "text", "text": "c81a07", "size": 12 } ] },
+              { "t": "frame", "w": 120, "children": [ { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Success", "Size": "Small" }, "props": { "Label": "통과", "Show icon": false }, "name": "S-2.3 2회 판정" } ] },
+              { "t": "frame", "grow": true, "children": [ { "t": "text", "text": "수정 뒤 재실행", "size": 12 } ] } ] },
+            { "t": "frame", "name": "이력 S-3.1 1회", "dir": "h", "pad": 8, "align": "center", "children": [
+              { "t": "frame", "w": 260, "children": [ { "t": "text", "text": "S-3.1 비활성화", "size": 12 } ] },
+              { "t": "frame", "w": 80, "children": [ { "t": "text", "text": "#1", "size": 12 } ] },
+              { "t": "frame", "w": 100, "children": [ { "t": "text", "text": "12:05", "size": 12 } ] },
+              { "t": "frame", "w": 120, "children": [ { "t": "text", "text": "c81a07", "size": 12 } ] },
+              { "t": "frame", "w": 120, "children": [ { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "막힘", "Show icon": false }, "name": "S-3.1 1회 판정" } ] },
+              { "t": "frame", "grow": true, "children": [ { "t": "text", "text": "환경 준비 안 됨", "size": 12 } ] } ] } ] } ] } }
+      ],
+      "areas": [
+        { "no": 2, "name": "탭", "note": "실행 이력 선택", "target": "탭 행",
+          "cells": { "결과": "실행 이력 탭만 Primary", "근거": "BR05:23" },
+          "elements": [
+            { "no": "2.1", "name": "스텝 보기 탭", "target": "스텝 보기 탭", "cells": { "이동": "SC02 기본", "근거": "BR05:23" } },
+            { "no": "2.2", "name": "기준 매트릭스 탭", "target": "기준 매트릭스 탭", "cells": { "이동": "기준 매트릭스 상태", "근거": "BR05:23" } } ] },
+        { "name": "실행 이력", "note": "회차 격자", "target": "실행 이력 표",
+          "cells": { "조건": "scenarios.json 회차 기록", "액션": "행을 누른다", "결과": "단계·회차·시각·커밋·판정(키트 Badge)·메모", "이동": "그 스텝의 스텝 보기", "근거": "BR05:23, D4" },
+          "elements": [ { "name": "재실행 행", "target": "이력 S-2.3 2회", "cells": { "결과": "결함 뒤 재실행 회차", "이동": "S-2.3 스텝 보기(SC02 기본)", "근거": "BR05:34" } } ] } ]
+    },
+    {
+      "id": "2-g",
+      "title": "SC02 E2E 스텝 뷰어 · 오류",
+      "head": { "br": "BR05", "status": "신규", "review": "검토 대기", "open": "뷰어 자료를 읽지 못할 때" },
+      "purpose": "뷰어 자료를 읽지 못하면 이유와 돌아갈 길을 보인다.",
+      "when": "자료 파일 없음·손상, scenarios.json 형식 오류.",
+      "todo": "이유를 확인하고 대시보드로 돌아간다.",
+      "next": "SC01 프로젝트 대시보드.",
+      "patch": [
+        { "target": "탭 행", "remove": true },
+        { "target": "시나리오 선택", "remove": true },
+        { "target": "기준 시각 값", "set": { "text": "데이터 기준 시각 없음" } },
+        { "target": "기준 시각 출처", "set": { "text": "자료를 읽지 못함" } },
+        { "target": "본문", "set": { "children": [
+          { "t": "frame", "name": "오류 안내", "grow": true, "pad": 32, "gap": 8, "fill": "#FFFFFF", "children": [
+            { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Error", "Size": "Small" }, "props": { "Label": "오류", "Show icon": false }, "name": "오류 배지" },
+            { "t": "text", "text": "E2E 자료를 읽지 못했어요", "size": 20, "weight": 700, "color": "#8A3A05" },
+            { "t": "text", "name": "오류 이유", "text": "이유 · 자료 파일이 없거나 형식이 맞지 않아요", "size": 14 },
+            { "t": "text", "text": "수동 재생성 명령 뒤 대시보드에서 다시 여세요", "size": 14, "color": "#5A6675" } ] } ] } }
+      ],
+      "areas": [
+        { "no": 1, "name": "상단", "note": "돌아가기", "target": "상단 바",
+          "cells": { "결과": "기준 시각 없음", "근거": "D22" },
+          "elements": [ { "name": "대시보드로 돌아가기", "target": "대시보드로 돌아가기", "cells": { "이동": "SC01 프로젝트 대시보드", "근거": "BR05:26" } } ] },
+        { "name": "오류 안내", "note": "이유와 다음 행동", "target": "오류 안내",
+          "cells": { "조건": "자료 없음·손상", "결과": "이유를 텍스트로만 보인다", "근거": "BR05:42, D22" },
+          "elements": [ { "name": "오류 이유", "target": "오류 이유", "cells": { "근거": "BR05:42" } } ] } ]
+    },
+    {
+      "id": "2-h",
+      "title": "SC02 E2E 스텝 뷰어 · 빈",
+      "head": { "br": "BR05", "status": "신규", "review": "검토 대기", "open": "시나리오 기록이 없는 프로젝트를 열 때" },
+      "purpose": "E2E 기록이 없는 프로젝트에서 빈 상태와 기록 방법을 보인다.",
+      "when": "scenarios.json이 없거나 시나리오가 0개.",
+      "todo": "기록 방법을 확인한다.",
+      "next": "pace e2e record 뒤 대시보드에서 다시 연다.",
+      "patch": [
+        { "target": "시나리오 선택", "remove": true },
+        { "target": "본문", "set": { "children": [
+          { "t": "frame", "name": "빈 안내", "grow": true, "pad": 32, "gap": 8, "fill": "#FFFFFF", "children": [
+            { "t": "use", "kit": "basic-kit", "component": "Feedback / Badge", "variant": { "Kind": "Neutral", "Size": "Small" }, "props": { "Label": "없음", "Show icon": false }, "name": "빈 배지" },
+            { "t": "text", "text": "E2E 기록 없음", "size": 20, "weight": 700 },
+            { "t": "text", "name": "기록 방법", "text": "pace e2e record로 첫 회차를 기록하면 스텝이 여기에 보여요", "size": 14, "color": "#5A6675" } ] } ] } }
+      ],
+      "areas": [
+        { "no": 1, "name": "상단", "note": "돌아가기", "target": "상단 바",
+          "cells": { "결과": "시나리오가 없어도 돌아가기는 있다", "근거": "BR05:26" },
+          "elements": [ { "name": "대시보드로 돌아가기", "target": "대시보드로 돌아가기", "cells": { "이동": "SC01 프로젝트 대시보드", "근거": "BR05:26" } } ] },
+        { "name": "빈 안내", "note": "시나리오 없음", "target": "빈 안내",
+          "cells": { "조건": "시나리오 0개", "결과": "빈 상태와 기록 명령 안내", "근거": "BR05:16, D3, D14" },
+          "elements": [ { "name": "기록 방법", "target": "기록 방법", "cells": { "근거": "D3" } } ] } ]
+    }
+  ]
+}
