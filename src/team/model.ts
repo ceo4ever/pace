@@ -20,40 +20,6 @@ export function validTeamName(name: string): boolean {
 }
 export function isTeamRole(role: string): role is TeamRole { return TEAM_ROLES.some((value) => value === role); }
 const KEYS = ["name", "role", "stage", "tier", "resources", "tools"];
-const HEADINGS = ["정체성", "맡는 일", "하지 않는 일", "실행 전 대조", "인계·결정 요청·완료 보고", "도구 안내"];
-export const EXECUTION_CHECK_RULE = "위임을 받으면 실행 전에 지시가 근거(사용자 원문·확인된 해석 또는 계약)와 같은 범위인지 대조한다. 범위가 달라졌거나 근거가 불명확하면 실행을 보류하고 결정 요청 형식(결정 주체·근거·선택지)으로 올린다. 미확인 해석을 승인된 것으로 바꾸지 않는다.";
-function missingExecutionRule(): Error {
-  return new Error(`실행 전 대조 계약 v1 문단이 필요하다. 기존 맞춤 내용은 보존하고 docs/TEAM.md에 따라 다음 문단을 일반 본문으로 추가하세요: ${EXECUTION_CHECK_RULE}`);
-}
-function hasExecutionRule(text: string): boolean {
-  const prose: string[] = []; let inParagraph = false; let fence: { char: string; length: number } | undefined;
-  for (const line of text.replace(/<!--[\s\S]*?(?:-->|$)/g, "").split("\n")) {
-    const marker = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
-    if (marker) {
-      const chars = marker[1]!;
-      if (!fence) fence = { char: chars[0]!, length: chars.length };
-      else if (chars[0] === fence.char && chars.length >= fence.length && !marker[2]!.trim()) fence = undefined;
-      prose.push(""); inParagraph = false; continue;
-    }
-    if (!fence) {
-      if (!line.trim()) { prose.push(""); inParagraph = false; continue; }
-      // 문단 시작의 들여쓰기는 Markdown 코드다. 일반 문단의 이어지는 줄은 허용한다.
-      if (!inParagraph && /^(?: {4}|\t)/.test(line)) { prose.push(""); continue; }
-      prose.push(line); inParagraph = true;
-    }
-  }
-  const paragraphs = prose.join("\n").split(/\n\s*\n/).map((paragraph) => paragraph.replace(/\s+/g, " ").trim()).filter(Boolean);
-  for (let start = 0; start < paragraphs.length; start++) {
-    let candidate = "";
-    for (let end = start; end < paragraphs.length; end++) {
-      candidate += (candidate ? " " : "") + paragraphs[end]!;
-      const normalized = candidate.replaceAll("캡틴 원문", "사용자 원문");
-      if (normalized === EXECUTION_CHECK_RULE) return true;
-      if (normalized.length >= EXECUTION_CHECK_RULE.length) break;
-    }
-  }
-  return false;
-}
 function validateListItem(rawItem: string): void {
   const value = rawItem.trim();
   if (value.startsWith('"') || value.startsWith("'")) {
@@ -100,16 +66,11 @@ export function parseTeamSource(input: string, expectedName: string, source = te
     const value = parsed.data[key];
     if (!Array.isArray(value) || value.some((item) => !item.trim() || item !== item.trim() || item.length > 256 || /[\x00-\x1f\x7f]/.test(item)) || new Set(value).size !== value.length) throw new Error(`팀 ${key}는 중복 없는 문자열 배열이어야 한다`);
   }
-  for (const heading of HEADINGS) {
-    if (parsed.body.split("\n").filter((line) => line.trim() === `## ${heading}`).length !== 1 || !section(parsed.body, heading).replace(/<!--[\s\S]*?-->/g, "").trim()) {
-      if (heading === "실행 전 대조") throw missingExecutionRule();
-      throw new Error(`팀 본문 절 필요: ${heading}`);
-    }
-  }
-  if (!hasExecutionRule(rawSection(parsed.body, "실행 전 대조"))) throw missingExecutionRule();
+  if (!parsed.body.replace(/<!--[\s\S]*?(?:-->|$)/g, "").trim()) throw new Error("팀 본문이 필요하다");
   return { name, role, tier, stage: getList(parsed.data, "stage"), resources: getList(parsed.data, "resources"), tools: getList(parsed.data, "tools"), body: parsed.body, source, hash: sha256(text) };
 }
 export function teamDescription(member: TeamMember): string {
-  const paragraph = section(member.body, "맡는 일").split(/\n\s*\n/)[0]!.split("\n").map((line) => line.trim()).join(" ");
+  const duties = section(member.body, "맡는 일") || member.body.replace(/^#+ .*$/gm, "").trim();
+  const paragraph = duties.split(/\n\s*\n/)[0]!.split("\n").map((line) => line.trim()).join(" ");
   return Array.from(`${member.role} · ${member.stage.join(", ") || "단계 미지정"} · ${paragraph}`).slice(0, 500).join("");
 }

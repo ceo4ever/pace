@@ -199,12 +199,12 @@ export const POST_REMOVED_SENTENCES = [
   "지정한 지적과 적용한 수정의 영향만 판정한다. 수정 영향 밖의 다른 기존 지적은 note로 남긴다.",
 ] as const;
 
-/** 구현 후 묶음 점검 프롬프트의 공통 단언: TASK·diff 원문, 12항목 전체 지시, 뺀 문장 부재 */
-export function assertPostBundlePrompt(prompt: string, task: string, diff: string): void {
+/** 구현 후 묶음 점검 프롬프트의 공통 단언: TASK·diff 원문, 필수 기능·실제 경로와 피해 */
+export function assertPostReviewPrompt(prompt: string, task: string, diff: string): void {
   const assert = (ok: boolean, message: string) => { if (!ok) throw new Error(`${message}\n---\n${prompt}`); };
   assert(prompt.includes(`## 태스크 계약: TASK.md\n${task}`), "루트 TASK.md 원문이 없다");
   assert(prompt.includes(diff), "diff 원문이 없다");
-  assert(prompt.includes("세 묶음 12항목 전체를 diff 전체에 대해 답한다."), "12항목 전체 지시가 없다");
+  assert(prompt.includes("필수 기능") && prompt.includes("실제 경로") && prompt.includes("피해"), "필수 기능·실제 경로·피해 지시가 없다");
   for (const sentence of POST_REMOVED_SENTENCES) assert(!prompt.includes(sentence), `뺀 문장이 남았다: ${sentence}`);
-  for (const id of ["RA", "RB", "RC"].flatMap((group) => [1, 2, 3, 4].map((n) => `${group}-${n}`))) assert(prompt.includes(`[점검 항목 ${id}]`), `${id} 항목이 없다`);
+  assert(!prompt.includes("[점검 항목"), "이전 점검표가 남았다");
 }

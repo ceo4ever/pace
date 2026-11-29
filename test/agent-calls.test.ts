@@ -306,26 +306,46 @@ test("T03 S-3: 실제 p 시간 제한과 중단은 시간만 알려진 각각의
   assert.ok(f.rows().every(({ duration_ms, tokens }) => duration_ms.value !== null && tokens.input.value === null && tokens.output.value === null));
 });
 
-test("T03 S-4: 백로그 검토 예산 차단은 실제 호출 행을 늘리지 않는다", POSIX, () => {
+test("T03 S-4: 백로그 검토는 예산 소진을 알리고 실제 호출을 백로그에 기록한다", POSIX, () => {
   const f = fixture();
   const target = join(f.backlog, "BR01_fixture.md");
-  writeFileSync(target, "# BR01 fixture\n\n- 상태: 대기\n");
-  f.cli("claude", claudeOK('synthetic evidence\n```pace-review\n{"version":1,"findings":[]}\n```\npass'));
+  const assessment = {
+    version: 2,
+    findings: [],
+    criteria: [{ id: "C-1", state: "present", observation: "BR01_fixture.md 완료 기준에 승인된 범위가 적혀 있다." }],
+  };
+  f.cli("claude", claudeOK(["synthetic evidence", "```pace-review", JSON.stringify(assessment), "```", "pass"].join("\n")));
   const verify = ["agent", "verify", "--target", target, "--author-agent", "codex", "--purpose", "synthetic fixture", "--call-agent", "pace-backlog-planner"];
-  const review = f.run(verify);
-  assert.equal(review.status, 0, review.stdout || review.stderr);
-  const entries = f.rows(f.backlog);
-  assert.equal(entries.length, 1);
-  assert.equal(entries[0]?.agent, "pace-backlog-planner");
-  assert.match(entries[0]?.ref ?? "", /^review-records\/R\d+\.json$/);
-  for (let attempt = 2; attempt <= 4; attempt++) {
-    writeFileSync(target, `# BR01 fixture attempt ${attempt}\n\n- 상태: 대기\n`);
-    assert.equal(f.run(verify).status, 0);
+  const observed: AgentCall[] = [];
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    writeFileSync(target, `# BR01 fixture attempt ${attempt}\n\n- 상태: 대기\n\n## 완료 기준\n\n- 승인된 범위를 기록한다.\n`);
+    const review = f.run(verify);
+    assert.equal(review.status, 0, review.stderr || review.stdout);
+    const result = JSON.parse(review.stdout);
+    assert.equal(result.review.verdict, "pass");
+    assert.deepEqual([result.budget.unit, result.budget.stage, result.budget.calls, result.budget.rounds],
+      ["backlog", "backlog", attempt, attempt]);
+    assert.equal(result.budget.exhausted, attempt < 2 ? null : attempt < 4 ? "rounds" : "calls");
+    if (attempt > 2) {
+      assert.match(result.warning, /검토 예산을 소진했다/);
+      assert.ok(result.followup.report);
+    } else {
+      assert.equal(result.warning, undefined);
+    }
+    const entries = f.rows(f.backlog);
+    assert.equal(entries.length, attempt);
+    assert.deepEqual(entries.slice(0, -1), observed);
+    const call = entries.at(-1)!;
+    assert.equal(call.agent, "pace-backlog-planner");
+    assert.equal(call.task, null);
+    assert.equal(call.status, "completed");
+    assert.equal(call.id, result.agent_call_id);
+    assert.equal(call.ref, result.review.record);
+    assert.match(call.ref ?? "", /^review-records\/R\d+\.json$/);
+    observed.push(call);
   }
-  const reviewed = f.rows(f.backlog);
-  assert.equal(reviewed.length, 4);
-  assert.equal(f.run(verify).status, 16);
-  assert.deepEqual(f.rows(f.backlog), reviewed);
+  assert.equal(new Set(observed.map(({ id }) => id)).size, observed.length);
+  assert.equal(existsSync(f.file), false);
 });
 
 test("T03 S-3: 실행이 끝났으면 선택 raw 보관 오류에도 관측 행을 보존한다", POSIX, () => {

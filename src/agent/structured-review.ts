@@ -72,7 +72,7 @@ const unasked: Partial<Record<BudgetStage, readonly string[]>> = { pre: ["detect
 export const PRE_DETECTION_HANDOFF = "시험 검출력은 구현 뒤 tester가 실행으로 본다.";
 
 function stageQuestion(stage: BudgetStage, criteria: readonly string[] | undefined): { question: string; checks: Readonly<Record<string, string>> } {
-  return stage === "post" && isBundleItems(criteria) ? bundleQuestion : questions[stage];
+  return stage === "post" && (criteria?.length === 0 || isBundleItems(criteria)) ? bundleQuestion : questions[stage];
 }
 
 const outside = ["implementation", "design", "other"];
@@ -127,6 +127,7 @@ export interface StructuredAssessment {
 
 export function reviewQuestionPrompt(stage: BudgetStage, criteria?: readonly ReviewCriterion[], requirePermission = false): string[] {
   const bundle = stage === "post" && isBundleItems(criteria?.map(({ id }) => id));
+  const findingsOnly = stage === "post" && criteria?.length === 0;
   const { question, checks } = stageQuestion(stage, criteria?.map(({ id }) => id));
   const allChecks = [...Object.entries(checks)].filter(([key]) => !unasked[stage]?.includes(key)).map(([key, check]) => `- ${key}: ${check}`);
   const category = Object.keys(checks)[0];
@@ -134,7 +135,7 @@ export function reviewQuestionPrompt(stage: BudgetStage, criteria?: readonly Rev
     reproduction: "재현 수단", confidence: "high" };
   const format = criteria === undefined ? { version: 1, findings: [sample] } : {
     version: 2,
-    findings: [{ ...sample, impact: "criterion", criterion: criteria[0]?.id ?? null, safety_path: null }],
+    findings: [{ ...sample, impact: findingsOnly ? "goal" : "criterion", criterion: criteria[0]?.id ?? null, safety_path: null }],
     criteria: (criteria.length ? [criteria[0]!] : []).map(({ id }) => bundle
       ? { id, state: "none", observation: "따라가 본 경로" } : { id, state: "present", observation: "관측 근거" }),
     ...(requirePermission ? { permission: { mode: "probe", paths: ["test/probe.ts"], protected: [{ from: 1, to: 1 }] } } : {}),
@@ -146,14 +147,21 @@ export function reviewQuestionPrompt(stage: BudgetStage, criteria?: readonly Rev
       ? "category는 위 묶음 boundary, state, flow 중 하나 또는 질문 밖의 implementation(구현 방식), design(설계 방식), other(그 밖)다. RA-1 같은 점검 항목 ID는 category가 아니라 criterion에 쓴다."
       : "category는 위 하위 확인 ID 하나 또는 질문 밖의 implementation(구현 방식), design(설계 방식), other(그 밖)다.",
     "severity는 blocking, should_fix, note 중 하나, confidence는 high, medium, low 중 하나다. 각각 고유한 F 번호를 붙인다.",
-    "location에는 파일:줄을, scenario에는 실패 조건을, reproduction에는 재현 수단을 쓴다. 확보하지 못한 값은 null로 표시한다.",
+    "location에는 파일:줄을, scenario에는 실제 피해와 실패 조건을, reproduction에는 진입점부터 피해까지 닿는 실제 경로 또는 재현 수단을 쓴다. 확보하지 못한 값은 null로 표시한다.",
     "지적이 없으면 findings를 빈 배열로 낸다. 도구는 질문에 맞는 지적의 영향과 근거에서 판정을 계산한다.",
     ...(criteria === undefined ? [] : [
-      "impact는 goal(합의 목적), criterion(수용 기준), security, data_loss, irreversible, minor(문구·스타일 등) 중 하나다. criterion 영향이면 해당 기준 ID를 criterion 필드에 쓴다.",
-      "합의한 동작의 회귀는 해당 목적 또는 기준의 영향으로 판단한다.",
+      ...(findingsOnly ? [
+        "impact는 goal(합의 목적), security, data_loss, irreversible, minor(문구·스타일 등) 중 하나다.",
+        "TASK 기준에 적힌 동작을 포함해 합의한 동작의 회귀는 goal로 보고한다. criterion은 항상 null로 둔다.",
+      ] : [
+        "impact는 goal(합의 목적), criterion(수용 기준), security, data_loss, irreversible, minor(문구·스타일 등) 중 하나다. criterion 영향이면 해당 기준 ID를 criterion 필드에 쓴다.",
+        "합의한 동작의 회귀는 해당 목적 또는 기준의 영향으로 판단한다.",
+      ]),
       "안전 쪽 과잉 거부(정상 입력을 막는 쪽)와 실제 사용 경로에서 닿지 않는 입력에만 기대는 지적은 minor다.",
       "안전상 직접 실행하지 않을 지적은 safety_path에 input, reached, result를 쓴다. 파일 위치와 완전한 설명을 갖춘 경로는 직접 재현을 대신한다.",
-      ...(bundle ? [
+      ...(findingsOnly ? [
+        "필수 기능의 결함과 보안·데이터 손실·되돌리기 어려운 피해를 검토한다. 확인한 실제 경로와 피해를 findings에 보고한다. criteria는 빈 배열로 둔다.",
+      ] : bundle ? [
         "criteria에 다음 12개 점검 항목을 모두 포함한다. state는 defect(결함 — 같은 항목 ID를 criterion에 단 지적을 findings에 낸다), none(없음 — observation에 따라가 본 경로), not_applicable(해당 없음 — observation에 이유) 중 하나다.",
         "TASK 기준 충족은 tester가 실행으로 판정한다. 기준별 실행 증거를 요구하지 않고 diff를 읽어 점검 항목마다 답한다. 기준 재판정과 계획 타당성 지적은 category other로 낸다.",
         ...criteria.map(({ id, text }) => `- [점검 항목 ${id}] ${text}`),
@@ -250,7 +258,7 @@ function assessCriteria(stage: BudgetStage, value: unknown, expected: readonly s
   const bundle = stage === "post" && isBundleItems(expected);
   const states = bundle ? bundleStates : ["present", "absent", "unverified"];
   const rows = new Map<string, CriterionEvidence>();
-  const issues = expected.length ? [] : ["required_criteria_unavailable"];
+  const issues = expected.length || stage === "post" ? [] : ["required_criteria_unavailable"];
   if (!Array.isArray(value)) issues.push("missing_criteria");
   for (const item of Array.isArray(value) ? value : []) {
     if (!item || typeof item.id !== "string" || !expected.includes(item.id) || rows.has(item.id) ||

@@ -6,7 +6,7 @@ import { decideReviewAdmission, type AdmissionState } from "../src/agent/review-
 import { AgentError, normalizeResult, type Executor } from "../src/agent/contract.ts";
 import { reviewNoteCommand, verifyCommand } from "../src/agent/verify-cli.ts";
 import { reviewHash } from "../src/project/pre-review.ts";
-import { assertPostBundlePrompt, scopedReviewFixture, tempDir } from "./helpers.ts";
+import { assertPostReviewPrompt, scopedReviewFixture, tempDir } from "./helpers.ts";
 
 /** 태스크의 구현 후 대상은 diff다 — 문서·계약 파일은 그대로 쓴다 */
 const diffOf = (line: string, file = "fixture.ts") => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-old\n+${line.trim()}\n`;
@@ -118,15 +118,16 @@ test("무효 시도만으로 일반 호출 상한을 쓰면 판정 없음의 근
     assert.equal(result.code, 0);
     assert.equal((await h.note(["--void", "--record", result.json.review.record])).code, 0);
   }
-  const blocked = await h.verify();
-  assert.equal(blocked.code, 16);
+  const blocked = await h.verify([], "never");
+  assert.equal(blocked.code, 0);
+  assert.match(blocked.json.warning, /검토 예산을 소진했다/);
   assert.equal(blocked.json.followup.verdict_summary, "유효 판정 없음(중단·무효 4회)");
   assert.equal(blocked.json.followup.voids.length, 4);
   assert.equal(blocked.json.followup.review_history.filter((row: { invalidated: unknown }) => row.invalidated).length, 4);
   assert.deepEqual(blocked.json.followup.finding_assessments, []);
   assert.equal(blocked.json.followup.decision, null);
   assert.equal((await h.note(["--joint", "--choice", "무효 원인을 해결해 첫 판정을 복구"])).code, 0);
-  assert.equal(h.prompts.length, 4);
+  assert.equal(h.prompts.length, 5);
 });
 
 test("이미 일반 판정이 통과한 단계는 공동 재검증을 열 수 없다", async () => {
@@ -136,8 +137,8 @@ test("이미 일반 판정이 통과한 단계는 공동 재검증을 열 수 �
   put(h.target, "범위 재검토\n");
   assert.equal((await h.verify([], "pass")).code, 0);
   assert.equal((await h.note(["--joint", "--choice", "남은 회차 사용"])).code, 2);
-  assert.equal((await h.verify([], "never")).code, 16);
-  assert.equal(h.prompts.length, 2);
+  assert.match((await h.verify([], "never")).json.warning, /검토 예산을 소진했다/);
+  assert.equal(h.prompts.length, 3);
 });
 
 test("소진 보고의 응답과 파일에 그 단계 원장의 진단과 공동 조치를 함께 담는다", async () => {
@@ -150,8 +151,9 @@ test("소진 보고의 응답과 파일에 그 단계 원장의 진단과 공동
   put(h.target, "설계 조치 적용\n");
   assert.equal((await h.note(["--joint", "--choice", "설계 조치 적용"])).code, 0);
   assert.equal((await h.verify()).code, 0);
-  const blocked = await h.verify();
+  const blocked = await h.verify([], "never");
   assert.equal(blocked.code, 16);
+  assert.equal(blocked.json.escalation.stage, "upper_review");
   assert.deepEqual(blocked.json.followup.diagnoses, [{ ...diagnosed.json.entry, from: "REVIEW-LOG.jsonl" }]);
   assert.deepEqual(blocked.json.followup.joint_decisions.map((row: { choice: string }) => row.choice), ["첫 원인 확인", "설계 조치 적용"]);
   const report = JSON.parse(readFileSync(join(h.root, blocked.json.followup.report), "utf8"));
@@ -173,7 +175,7 @@ test("일반 공동 시도는 적용 기록만으로 소모되지 않고 단위�
     assert.equal((await h.verify([], "F1 [blocking] 재현\nfail", second)).code, 0);
     assert.equal((await h.note(["--joint", "--choice", "세 번째 조치"], second)).code, 2);
     const blocked = await h.verify([], "never", second);
-    assert.equal(blocked.code, 16);
+    assert.equal(blocked.code, 0);
     assert.equal(blocked.json.followup.joint_attempts, 2);
     assert.equal(blocked.json.followup.decision, null);
     assert.equal(blocked.json.followup.action, "confirm_findings");
@@ -187,19 +189,19 @@ test("유효 판정 없이 일반 호출을 다 쓰면 첫 전체 복구를 공�
   h.setAvailable(false);
   for (let n = 0; n < 4; n++) assert.equal((await h.verify()).code, 10);
   h.setAvailable(true);
-  assert.equal((await h.verify()).code, 16);
+  assert.match((await h.verify([], "never")).json.warning, /검토 예산을 소진했다/);
   assert.equal((await h.note(["--joint", "--choice", "실행기 오류를 복구했다"])).code, 0);
   const restored = await h.verify([], "fail");
   assert.equal(restored.code, 0);
   assert.equal(restored.json.followup.type, "joint");
   assert.equal(restored.json.review.rereview_of, null);
-  assert.equal(restored.json.budget.calls, 4);
+  assert.equal(restored.json.budget.calls, 5);
   assert.equal(restored.json.budget.rounds, 0);
-  const blocked = await h.verify();
-  assert.equal(blocked.code, 16);
+  const blocked = await h.verify([], "never");
+  assert.equal(blocked.code, 0);
   assert.equal(blocked.json.followup.joint_attempts, 1);
   assert.equal((await h.note(["--joint", "--choice", "첫 판정 이후 일반 호출 추가"])).code, 2);
-  assert.equal(h.prompts.length, 1);
+  assert.equal(h.prompts.length, 3);
 });
 
 test("두 일반 한도가 함께 차도 공동 예산으로 검토한다", async () => {
@@ -227,7 +229,7 @@ test("소진 보고의 판정 이력은 두 원장을 실제 시각순으로 합
   assert.equal((await h.verify([], "pass", earlier)).code, 0);
   put(h.target, "다음 검토\n");
   assert.equal((await h.verify()).code, 0);
-  const report = (await h.verify()).json.followup;
+  const report = (await h.verify([], "never")).json.followup;
   assert.deepEqual(report.review_history.map((row: { verdict: string }) => row.verdict), ["pass", "fail"]);
   assert.ok(report.review_history[0].at < report.review_history[1].at);
 });
@@ -255,7 +257,7 @@ test("공동 시도의 B1은 교차 시간 초과 사유를 시도와 원장에 
   assert.match(reasons[0], /codex: timeout/);
   const record = JSON.parse(readFileSync(join(h.root, result.json.review.record), "utf8"));
   const last = JSON.parse(readFileSync(join(h.root, "REVIEW-LOG.jsonl"), "utf8").trim().split("\n").at(-1)!);
-  const exhausted = (await h.verify()).json.followup;
+  const exhausted = (await h.verify([], "never")).json.followup;
   for (const value of [record, last, result.json.followup, exhausted.review_history.at(-1)]) {
     assert.deepEqual(value.cross_unavailable, reasons);
     assert.equal(value.cross, false);
@@ -338,7 +340,7 @@ async function failThroughDiagnosis(h: Awaited<ReturnType<typeof recoveryFixture
   assert.equal((await h.verify()).json.followup.type, "confirmation");
   put(h.target, "구조 원인 수정\n");
   assert.equal((await h.focus()).code, 2);
-  assert.match((await h.verify()).json.followup.action, /^diagnose$/);
+  assert.match((await h.verify([], "never")).json.followup.action, /^diagnose$/);
   const diagnosed = await h.note(["--diagnosis", "--layer", "structure"]);
   assert.equal(diagnosed.code, 0);
   assert.equal(diagnosed.json.entry.type, "diagnosis");
@@ -365,7 +367,7 @@ test("T09는 일반·공동 소진 뒤 지적과 수정 영향을 확인하고 �
   assert.equal(checked.json.followup.id, grant.json.entry.id);
   assert.match(h.prompts.at(-1)!, /F1의 원래 위치 fixture\.ts:1.*수정 영향.*save\.ts/);
   assert.deepEqual([checked.json.budget.calls, checked.json.budget.rounds], [4, 2]);
-  const held = await h.verify();
+  const held = await h.verify([], "never");
   assert.equal(held.json.followup.confirmation_count, 1);
   assert.equal(held.json.followup.diagnostic_confirmation_count, 0);
   assert.equal(held.json.followup.action, "diagnose");
@@ -382,7 +384,7 @@ test("T09 수정 확인은 태스크의 사전·사후가 두 회를 나눠 쓴�
   assert.equal((await h.focus("F2", "save.ts:2", "save.ts의 저장 경로")).code, 0);
   assert.equal((await h.verify([], "pass")).code, 0);
   put(h.target, "사후의 세 번째 지적을 수정\n", "load.ts");
-  const held = await h.verify();
+  const held = await h.verify([], "never");
   assert.equal(held.json.followup.confirmation_count, 2);
   assert.equal(held.json.followup.action, "diagnose");
   assert.deepEqual(held.json.followup.confirmation_findings, [{ id: "F3", location: "load.ts:3" }]);
@@ -412,9 +414,9 @@ test("T09는 양쪽 상한을 다 쓴 뒤 진단 재실패로 단위를 상위 �
   assert.equal(result.code, 0);
   assert.equal(result.json.followup.type, "upper");
   assert.equal(result.json.review.verdict, "pass");
-  assert.deepEqual([result.json.budget.calls, result.json.budget.rounds], [4, 2]);
+  assert.deepEqual([result.json.budget.calls, result.json.budget.rounds], [5, 2]);
   assert.match(h.prompts.at(-1)!, /상위 근본 검토 해결안의 한정 재검증/);
-  assert.equal((await h.verify()).code, 16);
+  assert.match((await h.verify([], "never")).json.warning, /검토 예산을 소진했다/);
 });
 
 test("T09는 별도 2차 상위 근거와 한 번의 확인 뒤 A-1로 종료한다", async () => {
@@ -441,11 +443,11 @@ test("T09는 별도 2차 상위 근거와 한 번의 확인 뒤 A-1로 종료한
   assert.deepEqual(next.json.followup.choices, ["기준 조정", "보류", "한 번 더"]);
   assert.equal(next.json.followup.upper_reviews.length, 2);
   assert.equal(next.json.followup.confirmation_count, 1);
-  assert.deepEqual([next.json.budget.calls, next.json.budget.rounds], [4, 2]);
+  assert.deepEqual([next.json.budget.calls, next.json.budget.rounds], [5, 2]);
   const { endpoint } = next.json.followup;
   assert.deepEqual([endpoint.unit.type, endpoint.target, endpoint.stage], ["backlog", "BR01_example.md", "backlog"]);
   assert.deepEqual([endpoint.timeline.ordinary_calls.length, endpoint.timeline.ordinary.length,
-    endpoint.timeline.joint.length, endpoint.timeline.confirmation.length], [4, 2, 2, 2]);
+    endpoint.timeline.joint.length, endpoint.timeline.confirmation.length], [5, 3, 2, 2]);
   assert.deepEqual(endpoint.timeline.confirmation.map((round: { diagnosed: boolean }) => round.diagnosed), [false, true]);
   assert.deepEqual(endpoint.timeline.upper.map((round: { root_cause: string; applied_solution: string }) =>
     [round.root_cause, round.applied_solution]), [["입력 누락을 검출하지 못했다", "누락 입력을 관측했다"],
@@ -486,7 +488,8 @@ test("T09는 실제 계약 변경과 일치하는 A-1 근거가 있을 때 해�
   assert.equal(checked.json.followup.type, "upper");
   assert.deepEqual([checked.json.budget.calls, checked.json.budget.rounds], [0, 0]);
   const pre = await h.verify([], "never", h.contract);
-  assert.equal(pre.code, 16);
+  assert.equal(pre.code, 0);
+  assert.match(pre.json.warning, /검토 예산을 소진했다/);
   assert.equal(pre.json.budget.rounds, 2);
   assert.deepEqual([pre.json.followup.joint_attempts, pre.json.followup.confirmation_count], [2, 1]);
   const ordinary = await h.verify([], "pass");
@@ -519,22 +522,22 @@ test("T09는 필수 확인을 복구하고 실제 검증 완화나 잔여 blocki
 
 test("T09 한정 확인이 실패해도 판정 범위와 원래 유효 지적 목록을 유지한다", async () => {
   const h = await recoveryFixture("task", false, stageFailure("flow", ["F1", "fixture.ts:1"], ["F2", "save.ts:2"]));
-  const original = (await h.verify()).json.followup.confirmation_source;
+  const original = (await h.verify([], "never")).json.followup.confirmation_source;
   put(h.target, "첫 지적을 확인할 수정\n");
   assert.equal((await h.focus()).code, 0);
   assert.equal((await h.verify([], stageFailure("flow", ["F1", "fixture.ts:1"]))).code, 0);
   const prompt = h.prompts.at(-1)!;
-  // P017 T02: 구현 후 수정 확인은 범위를 좁히지 않고 12항목 전체와 지정 지적의 해소를 함께 묻는다
+  // P017 T02: 구현 후 수정 확인은 필수 기능의 결함과 지정 지적의 해소를 함께 묻는다
   assert.doesNotMatch(prompt, /지정한 지적과 적용한 수정의 영향만 판정한다/);
   assert.doesNotMatch(prompt, /판정 범위: 직전 검토의 blocking이 해소/);
-  assert.match(prompt, /세 묶음 12항목 전체를 diff 전체에 대해 답한다/);
-  const held = (await h.verify()).json.followup;
+  assert.match(prompt, /필수 기능의 결함/);
+  const held = (await h.verify([], "never")).json.followup;
   assert.equal(held.confirmation_source, original);
   assert.deepEqual(held.confirmation_findings, [{ id: "F1", location: "fixture.ts:1" }, { id: "F2", location: "save.ts:2" }]);
   put(h.target, "두 번째 지적을 확인할 수정\n", "save.ts");
   assert.equal((await h.focus("F2", "save.ts:2", "save.ts의 저장과 재입력")).code, 0);
   assert.equal((await h.verify([], "pass")).code, 0);
-  assert.deepEqual((await h.verify()).json.followup.confirmation_findings, [{ id: "F1", location: "fixture.ts:1" }]);
+  assert.deepEqual((await h.verify([], "never")).json.followup.confirmation_findings, [{ id: "F1", location: "fixture.ts:1" }]);
 });
 
 test("T09는 기존 합의 안의 계약 문구 변경을 실행·보고하며 일반 예산을 다시 열지 않는다", async () => {
@@ -551,9 +554,10 @@ test("T09는 기존 합의 안의 계약 문구 변경을 실행·보고하며 �
   });
   assert.equal(fixed.code, 0, JSON.stringify(fixed.json));
   assert.equal((await h.verify([], "pass")).json.review.verdict, "pass");
-  const next = await h.verify();
-  assert.equal(next.code, 16);
-  assert.deepEqual([next.json.budget.calls, next.json.budget.rounds, next.json.followup.decision], [2, 2, null]);
+  const next = await h.verify([], "never");
+  assert.equal(next.code, 0);
+  assert.match(next.json.warning, /검토 예산을 소진했다/);
+  assert.deepEqual([next.json.budget.rounds, next.json.followup.decision], [2, null]);
 });
 
 test("T09는 원래 지적을 모두 확인하면 한정 확인 결과를 단계 pass와 구별해 보고한다", async () => {
@@ -562,7 +566,7 @@ test("T09는 원래 지적을 모두 확인하면 한정 확인 결과를 단계
   assert.equal((await h.focus()).code, 0);
   const done = await h.verify([], "pass");
   assert.equal(done.json.followup.next, "confirmed_findings");
-  const held = await h.verify();
+  const held = await h.verify([], "never");
   assert.equal(held.json.followup.action, "confirmed_findings");
   assert.deepEqual(held.json.followup.confirmation_findings, []);
   assert.equal(held.json.followup.confirmations[0].verdict, "pass");
@@ -603,7 +607,7 @@ test("T09 원장 진단 뒤 재실패는 공동 시도가 남아도 즉시 같�
   const failed = await h.verify();
   assert.equal(failed.code, 0);
   assert.equal(failed.json.escalation.stage, "upper_review");
-  const held = await h.verify();
+  const held = await h.verify([], "never");
   assert.equal(held.code, 16);
   assert.equal(held.json.followup.upper.trigger, diagnosis.json.entry.recovery_id);
   assert.equal(held.json.followup.joint_attempts, 1);
@@ -627,7 +631,7 @@ test("T09는 같은 단위의 다음 유효 검토를 진단과 연결하고 미
   assert.equal(failed.json.escalation.stage, "upper_review");
   assert.equal(failed.json.budget.rounds, 1);
   assert.equal(failed.json.budget.exhausted, null);
-  const held = await h.verify();
+  const held = await h.verify([], "never");
   assert.equal(held.json.followup.upper.target, "TASK.md");
   assert.equal(held.json.followup.joint_attempts, 0);
 });
@@ -642,8 +646,8 @@ test("T09는 이른 진단의 원문을 요구하고 첫 독립 통과는 그 �
   const passed = await h.verify([], "pass");
   assert.equal(passed.json.review.verdict, "pass");
   assert.equal(passed.json.escalation, undefined);
-  const held = await h.verify();
-  assert.equal(held.json.reason, "budget_exhausted");
+  const held = await h.verify([], "never");
+  assert.match(held.json.warning, /검토 예산을 소진했다/);
   assert.equal(held.json.followup.upper, undefined);
 });
 
@@ -662,7 +666,7 @@ test("T09는 같은 단위의 다른 대상이 통과해도 원래 진단의 실
   assert.equal((await h.verify([], "never", pre)).code, 16);
 });
 
-test("P017 T02 S-4: verify 구현 후 첫 검토·재검토·진단 없는/있는 수정 확인 모두 TASK·diff·12항목을 싣고 7문장이 없다", async () => {
+test("P017 T02 S-4: verify 구현 후 첫 검토·재검토·수정 확인 모두 TASK·diff와 실제 경로·피해를 요청한다", async () => {
   const h = await recoveryFixture("task");
   await failThroughDiagnosis(h);
   const contract = readFileSync(h.contract, "utf8");
@@ -677,7 +681,7 @@ test("P017 T02 S-4: verify 구현 후 첫 검토·재검토·진단 없는/있�
     assert.ok(prompt, `${mode} 프롬프트가 없다`);
     const diff = prompt.slice(prompt.indexOf("diff --git", prompt.indexOf("## 산출물:")));
     assert.match(diff, /^diff --git a\/fixture\.ts b\/fixture\.ts\n/);
-    assertPostBundlePrompt(prompt, contract, diff);
+    assertPostReviewPrompt(prompt, contract, diff);
   }
 });
 

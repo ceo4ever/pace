@@ -99,7 +99,7 @@ function exhaustedFollowup(scope: ReviewBudgetScope, state: ReturnType<typeof re
 
 export function evidenceRereviewBase(ledgerTarget: string, name: string, criteria: readonly string[], entries: readonly LedgerEntry[]): ReviewEntry | undefined {
   const row = entries.findLast((entry): entry is ReviewEntry => entry.type === "review" && entry.target === name &&
-    entry.verdict === "unknown" && !entry.stale && !!entry.required_criteria?.length && entry.structured_stage !== undefined);
+    entry.verdict === "unknown" && !entry.stale && entry.required_criteria !== undefined && entry.structured_stage !== undefined);
   if (!row?.structured_stage || !matchingCriteria(criteria, row.required_criteria)) return undefined;
   try {
     const record = JSON.parse(readFileSync(join(dirname(ledgerTarget), row.record), "utf8"));
@@ -117,9 +117,7 @@ export function evidenceRereviewBase(ledgerTarget: string, name: string, criteri
 
 /** 기준점 검토의 기록이 원장과 맞는지 확인하고 재검토 입력을 만든다 */
 type RereviewWithEvidence = Rereview & { previousSnapshot: string; previousAssessment?: StructuredAssessment };
-export function loadRereview(ledgerTarget: string, base: ReviewEntry, target: string, currentHash: string, current: string, kind: VerifyKind, scope?: ReviewBudgetScope): RereviewWithEvidence | undefined {
-  const sameTarget = join(dirname(ledgerTarget), base.target) === target;
-  if (sameTarget && currentHash === base.hash && base.verdict === "fail") throw new AgentError("invalid_request", `직전 fail 검토(${base.record}) 뒤 대상이 바뀌지 않았다 — 지적을 반영한 뒤 다시 검토한다`);
+export function loadRereview(ledgerTarget: string, base: ReviewEntry, current: string, kind: VerifyKind, scope?: ReviewBudgetScope): RereviewWithEvidence | undefined {
   const file = join(dirname(ledgerTarget), base.record);
   if (!existsSync(file)) throw new AgentError("invalid_request", `재검토 기준점의 기록 파일이 없다: ${file}`);
   let record: { result?: { text?: unknown }; review?: { hash?: unknown; snapshot?: unknown; structured_stage?: unknown;
@@ -300,7 +298,7 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
     const state = scope && readReviewState(scope, hash);
     const grant = state?.grant;
     const recovery = scope && state ? recoveryGrant(scope, state) : undefined;
-    if (scope && state && !recovery && (state.recovery.upper || state.decision.kind === "exhausted" || state.decision.kind === "owner_pending")) {
+    if (scope && state && !recovery && (state.recovery.upper || state.decision.kind === "owner_pending" || (state.ownerRounds !== null && state.ownerRounds <= 0))) {
       const followup = exhaustedFollowup(scope, state);
       const reason = state.pending ? "owner_decision_required" : state.recovery.upper?.action ?? "budget_exhausted";
       const response = JSON.stringify({ ran: false, reason, budget: state.budget.status, followup,
@@ -315,21 +313,17 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
       const issues = reviewerLineIssues(artifact);
       if (issues.length) throw new AgentError("invalid_request", issues.join(" · "));
     }
-    // 사후 같은 해시 fail 재요청도 예약 전에 거부한다.
     const taskContract = scope?.stage === "post" ? postTaskContract(scope) : undefined;
-    if (scope?.stage === "post" && state) {
-      const latest = state.decision.kind === "ordinary" && !recovery ? state.budget.latest?.entry : undefined;
-      if (latest && state.budget.latest?.ledgerTarget === ledgerTarget && latest.target === name && latest.hash === hash && latest.verdict === "fail") {
-        throw new AgentError("invalid_request", `직전 fail 검토(${latest.record}) 뒤 대상이 바뀌지 않았다 — 지적을 반영한 뒤 다시 검토한다`);
-      }
-    }
-    const budget = scope && !recovery && state?.decision.kind === "ordinary" ? reserveReviewCall(scope, now(), state.budget) : undefined;
     if (scope && grant) checkGrant(scope, target, grant);
     if (scope && state && recovery) checkRecoveryProof(scope, target, recovery, state, out);
+    const budget = !recovery && !grant ? state?.budget : undefined;
     // 기계로 확인되는 구조 누락은 호출에만 남긴다. 첫 독립 판정은 목적·안전을 평가할 수 있어야 한다.
     if (scope?.stage === "pre") {
       const issues = proofScopeIssues(artifact);
-      if (issues.length) throw new AgentError("invalid_request", issues.join(" · "));
+      if (issues.length) {
+        if (budget) reserveReviewCall(scope, now(), budget);
+        throw new AgentError("invalid_request", issues.join(" · "));
+      }
     }
     const before = reviewStage(entries, name, !scope);
     if (!scope && before.stage !== "normal") {
@@ -344,12 +338,23 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
       : grant?.type === "joint" ? state?.budget.latestDefinitive
       : budget?.latest ?? (evidenceBase ? { ledgerTarget, entry: evidenceBase } :
         !scope && before.base ? { ledgerTarget, entry: before.base } : undefined);
-    const rereview = base && loadRereview(base.ledgerTarget, base.entry, target, hash, artifact, kind, scope);
+    const rereview = base && loadRereview(base.ledgerTarget, base.entry, artifact, kind, scope);
     if (recovery && !rereview) throw new AgentError("invalid_request", "한정 확인의 실패 기준점 원문을 확인할 수 없다");
+    const budgetNotice = scope && state?.decision.kind === "exhausted" && !recovery
+      ? exhaustedFollowup(scope, state) : undefined;
+    const unchangedFailure = base && base.ledgerTarget === ledgerTarget && base.entry.target === name &&
+      base.entry.hash === hash && base.entry.verdict === "fail";
+    const notices = [
+      ...(budgetNotice ? ["검토 예산을 소진했다. PM이 알림과 후속 조치 보고를 확인한다."] : []),
+      ...(unchangedFailure ? [`직전 fail 검토(${base.entry.record}) 뒤 대상이 바뀌지 않았다.`] : []),
+    ];
+    const admissionNotice = { ...(notices.length ? { warning: notices.join(" ") } : {}),
+      ...(budgetNotice ? { followup: budgetNotice } : {}) };
     const previousRecord = rereview && base
       ? relative(dirname(ledgerTarget), join(dirname(base.ledgerTarget), base.entry.record)).split(sep).join("/")
       : null;
-    const call: Pick<ReviewEntry, "call_id" | "followup" | "after_diagnosis"> = budget?.callId ? { call_id: budget.callId } : {};
+    const call: Pick<ReviewEntry, "call_id" | "followup" | "after_diagnosis"> = scope && budget
+      ? { call_id: reserveReviewCall(scope, now(), budget).callId } : {};
     if (scope && state?.activeDiagnosis) call.after_diagnosis = diagnosisLink(scope, target, state.activeDiagnosis);
     if (recovery) call.followup = { type: recovery.type === "focused_check" ? "confirmation" : "upper", id: recovery.id };
     else if (grant) call.followup = { type: grant.type, id: randomUUID() };
@@ -396,6 +401,7 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
       clearPending(recordFile);
       const text = JSON.stringify({
         ...outcome,
+        ...admissionNotice,
         ...(followup ? { followup: { ...followup, verdict: "unavailable" } } : {}),
         ...(recovered.length ? { recovered } : {}),
         ...(scope ? { budget: readReviewState(scope, hash).budget.status } : {}),
@@ -424,7 +430,7 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
     // 기록 파일에는 세션 ID를 남기지 않는다
     const result = { ...outcome.result, session_id: null };
     const review = { target: name, hash, kind, verdict, rereview_of: previousRecord, snapshot: artifact, ...call, ...format };
-    const record = { ...outcome, result, review, ...(assessment ? { assessment } : {}) };
+    const record = { ...outcome, ...(admissionNotice.warning ? { warning: admissionNotice.warning } : {}), result, review, ...(assessment ? { assessment } : {}) };
     if (criterionIds) {
       try { appendLedger(ledgerTarget, { type: "format", at: now().toISOString(), target: name, hash,
         record: recordName, required_criteria: criterionIds, ...(permission_base ? { permission_basis: permission_base } : {}) }); }
@@ -442,7 +448,7 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
       throw new LedgerError(`검토는 실행됐지만 원장 기록에 실패했다(${(error as Error).message}) — 기록 파일 ${recordFile}을 확인하고 원장을 복구한 뒤 진행한다`);
     }
     const after = reviewStage(readLedger(ledgerTarget), name, !scope);
-    const output: Record<string, unknown> = { ...outcome, last_decision_by: after.last_decision_by, review: { target: name, hash, verdict, rereview_of: review.rereview_of, record: recordName } };
+    const output: Record<string, unknown> = { ...outcome, ...admissionNotice, last_decision_by: after.last_decision_by, review: { target: name, hash, verdict, rereview_of: review.rereview_of, record: recordName } };
     const lastCall = observations.at(-1);
     if (callTarget && lastCall) {
       const ref = relative(join(callTarget.root, callTarget.directory), recordFile).split(sep).join("/");
@@ -455,10 +461,11 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
       if (gaps.length) output.evidence_action = { action: "collect_evidence", gaps, if_proceed_without_evidence: "A-3" };
     }
     if (recovered.length) output.recovered = recovered;
-    if (verdict === "unknown") output.warning = assessment
+    if (verdict === "unknown") notices.push(assessment
       ? "구조화된 지적의 판정이 미확인이다. 원문과 형식을 확인한다."
-      : "결과 마지막 줄에서 pass·fail 판정을 찾지 못했다(unknown) — 연속 실패 수에는 포함하지 않는다";
-    else if (assessment?.differs) output.warning = "원문 마지막 판정과 도구 판정이 다르다. 지적별 근거와 적용 등급을 확인한다.";
+      : "결과 마지막 줄에서 pass·fail 판정을 찾지 못했다(unknown) — 연속 실패 수에는 포함하지 않는다");
+    else if (assessment?.differs) notices.push("원문 마지막 판정과 도구 판정이 다르다. 지적별 근거와 적용 등급을 확인한다.");
+    if (notices.length) output.warning = notices.join(" ");
     if (followup) output.followup = { action: "report_review", ...followup, verdict, record: recordName, cross: outcome.cross,
       ...(outcome.cross_unavailable ? { cross_unavailable: outcome.cross_unavailable } : {}) };
     if (scope) {

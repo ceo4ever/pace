@@ -174,12 +174,13 @@ export function readReviewState(scope: ReviewBudgetScope, hash: string) {
   const jointDecisions = events.filter((event): event is Grant => event.type === "joint");
   const jointAttempts = jointDecisions.reduce((total, grant) => total + (starts.get(grant.id) ?? 0), 0);
   const verdict = budget.latestDefinitive?.entry.verdict;
+  const ownerRounds = owner ? owner.rounds - (starts.get(owner.id) ?? 0) : null;
   const decision = decideReviewAdmission({
     budget: budget.status, pending: !!pending, latestVerdict: verdict === "pass" || verdict === "fail" ? verdict : null,
-    jointAttempts, jointRecorded: !!joint && !starts.get(joint.id), ownerRounds: owner ? owner.rounds - (starts.get(owner.id) ?? 0) : null,
+    jointAttempts, jointRecorded: !!joint && !starts.get(joint.id), ownerRounds,
   });
   const grant = decision.kind === "owner" ? owner : decision.kind === "joint" ? joint : undefined;
-  return { budget, current, decision, pending, grant, jointAttempts, jointDecisions, recovery, activeDiagnosis };
+  return { budget, current, decision, pending, grant, ownerRounds, jointAttempts, jointDecisions, recovery, activeDiagnosis };
 }
 
 type ReviewState = ReturnType<typeof readReviewState>;

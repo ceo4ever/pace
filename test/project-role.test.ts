@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
-import { EXECUTION_CHECK_RULE, parseTeamSource } from "../src/team/model.ts";
+import { parseTeamSource } from "../src/team/model.ts";
 function fixture() {
   const parent = tempDir("pace-project-role-"), root = join(parent, "app"), home = tempDir("pace-project-role-home-");
   mkdirSync(root); mkdirSync(join(root, "docs"));
@@ -116,37 +116,17 @@ test("project role: workerSpec and all team sources apply the same decision and 
     .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
     .map((entry) => join(sourceDir, entry.name));
   assert.ok(sources.length > 0, "팀 원본을 적어도 하나 대조한다");
-  const template = join(root, "templates/team/member.md");
-  const { roles: rolePolicies } = JSON.parse(readFileSync(join(root, ".pace/team/required-roles.json"), "utf8")) as { roles: { role: string; scope: "hub" | "worktree"; conditional: boolean }[] };
-  const hubRoles = new Set(rolePolicies.filter((policy) => policy.scope === "hub").map((policy) => policy.role));
-  // 조건부로 호출되어 해결안을 반환하는 역할만 호출 PM에게 해결안·결정 요청을 돌려준다.
-  const solutionRoles = new Set(rolePolicies.filter((policy) => policy.conditional).map((policy) => policy.role));
-  for (const filename of [...sources, template]) {
-    const text = readFileSync(filename, "utf8").replace(/\r\n/g, "\n");
-    const paragraphs = text.split("\n\n");
-    const index = paragraphs.indexOf(EXECUTION_CHECK_RULE);
-    assert.notEqual(index, -1, `${filename}: 실행 전 대조 계약 v1`);
-    const supplement = paragraphs[index + 1] ?? "";
-    assert.match(supplement, /먼저 조사.*실행을 보류.*HANDOFF 수신자.*호출자/, filename);
-    assert.match(supplement, /decision-rights\.md`의 A로 판정/, filename);
-    assert.ok(supplement.includes(`${prohibited} 금지와 병합 인계`), filename);
-    assert.match(supplement, /독립 작업은 계속/, filename);
-    if (filename === template) {
-      assert.match(text, /구현자·검토자·테스터는 워크트리 lead에게, lead는 허브 PM에게 인계/, filename);
-      continue;
-    }
+  assert.equal(sources.length, 7);
+  const common = readFileSync(join(root, "templates/team/common.md"), "utf8").trim();
+  assert.match(common, /위임의 근거와 범위.*실행을 보류하고/);
+  assert.match(common, /사건 로그에 남긴다/);
+  for (const filename of sources) {
+    const text = readFileSync(filename, "utf8");
     const member = parseTeamSource(text, basename(filename, ".md"));
     const roleSpec = workerSpec(ref, ref.worktree, { member, source: "option", settings: { model: "fixture" } });
-    const [instruction, ...workerInstructions] = roleSpec.split("\n");
+    const [instruction] = roleSpec.split("\n");
     assert.ok(instruction!.includes(member.source) && instruction!.includes(member.hash), filename);
-    assert.equal(workerInstructions.join("\n"), spec, filename);
-    if (solutionRoles.has(member.name)) {
-      assert.ok(text.includes("`HANDOFF: <호출 PM> | 해결안·검증 계획 또는 결정 요청 | 근거`"), filename);
-      continue;
-    }
-    const receiver = /`HANDOFF: ([^|]+) \| 요청 \| 근거`/.exec(text)?.[1];
-    if (member.role === "lead" || hubRoles.has(member.name)) assert.equal(receiver, "허브 PM", filename);
-    else assert.match(receiver ?? "", /^(?:pace-project-lead|호출자)$/, filename);
+    assert.ok(roleSpec.includes(spec), filename);
   }
   const decision = readFileSync(join(root, "skills/pace-project-dev/references/decision-rights.md"), "utf8");
   assert.match(decision, /릴리즈, 배포, 외부 전송, 저장소 밖 삭제/);

@@ -4,7 +4,6 @@ import type { ReviewBudgetScope } from "./review-budget.ts";
 import { taskFormat } from "../project/pre-review.ts";
 import { regularBytes, utf8 } from "../project/handoff-files.ts";
 import { AgentError } from "./contract.ts";
-import { POST_BUNDLE_ITEMS } from "./structured-review.ts";
 
 export { isBundleItems, POST_BUNDLE_ITEMS } from "./structured-review.ts";
 
@@ -52,7 +51,8 @@ const backlogReadiness: ReviewCriterion[] = [
 ];
 
 export function reviewCriteria(scope: ReviewBudgetScope, artifact: string): ReviewCriterion[] {
-  if (scope.stage === "post") return [...POST_BUNDLE_ITEMS];
+  // 사후 리뷰어는 결함을 보고한다. 계약 기준별 실행 관측은 테스터가 맡는다.
+  if (scope.stage === "post") return [];
   let document = artifact;
   const contract = scope.stage === "backlog" &&!/^(?:BACKLOG\.md|BR\d{2}_[^/]+\.md)$/i.test(scope.name) ? join(scope.root, "BACKLOG.md")
     : null;

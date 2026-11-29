@@ -7,7 +7,7 @@ import { matchingCriteria } from "./review-criteria.ts";
 import { matchesPermissionBasis, parseGrantedPermission } from "../project/review-permission.ts";
 
 const ROUND_LIMIT = 2;
-// 독립 판정 2회와 중단·무효 등 판정이 없는 시도 2회를 허용한다.
+// 유효 판정 2회와 전체 호출 4회를 알림 문턱으로 삼는다.
 const CALL_LIMIT = 4;
 
 export type BudgetStage = "pre" | "post" | "backlog";
@@ -156,7 +156,6 @@ export function readReviewBudget(scope: ReviewBudgetScope, offsets: Readonly<Rec
 
 /** verify가 실행 전에 부르는 공통 예약 지점. 호출자는 범위 잠금을 먼저 잡는다. */
 export function reserveReviewCall(scope: ReviewBudgetScope, at: Date, budget = readReviewBudget(scope)) {
-  if (budget.status.exhausted) return { ...budget, callId: null };
   const callId = randomUUID();
   try {
     appendLedger(scope.ledgerTarget, { type: "call", at: at.toISOString(), target: scope.name, kind: scope.kind, call_id: callId });

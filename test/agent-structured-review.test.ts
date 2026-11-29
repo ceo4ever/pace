@@ -13,7 +13,7 @@ import { POST_BUNDLE_ITEMS, reviewCriteria } from "../src/agent/review-criteria.
 import { reviewBudgetScope } from "../src/agent/review-budget.ts";
 import type { ReviewBudgetScope } from "../src/agent/review-budget.ts";
 import { reviewHash } from "../src/project/pre-review.ts";
-import { assertPostBundlePrompt, evidenceReviewFixture, POST_REMOVED_SENTENCES, tempDir } from "./helpers.ts";
+import { assertPostReviewPrompt, evidenceReviewFixture, POST_REMOVED_SENTENCES, tempDir } from "./helpers.ts";
 
 const questions = {
   backlog: "이 백로그로 프로젝트에 착수하면 owner에게 다시 묻지 않고 합의한 목표까지 갈 수 있는가?",
@@ -54,13 +54,14 @@ function fixture(stage: "backlog" | "pre" | "post") {
   if (stage === "post") writeFileSync(contract, "합성 검토 기준\n");
   writeFileSync(target, stage === "post" ? diffOf("대상 1") : "대상 1\n");
   const prompts: string[] = [];
-  const verify = async (text: string) => {
+  const verify = async (response: string | ((prompt: string) => string)) => {
     const output: string[] = [];
     const executor: Executor = {
       agent: "codex", mode: "p",
       capabilities: { models: true, effort: true, systemPrompt: false, resume: false, writeAccess: true },
       async run(request) {
         prompts.push(request.prompt);
+        const text = typeof response === "string" ? response : response(request.prompt);
         return normalizeResult(request, { text: evidenceReviewFixture(request.prompt, text), provider: "openai" }, { durationMs: 1, enforcement: "fake" });
       },
     };
@@ -118,15 +119,15 @@ test("선택 재발 표지는 판정, 적용 등급 및 기존 검토 원장의 
   writeFileSync(old.contract, twoCriteria);
   writeFileSync(current.contract, twoCriteria);
   const rows = [
-    { ...flow, impact: "criterion", criterion: "RC-1" },
+    { ...flow, impact: "goal", criterion: null },
     { ...flow, id: "F2", impact: "goal", category: "implementation" },
     { ...flow, id: "F3", impact: "minor" },
     { ...flow, id: "F4", impact: "goal", reproduction: null },
   ];
   const hints = ["same_class", "superficial_fix", "same_class", "superficial_fix"];
   const withHints = rows.map((item, index) => ({ ...item, recurrence: hints[index] }));
-  const before = await old.verify(evidenceResponse(rows, completeEvidence));
-  const after = await current.verify(evidenceResponse(withHints, completeEvidence));
+  const before = await old.verify(evidenceResponse(rows, []));
+  const after = await current.verify(evidenceResponse(withHints, []));
   assert.equal(before.code, 0);
   assert.equal(after.code, 0);
   assert.deepEqual(after.output.review, before.output.review);
@@ -284,21 +285,43 @@ const twoCriteria = "## 기준\n| # | 완료 기준 |\n|---|---|\n| T-1 | 빈 �
 const BUNDLE_IDS = ["RA-1", "RA-2", "RA-3", "RA-4", "RB-1", "RB-2", "RB-3", "RB-4", "RC-1", "RC-2", "RC-3", "RC-4"];
 /** 구현 후 12항목 모두 따라가 본 경로가 있는 없음 */
 const completeEvidence = BUNDLE_IDS.map((id) => ({ id, state: "none", observation: `${id} 경로를 diff에서 따라가 확인했다` }));
-const withSecond = (row: unknown) => completeEvidence.map((item, index) => index === 1 ? row : item);
 const evidenceResponse = (findings: unknown[], criteria?: unknown, footer = "pass") => [
   "```pace-review", JSON.stringify({ version: 2, findings, ...(criteria === undefined ? {} : { criteria }) }), "```", footer,
 ].join("\n");
 
+test("P020 T03 F2: 사후 요청을 따른 TASK 기준 회귀는 blocking으로 기록된다", async () => {
+  const h = fixture("post");
+  writeFileSync(h.contract, twoCriteria);
+  const result = await h.verify((prompt) => {
+    assertPostReviewPrompt(prompt, twoCriteria, readFileSync(h.target, "utf8"));
+    const impactInstruction = prompt.split("\n").find((line) => line.startsWith("impact는 "));
+    assert.ok(impactInstruction);
+    const usesCriterion = impactInstruction.includes("criterion(수용 기준)");
+    return evidenceResponse([{
+      ...flow, impact: usesCriterion ? "criterion" : "goal", criterion: usesCriterion ? "T-1" : null,
+    }], [], "fail");
+  });
+  assert.equal(result.code, 0);
+  assert.equal(result.output.review.verdict, "fail");
+  assert.match(h.prompts[0]!, /합의한 동작의 회귀는 goal로 보고한다\. criterion은 항상 null로 둔다\./);
+  assert.equal(result.output.evidence_action, undefined);
+  const [row] = result.output.assessment.findings;
+  assert.deepEqual([row.impact, row.criterion, row.effective, row.reason], ["goal", null, "blocking", null]);
+  const recorded = readLedger(h.target).at(-1);
+  assert.ok(recorded?.type === "review");
+  assert.deepEqual([recorded.verdict, recorded.required_criteria], ["fail", []]);
+});
+
 test("T04는 재현이 있어도 영향이 작을 때 낮추고 합의 기준의 실제 연결을 확인한다", async () => {
   for (const [impact, criterion, reproduction, verdict, reason] of [
     ["minor", null, flow.reproduction, "pass", "minor_impact"],
-    ["criterion", "RC-1", flow.reproduction, "fail", null],
+    ["goal", null, flow.reproduction, "fail", null],
     ["criterion", "T-1", flow.reproduction, "unknown", "unknown_criterion"],
     ["goal", null, null, "pass", "missing_evidence"],
   ] as const) {
     const h = fixture("post");
     writeFileSync(h.contract, twoCriteria);
-    const result = await h.verify(evidenceResponse([{ ...flow, impact, criterion, reproduction }], completeEvidence));
+    const result = await h.verify(evidenceResponse([{ ...flow, impact, criterion, reproduction }], []));
     assert.equal(result.output.review.verdict, verdict);
     assert.deepEqual([result.output.assessment.findings[0].impact, result.output.assessment.findings[0].reason], [impact, reason]);
   }
@@ -313,7 +336,7 @@ test("T04는 안전 경로가 완전할 때만 직접 실행 없는 차단을 �
     const result = await h.verify(evidenceResponse([{
       ...flow, category: "state", impact: "data_loss", reproduction: null, scenario: null,
       location: field === "location" ? null : flow.location, safety_path: observed,
-    }], completeEvidence));
+    }], []));
     assert.equal(result.output.review.verdict, verdict);
     assert.equal(result.output.assessment.findings[0].effective, verdict === "fail" ? "blocking" : "unverified");
     if (verdict === "unknown") assert.deepEqual(result.output.evidence_action.gaps, ["safety_unverified"]);
@@ -321,35 +344,18 @@ test("T04는 안전 경로가 완전할 때만 직접 실행 없는 차단을 �
   }
 });
 
-test("T04는 빈 기준·미확인·누락·여분 ID로 증거의 pass를 만들지 않는다", async () => {
-  for (const [criteria, second] of [
-    [completeEvidence, "none"],
-    [withSecond({ id: "RA-2", state: "absent", observation: "기능을 호출할 수 없었다" }), "unverified"],
-    [withSecond({ id: "RA-2", state: "unverified", observation: null }), "unverified"],
-    [[completeEvidence[0]], "unverified"],
-    [undefined, "unverified"],
-    [withSecond({ id: "RA-2", state: "none", observation: " " }), "unverified"],
-    [[...completeEvidence, { id: "T-3", state: "none", observation: "정본에는 없는 항목" }], "none"],
-  ] as const) {
+test("사후 보고의 빈 기준 배열은 유효하고 누락·이전 점검표는 미확인이다", async () => {
+  for (const [criteria, verdict] of [[[], "pass"], [undefined, "unknown"], [completeEvidence, "unknown"]] as const) {
     const h = fixture("post");
     writeFileSync(h.contract, twoCriteria);
     const result = await h.verify(evidenceResponse([], criteria));
-    assert.deepEqual(result.output.assessment.evidence.criteria.slice(0, 2).map(({ id, state }: { id: string; state: string }) => [id, state]),
-      [["RA-1", criteria === undefined ? "unverified" : "none"], ["RA-2", second]]);
-    assert.equal(result.output.review.verdict, criteria === completeEvidence ? "pass" : "unknown");
-    if (criteria !== completeEvidence) {
+    assert.deepEqual(result.output.assessment.evidence.criteria, []);
+    assert.equal(result.output.review.verdict, verdict);
+    if (verdict === "unknown") {
       assert.equal(result.output.evidence_action.action, "collect_evidence");
       assert.equal(result.output.evidence_action.if_proceed_without_evidence, "A-3");
-      assert.equal(result.output.followup, undefined);
     }
   }
-
-  const unreadable = fixture("post");
-  writeFileSync(unreadable.contract, "- TASK 형식: v2\n## 목적\n계약 기재가 불충분하다\n");
-  const noBasis = await unreadable.verify(evidenceResponse([], []));
-  assert.equal(noBasis.output.review.verdict, "unknown");
-  // 구현 후 항목은 TASK 기준 표와 무관한 고정 12개다 — 답하지 않은 항목이 그대로 결손이다
-  assert.deepEqual(noBasis.output.evidence_action.gaps, BUNDLE_IDS);
 });
 
 test("T04 증거 보완은 같은 대상의 직전 기준별 상태를 이어서 스스로 재검토한다", async () => {
@@ -357,11 +363,11 @@ test("T04 증거 보완은 같은 대상의 직전 기준별 상태를 이어서
   writeFileSync(h.contract, twoCriteria);
   const incomplete = await h.verify(evidenceResponse([], [completeEvidence[0]]));
   assert.deepEqual([incomplete.output.review.verdict, incomplete.output.budget.rounds], ["unknown", 0]);
-  const completed = await h.verify(evidenceResponse([], completeEvidence));
+  const completed = await h.verify(evidenceResponse([], []));
   assert.equal(completed.output.review.verdict, "pass");
   assert.equal(completed.output.review.rereview_of, incomplete.output.review.record);
-  assert.match(h.prompts.at(-1)!, /직전 기준별 증거 상태\n.*RA-2.*unverified/);
-  assert.match(h.prompts.at(-1)!, /재검토와 수정 확인에서도 12항목 전체를 diff 전체에 대해 다시 답하고/);
+  assert.match(h.prompts.at(-1)!, /직전 기준별 증거 상태\n.*invalid_criterion/);
+  assert.match(h.prompts.at(-1)!, /직전 검토의 blocking 해소 여부/);
   assert.doesNotMatch(h.prompts.at(-1)!, /바뀐 증거와 그 영향만 새로 관측/);
   assert.deepEqual([completed.output.budget.calls, completed.output.budget.rounds], [2, 1]);
 });
@@ -369,7 +375,7 @@ test("T04 증거 보완은 같은 대상의 직전 기준별 상태를 이어서
 test("T04의 실제 A-3 제안과 승인 증거는 원래 미확인 기록을 바꾸지 않는다", async () => {
   const h = fixture("post");
   writeFileSync(h.contract, twoCriteria);
-  const result = await h.verify(evidenceResponse([], [completeEvidence[0]]));
+  const result = await h.verify(evidenceResponse([], null));
   const record = join(dirname(h.target), result.output.review.record);
   const original = readFileSync(record, "utf8");
   const proposal = join(dirname(h.target), "proposal.json");
@@ -381,15 +387,13 @@ test("T04의 실제 A-3 제안과 승인 증거는 원래 미확인 기록을 �
     return h.note(["--request-waiver", "weaken", "--choice", choice, "--file", proposal]);
   };
   assert.equal((await propose("없는 기준")).code, 2);
-  // 답하지 않은 11개 항목이 모두 결손이라 제안도 각각을 평가해야 한다
-  assert.equal((await propose("RA-2")).code, 2);
-  const request = await propose(...BUNDLE_IDS.slice(1));
+  const request = await propose("missing_criteria");
   assert.equal(request.output.followup.decision, "A-3");
   writeFileSync(owner, "합성 owner 결정의 영수증");
   const resultNote = await h.note(["--decision", "--by", "user", "--choice", choice, "--file", owner]);
   assert.equal(resultNote.output.entry.evidence, "evidence/owner.md");
   assert.equal(readFileSync(record, "utf8"), original);
-  assert.equal(JSON.parse(original).assessment.evidence.criteria[1].state, "unverified");
+  assert.equal(JSON.parse(original).assessment.evidence.issues[0], "missing_criteria");
 });
 
 test("T04의 고아·연결 기록은 원장 형식 표지와 증거 조건을 따라 구버전 pass로 승격되지 않는다", async () => {
@@ -414,7 +418,7 @@ test("T04의 고아·연결 기록은 원장 형식 표지와 증거 조건을 �
     });
     writeFileSync(ledgerPath(h.target), ledger.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
     writeFileSync(h.target, diffOf("현재 변경"));
-    const next = await h.verify(evidenceResponse([], completeEvidence));
+    const next = await h.verify(evidenceResponse([], []));
     if (orphan) {
       assert.match(next.output.recovered[0], /중단으로 원장에 복구/);
       assert.deepEqual([next.output.budget.calls, next.output.budget.rounds, next.output.review.rereview_of], [2, 1, null]);
@@ -437,7 +441,7 @@ test("T04는 버전 1 원장 기준점을 해석하고 현재 버전에서는 �
   writeFileSync(join(dirname(h.target), record), JSON.stringify({ review: { snapshot, hash, structured_stage: "post" }, result: { text } }));
   writeFileSync(ledgerPath(h.target), JSON.stringify({ type: "review", at: "2026-11-25", target: "impl.diff", kind: "goal",
     hash, record, verifier: "codex", provider: "openai", rereview_of: null, result_hash: textHash(text), verdict: "fail", structured_stage: "post" }) + "\n");
-  const current = await h.verify(evidenceResponse([], completeEvidence));
+  const current = await h.verify(evidenceResponse([], []));
   assert.equal(current.output.review.verdict, "pass");
   assert.equal(current.output.review.rereview_of, record);
   assert.equal(current.output.budget.rounds, 2);
@@ -447,14 +451,14 @@ test("T04는 버전 1 원장 기준점을 해석하고 현재 버전에서는 �
 test("T04는 형식 전체나 안전 판단이 미확인인 첫 응답을 범위 재검토 기준점으로 쓰지 않는다", async () => {
   const responses = [
     "형식 없는 응답\npass",
-    evidenceResponse([{ ...flow, category: "boundary", impact: "security", reproduction: null }], completeEvidence),
+    evidenceResponse([{ ...flow, category: "boundary", impact: "security", reproduction: null }], []),
   ];
   for (const response of responses) {
     const h = fixture("post");
     writeFileSync(h.contract, twoCriteria);
     const first = await h.verify(response);
     assert.equal(first.output.review.verdict, "unknown");
-    const next = await h.verify(evidenceResponse([], completeEvidence));
+    const next = await h.verify(evidenceResponse([], []));
     assert.equal(next.output.review.verdict, "pass");
     assert.equal(next.output.review.rereview_of, null);
     assert.match(h.prompts.at(-1)!, /지금은 구현 후 묶음 점검이다/);
@@ -497,7 +501,7 @@ test("T04는 A-1 계약 변경 뒤 과거 증거 미확인을 건너뛰고 전�
     offsets: { "evidence/TASK.md": readLedger(h.target).length },
   };
   writeFileSync(join(root, "REVIEW-FOLLOWUPS.jsonl"), JSON.stringify(reset) + "\n");
-  const changed = await h.verify(evidenceResponse([], completeEvidence));
+  const changed = await h.verify(evidenceResponse([], []));
   assert.equal(changed.output.review.verdict, "pass");
   assert.equal(changed.output.review.rereview_of, null);
   assert.match(h.prompts.at(-1)!, /지금은 구현 후 묶음 점검이다/);
@@ -601,17 +605,13 @@ const bundleRows = (state: (id: string) => object = () => ({})) =>
 const bundleAnswer = (findings: unknown[], criteria: unknown) =>
   ["```pace-review", JSON.stringify({ version: 2, findings, criteria }), "```", "pass"].join("\n");
 
-test("P017 T02 S-1: 구현 후 필수 항목은 고정 12개 점검 항목이고 TASK 줄 값이 필요·생략이어도 같다", () => {
+test("P017 T02 S-1: 구현 후 요청은 TASK 줄 값이 필요·생략이어도 필수 기능 검토를 요청한다", () => {
   const prompts = ["필요 — 흐름이 바뀐다", "생략 — 문구만"].map((declaration) => {
     const task = bundleTask(declaration);
     const scope = postScope(task);
     assert.equal(scope.stage, "post");
     const criteria = reviewCriteria(scope, bundleDiff);
-    assert.deepEqual(criteria.map(({ id }) => id), BUNDLE_IDS);
-    assert.deepEqual(criteria, [...POST_BUNDLE_ITEMS]);
-    for (const { id } of criteria) {
-      assert.doesNotMatch(id, /^(?:T|A|B|C)-/);
-    }
+    assert.deepEqual(criteria, []);
     const prompt = buildVerifyPrompt("상위 목적", "evidence/impl.diff", bundleDiff, "goal", undefined, "post", undefined, criteria, false, undefined, task);
     assert.match(prompt, /^- boundary: 경계\(A\)/m);
     assert.match(prompt, /^- state: 상태\(B\)/m);
@@ -688,9 +688,9 @@ test("P017 T02 S-3: 인수 사례 T06 R1 — 교착은 흐름, 소급 변경은 
   }
 });
 
-test("P017 T02 S-4: 구현 후 프롬프트는 모든 모드에서 TASK·diff·12항목 전체를 싣고 main의 7문장이 없다", () => {
+test("P017 T02 S-4: 구현 후 프롬프트는 모든 모드에서 TASK·diff와 실제 경로·피해를 요청한다", () => {
   const task = bundleTask("필요 — 흐름이 바뀐다");
-  const criteria = [...POST_BUNDLE_ITEMS];
+  const criteria: [] = [];
   const previous = { previousText: "F1 [blocking] src/output.ts:12 — 재현\nfail", diff: "- 이전\n+ 지금" };
   const modes = {
     first: buildVerifyPrompt("상위 목적", "evidence/impl.diff", bundleDiff, "goal", undefined, "post", undefined, criteria, false, undefined, task),
@@ -700,11 +700,11 @@ test("P017 T02 S-4: 구현 후 프롬프트는 모든 모드에서 TASK·diff·1
       "수정 확인의 지적은 F1의 원래 위치 src/output.ts:12이다. 해소 여부와 수정 영향(저장 경로)을 함께 판정한다.", criteria, false, undefined, task),
   };
   for (const [mode, prompt] of Object.entries(modes)) {
-    assertPostBundlePrompt(prompt, task, bundleDiff);
-    assert.ok(prompt.includes("재검토와 수정 확인에서도 12항목 전체를 diff 전체에 대해 다시 답하고"), mode);
+    assertPostReviewPrompt(prompt, task, bundleDiff);
+    assert.ok(prompt.includes("같은 부류의 지적"), mode);
   }
   assert.match(modes.first, /지금은 구현 후 묶음 점검이다/);
-  assert.match(modes.rereview, /직전 검토의 blocking 각각이 해소됐는지도 답한다/);
+  assert.match(modes.rereview, /직전 검토의 blocking 해소 여부/);
   assert.match(modes.focused, /수정 확인의 지적은 F1/);
   // 사전 단계는 그대로 1단계·범위 문장을 쓴다(음성 대조: 사후 분기가 단계 밖으로 새면 실패)
   const pre = buildVerifyPrompt("상위 목적", "TASK.md", "## 기준\n| T-1 | 결과 |\n", "task", previous, "pre", undefined, [{ id: "T-1", text: "결과" }]);
@@ -715,9 +715,12 @@ test("P017 T02 S-4: 구현 후 프롬프트는 모든 모드에서 TASK·diff·1
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
-/** P018 T03의 의도한 문장 변경만 되돌린다 — 나머지 바이트는 그대로여야 한다. */
+/** P018 T03와 P020 T03의 의도한 문장 변경만 되돌린다 — 나머지 바이트는 그대로여야 한다. */
 function beforeP018T03(prompt: string): string {
   const pairs: [string, string][] = [
+    ["필수 기능에 집중하고 같은 부류의 지적은 영향받는 위치를 한 번에 보고한다. 지적마다 실제로 닿는 경로와 피해를 적는다.\n", ""],
+    ["계획이 상위 목적에 필요한 기능과 안전을 검증할 수 있는지 판단한다. 빠진 검증이 있으면 계약에서 영향을 받는 실제 경로와 예상 피해를 적는다.", "목적·범위·기준이 관찰 가능한지와 접근의 위험·누락을 본다. 구현 전이므로 구현 결과는 요구하지 않는다."],
+    ["location에는 파일:줄을, scenario에는 실제 피해와 실패 조건을, reproduction에는 진입점부터 피해까지 닿는 실제 경로 또는 재현 수단을 쓴다.", "location에는 파일:줄을, scenario에는 실패 조건을, reproduction에는 재현 수단을 쓴다."],
     ["합의한 동작의 회귀는 해당 목적 또는 기준의 영향으로 판단한다.\n안전 쪽 과잉 거부(정상 입력을 막는 쪽)와 실제 사용 경로에서 닿지 않는 입력에만 기대는 지적은 minor다.",
       "합의한 동작의 회귀와 검출력 없는 필수 시험은 해당 목적 또는 기준의 영향으로 판단한다."],
     ["- observable: 완료 기준과 관측 방법이 명확한가\n", "- observable: 완료 기준과 관측 방법이 명확한가\n- detection: 시험이 결함에서 실패하는가\n"],
@@ -747,7 +750,7 @@ test("P017 T02 S-6: 백로그·사전·scope 없는 프롬프트와 review-admis
     generalRereview: buildVerifyPrompt("상위 목적", "notes.md", "일반 산출물\n", "goal", rereview),
     generalTask: buildVerifyPrompt("상위 목적", "plan.md", "계획\n", "task"),
   };
-  // P018 T03 changes only the pre questions and the shared impact line; undoing exactly those sentences must give the old bytes.
+  // Undo the approved prompt changes to compare the earlier baseline byte for byte.
   assert.deepEqual(Object.fromEntries(Object.entries(prompts).map(([key, value]) => [key, sha(beforeP018T03(value))])), {
     backlog: "866de7f202abb8d2ff4d4e5cdf41ed4de81666c94f7e9085b6939fc5559ca600",
     backlogRereview: "01b8a6b02dc87594df1dbe318e91423e6f08156dc51af327b3ad96cdaf6b8f79",
@@ -815,13 +818,13 @@ test("P018 T03 S-1: 사전 검토의 조립 지시문과 역할 접두부는 검
     assert.deepEqual(mentions.filter((line) => line !== P018_T03.handoff && line !== P018_T03.definition), [], `${name}: 검출력 언급은 고정 문장뿐`);
     if (name !== "noCriteria") assert.ok(prompt.split("\n").includes(P018_T03.observation), `${name}: 관측 지시`);
   }
-  assert.ok(assembled.first!.split("\n").includes(P018_T03.instruction));
-  assert.ok(reviewer.split("\n").includes(P018_T03.definition));
+  assert.match(assembled.first!, /계획이 상위 목적에 필요한 기능과 안전을 검증/);
+  assert.match(reviewer, /사전에는 계획이 목적과 필수 기능을 증명/);
   // Negative controls: attached material is kept verbatim; post review and tester keep their detection checks.
   assert.ok(assembled.rereview!.includes(previousText));
   const post = buildVerifyPrompt("중립 목적", "post-review-diff.md", "diff --git a/x b/x\n", "goal", undefined, "post", undefined, POST_BUNDLE_ITEMS);
   assert.ok(post.includes("- [점검 항목 RC-4] 흐름(C): 시험이 덮지 않은 분기 조합"));
-  assert.match(memberBody("pace-tester"), /검출/);
+  assert.match(memberBody("pace-tester"), /계약 위반과 회귀를 잡는지/);
 });
 
 test("P018 T03 S-2: 기준이 있는 모든 단계의 impact 지시는 회귀 문장과 minor 정의를 담는다", () => {

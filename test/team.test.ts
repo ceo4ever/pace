@@ -188,7 +188,7 @@ test("역할 공통 지시 갱신은 원본 지문을 유지하고 두 호스트
   const source = join(root, ".pace/team/agents/builder.md");
   const common = readFileSync(new URL("../templates/team/common.md", import.meta.url), "utf8");
   const originalLine = "완료 보고에는 수행 내용·검증 근거·남은 일을 기록한다.";
-  const original = readFileSync(source, "utf8").replace("## 도구 안내", `${originalLine}\n\n## 도구 안내`);
+  const original = readFileSync(source, "utf8") + `\n## 맞춤 보고\n\n${originalLine}\n`;
   writeFileSync(source, original);
   assert.equal(run("team", "sync").status, 0);
   const destinations = [".claude/agents/builder.md", ".codex/agents/builder.toml"].map((path) => join(root, path));
@@ -197,7 +197,7 @@ test("역할 공통 지시 갱신은 원본 지문을 유지하고 두 호스트
   const installed = tempDir("pace-team-update-");
   for (const path of ["src", "bin", "templates", "package.json"]) cpSync(new URL(`../${path}`, import.meta.url), join(installed, path), { recursive: true });
   const updated = "공통 갱신 식별 문장";
-  writeFileSync(join(installed, "templates/team/common.md"), common.replace(originalLine, "") + "\n" + updated + "\n");
+  writeFileSync(join(installed, "templates/team/common.md"), common.replace("완료 보고에는 수행 내용·검증 근거·남은 일을 담는다.", updated));
   const next = (...args: string[]) => spawnSync(process.execPath, [join(installed, "bin/pace.ts"), "team", "sync", ...args], {
     cwd: root, env: { ...sessionFreeEnv(), PACE_HOME: home }, encoding: "utf8", timeout: 15000,
   });
@@ -316,13 +316,13 @@ test("team: CRLF 원본/생성물과 다른 위치에서도 입력이 같으면 
   assert.equal(runPace(["team", "list"], { cwd: sub, home: copy.home }).status, 0);
 });
 
-test("team schema: 필수/중복/타입/이름/절을 검증하고 설명은 첫 문단 500 코드포인트다", () => {
+test("team schema: 필수/중복/타입/이름과 빈 본문을 검증하고 설명은 첫 문단 500 코드포인트다", () => {
   const { root, run } = fixture();
   assert.equal(run("team", "new", "schema", "--role", "lead").status, 0);
   const source = readFileSync(join(root, ".pace/team/agents/schema.md"), "utf8");
   const member = parseTeamSource(source, "schema");
   assert.deepEqual([member.role, member.stage, member.tier, member.resources, member.tools], ["lead", [], "high", [], []]);
-  assert.match(teamRoleInstructions(member, roleContext(root, "schema")), /결정 요청에는 요청 내용·결정 주체·근거·선택지/);
+  assert.match(teamRoleInstructions(member, roleContext(root, "schema")), /결정 주체·근거·선택지·추천/);
   for (const invalid of [
     source.replace("role: lead", "role: nope"), source.replace("tier: high", "tier: standard"),
     source.replace("name: schema", "name: other"), source.replace("role: lead", "role: lead\nrole: maker"),
@@ -331,8 +331,7 @@ test("team schema: 필수/중복/타입/이름/절을 검증하고 설명은 첫
     source.replace("stage: []", "stage: [[nested]]"), source.replace("stage: []", "stage: [true]"),
     source.replace("tools: []", "tools:\n  - \"unclosed"), source.replace("tools: []", "tools:\n  - [nested]"),
     source.replace("tools: []\n", ""), source.replace("role: lead", "role: lead\ninvalid line"),
-    source.replace("## 인계·결정 요청·완료 보고", "## 보고"), source.replace("## 도구 안내", "## 안내"),
-    source + "\n## 맡는 일\n중복\n", source + "\u0000", source + "\rbare", source + "\ud800", source + "x".repeat(65536),
+    source.slice(0, source.indexOf("\n---\n", 4) + 5), source + "\u0000", source + "\rbare", source + "\ud800", source + "x".repeat(65536),
   ]) assert.throws(() => parseTeamSource(invalid, "schema"));
   assert.throws(() => parseTeamSource(source, "../schema"));
   const description = teamDescription({ ...member, stage: ["설계"], body: "## 맡는 일\n\n" + "😀".repeat(600) + "\n\n둘째 문단" });
@@ -573,48 +572,41 @@ test("worker show: 등급 파일 손상 시에도 기존 설정·유효값을 JS
   assert.equal(readFileSync(join(home, "worker-settings.json"), "utf8"), base);
 });
 
-test("team 실행 전 대조: 네 역할·두 생성물에 고정 책임을 보존하고 약화·예시·누락은 오류2다", () => {
+test("team 실행 전 대조는 두 호스트가 공유하고 원본 본문은 저장소가 정한다", () => {
   const { root, run } = fixture();
-  const rule = "위임을 받으면 실행 전에 지시가 근거(사용자 원문·확인된 해석 또는 계약)와 같은 범위인지 대조한다. 범위가 달라졌거나 근거가 불명확하면 실행을 보류하고 결정 요청 형식(결정 주체·근거·선택지)으로 올린다. 미확인 해석을 승인된 것으로 바꾸지 않는다.";
+  const rule = "실행 전에 사용자 원문·확정 해석·계약에서 위임의 근거와 범위를 확인한다.";
+  const boundary = "워크트리에서는 푸시·배포·삭제·외부 전송을 수행하지 않으며, 필요한 조치는 허브 PM에게 인계한다.";
   for (const role of ["lead", "maker", "reviewer", "coordinator"]) {
     assert.equal(run("team", "new", role, "--role", role).status, 0);
-    const text = readFileSync(join(root, `.pace/team/agents/${role}.md`), "utf8");
-    assert.equal(text.includes(rule), true, role);
-    assert.match(text, /실행 전 대조에서 보류한 요청도 이 결정 요청 형식으로 올린다/);
+    const source = readFileSync(join(root, `.pace/team/agents/${role}.md`), "utf8");
+    assert.ok(!source.includes(rule), role);
   }
   assert.equal(run("team", "sync").status, 0);
   for (const role of ["lead", "maker", "reviewer", "coordinator"]) {
     const claude = readFileSync(join(root, `.claude/agents/${role}.md`), "utf8");
     const toml = readFileSync(join(root, `.codex/agents/${role}.toml`), "utf8");
-    const instructions = JSON.parse(toml.split("\n").find((line) => line.startsWith("developer_instructions = "))!.slice("developer_instructions = ".length));
-    assert.equal(claude.includes(rule), true);
-    assert.equal(instructions.includes(rule), true);
+    for (const generated of [claude, toml]) {
+      assert.ok(generated.includes(rule), role);
+      assert.equal(generated.split(boundary).length - 1, 1, role);
+    }
   }
   const path = join(root, ".pace/team/agents/maker.md"), source = readFileSync(path, "utf8");
-  const generated = readFileSync(join(root, ".codex/agents/maker.toml"), "utf8");
-  const weakened = ["해당 없음", `    ${rule}`, `\t${rule}`, `<!--\n${rule}\n-->`, `\`\`\`text\n\n${rule}\n\n\`\`\``, `> ${rule}`, `"${rule}"`,
-    ...["사용자 원문", "확인된 해석", "계약", "범위가 달라졌거나", "근거가 불명확하면", "실행을 보류하고", "결정 요청 형식(결정 주체·근거·선택지)", "미확인 해석을 승인된 것으로 바꾸지 않는다."].map((part) => rule.replace(part, ""))];
-  for (const replacement of weakened) {
-    writeFileSync(path, source.replace(rule, replacement));
-    const result = run("team", "sync", "--check", "--json");
-    assert.equal(result.status, 2, replacement);
-    const error = JSON.parse(result.stdout).error;
-    assert.match(error, /계약 v1/);
-    assert.equal(error.includes(rule), true, "기존 맞춤 내용 보존·갱신을 위한 기대 문장을 안내한다");
-    assert.equal(readFileSync(join(root, ".codex/agents/maker.toml"), "utf8"), generated);
-  }
-  writeFileSync(path, source + "\n## 실행 전 대조\n다른 책임\n");
-  assert.equal(run("team", "sync", "--check").status, 2);
-  writeFileSync(path, source.replace("## 실행 전 대조", "## 다른 절"));
-  assert.equal(run("team", "list").status, 2);
-  writeFileSync(path, source.replace(rule, rule.replace("대조한다. ", "대조한다.\n\n")));
-  assert.equal(run("team", "sync").status, 0, "공백·줄바꿈 정규화는 허용한다");
-  writeFileSync(path, source.replace(rule, rule.replace("대조한다. ", "대조한다.\n    ")));
-  assert.equal(run("team", "sync").status, 0, "일반 문단의 이어지는 줄 들여쓰기는 허용한다");
+  const header = source.slice(0, source.indexOf("\n---\n", 4) + 5);
+  writeFileSync(path, header + "\n<!-- 빈 역할 -->\n");
+  assert.equal(run("team", "sync", "--check", "--json").status, 2);
+  writeFileSync(path, header + "\n배정된 산출물과 검증 결과를 돌려준다.\n");
+  assert.equal(run("team", "list").status, 0);
+  assert.equal(run("team", "sync").status, 0);
+  assert.equal(run("team", "sync", "--check").status, 0);
 });
 
-test("이전 책임 문단의 호칭은 의미를 보존해 읽고 새 사람 식별자는 owner로 유지한다", () => {
-  const f = fixture(); assert.equal(f.run("team", "new", "builder", "--role", "maker").status, 0);
-  const file = join(f.root, ".pace/team/agents/builder.md"), current = readFileSync(file, "utf8"); for (const phrase of ["캡틴 원문", "캡틴\n원문", "캡틴\n\n원문"]) { writeFileSync(file, current.replace("사용자 원문", phrase)); assert.equal(loadTeamMember(f.root, "builder").name, "builder"); assert.equal(f.run("team", "list").status, 0); }
-  writeFileSync(file, current.replace("사용자 원문·확인된 해석 또는 계약", "사용자 원문")); assert.throws(() => loadTeamMember(f.root, "builder"), /실행 전 대조/);
+test("기존 맞춤 원본의 이전 책임 문구도 읽고 그대로 동기화한다", () => {
+  const f = fixture();
+  assert.equal(f.run("team", "new", "builder", "--role", "maker").status, 0);
+  const file = join(f.root, ".pace/team/agents/builder.md");
+  const previous = readFileSync(file, "utf8") + "\n## 실행 전 대조\n캡틴 원문과 저장소 계약을 대조한다.\n";
+  writeFileSync(file, previous);
+  assert.ok(loadTeamMember(f.root, "builder").body.includes("캡틴 원문"));
+  assert.equal(f.run("team", "sync").status, 0);
+  assert.equal(readFileSync(file, "utf8"), previous);
 });

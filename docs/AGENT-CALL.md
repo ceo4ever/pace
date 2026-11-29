@@ -18,17 +18,27 @@
 | 확인할 동작 | 구현 |
 |---|---|
 | 단계별 질문, 관측 근거, 적용 등급과 판정 | `verify.ts`, `review-criteria.ts`, `structured-review.ts` |
-| 직전 기록 선택, 새 호출과 중단 복구, 호출과 유효 판정 한도 | `review-log.ts`, `review-budget.ts`, `review-admission.ts`, `review-recovery.ts` |
+| 직전 기록 선택, 새 호출과 중단 복구, 호출과 유효 판정의 알림 문턱 | `review-log.ts`, `review-budget.ts`, `review-admission.ts`, `review-recovery.ts` |
 | 소진·공동 검토·한정 확인·상위 검토·사용자 결정의 상태 및 근거 | `verify-cli.ts`, `review-followup.ts` |
 | 사전 검토의 허가와 실제 Git 후보 | `src/project/pre-review.ts`, `review-permission.ts`, `harness.ts` |
 
-구현 후 단계는 TASK와 구현 diff를 받아 세 묶음 12항목(`RA`·`RB`·`RC`)을 묻는다. 대상은 첫 비공백 줄이 `diff --git `이고 헝크가 있는 diff여야 하며, 비-diff는 예약 전에 거부한다(문서·결과물 확인은 tester 경로). 같은 대상·같은 해시의 fail 재요청도 예약 전에 거부하되 owner 결정 회차는 허용한다.
+사전 검토는 TASK의 증명 범위·판정 주체, 기준의 관측 방법, 구현 후 리뷰어 필요 여부를 계획과 대조한다. 구현 후 검토는 TASK와 구현 diff에서 필수 기능의 결함, 합의 밖 변경, 보안·데이터 손실·되돌리기 어려운 피해를 본다. 경계에서 누가 어떤 입력으로 닿는지, 상태에서 무엇을 바꾸고 어떤 기록을 남기는지, 실행 순서가 어긋나거나 중간에 실패하면 결과가 어떻게 되는지 묻는다. 사후 요청의 `pace-review` 응답은 `criteria: []`와 `findings`를 사용한다. 기존 사후 원장의 `RA`·`RB`·`RC` 항목은 당시 기준으로 판독한다.
+
+검토자는 같은 부류의 지적에 해당하는 위치를 모아 보고하고, 각 지적에 파일과 줄, 실패 조건, 실제 영향 경로와 피해를 적는다. 안전상 직접 실행하기 어려운 경우에는 입력·도달 지점·결과를 `safety_path`에 적어 재현을 대신할 수 있다. 도구는 유효한 blocking이 있으면 fail로, 판정에 필요한 안전 근거가 부족하면 미확인으로 계산한다. 재검토에는 선택된 직전 검토 원문과 바뀐 줄이 포함된다. 사후 재검토는 직전 blocking의 해소와 수정 영향 경로를 확인한다.
+
+태스크·백로그의 일반 검토는 단계별 유효 판정 2회 또는 호출 4회에 닿은 뒤의 재요청에서 `warning`과 `followup`을 반환하면서 실행을 시도한다. 선택된 직전 fail 기록의 대상과 해시가 같을 때도 `warning`을 내고 재검토한다. 실행 결과에는 새 판정과 기록 경로가 내려오며, 같은 해시는 그대로 기록되고 `rereview_of`로 직전 기록을 잇는다. 실행과 판정 기록이 완료되면 종료는 0이며 pass·fail·미확인은 `review.verdict`로 확인한다.
+
+사후 대상은 첫 비공백 줄이 `diff --git `이고 헝크 머리가 있는 구현 diff여야 한다. 형식이 맞지 않으면 호출 예약 전에 종료 2로 거부한다. 대상·출력 경로와 원장 무결성 검사는 실행 전에 적용한다. owner 결정 대기, 승인 회차 소진, 적용 중인 상위 검토 상태에 유효한 재검증 경로가 없으면 호출을 보류하고 종료 16과 후속 조치를 반환한다.
 
 다음 조치는 명령 출력의 `followup`·`escalation`과 [독립 리뷰어](../skills/pace-project-dev/references/reviewer.md#반복-실패-진단과-사용자-결정)를 따른다. 재검증은 기존 기준으로 진행한다. 출력의 상태 표지와 owner에게 올릴 결정의 범위는 [결정 권한](../skills/pace-project-dev/references/decision-rights.md#실행-전-승인-확인)을 참고한다.
 
 실행된 실패 기록이 검토 도구 오류로 무효라면 `review-note --void`를 사용한다. 명령 출력에서 적용할 상태와 대상, 근거를 확인한다.
 
 태스크·백로그에서 도구의 검증 예외 요청을 열 때는 `review-note --request-waiver skip|weaken`으로 열고 `followup`을 확인한다. 해당 요청의 owner 승인 원문은 현재 대상·해시·선택지와 대조한 뒤 `review-note --decision --by user`로 연결한다. 재검토를 재개하는 결정에는 `--resume`(1회) 또는 승인 회차의 `--rounds <회차>`를 함께 기록한다. 합격 판정은 그 뒤 실제 검토 결과로 확인한다.
+
+### 독립 테스터
+
+테스터는 별도 요청으로 TASK 기준과 필수 기능을 대상 버전에서 실행해 판정한다. 워크트리 PM이 대상 버전, 계약·산출물 위치와 검증 범위를 요청 파일에 담아 `pace agent run --agent <도구> --mode p --prompt-file <요청> --call-agent <tester> --call-scope <P###> --call-task <T##>`에 전달하거나 호스트의 별도 세션으로 부른다. 문서·결과물의 기준 충족과 시험이 계약 위반·회귀를 잡는지도 이 경로에서 확인한다. 격리 환경·임시 `PACE_HOME`, 명령·종료 코드, 관측과 미실행 항목을 결과로 받는다. [테스터 호출](../skills/pace-project-dev/references/tester.md)
 
 ### 사전 검토 기록
 

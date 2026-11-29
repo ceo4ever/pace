@@ -109,7 +109,7 @@ test("구현 전 TASK 사전 검토(kind task)는 TASK.md를 결과물로 읽게
   assert.match(task, /TASK\.md\(목적·기준·테스트 표·접근\)가 검토할 결과물/);
   assert.match(task, /독립성 위반이 아니다/);
   assert.match(task, /이전 지적과 그 대응 문서는 받거나 읽지 않는다/);
-  assert.match(task, /목적·범위·기준이 관찰 가능한지와 접근의 위험·누락을 본다/);
+  assert.match(task, /계획이 상위 목적에 필요한 기능과 안전을 검증할 수 있는지 판단한다/);
   assert.doesNotMatch(task, /검출력/);
   assert.ok(task.indexOf("목적") < task.indexOf("본문"));
 });

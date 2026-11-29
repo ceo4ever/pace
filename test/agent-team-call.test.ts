@@ -10,7 +10,7 @@ import { buildVerifyPrompt } from "../src/agent/verify.ts";
 import { parseAgentCall, type AgentCall } from "../src/project/agent-calls.ts";
 import { parseTeamSource } from "../src/team/model.ts";
 import { createTeamMember } from "../src/team/store.ts";
-import { runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
+import { assertPostReviewPrompt, runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
 
 // P018 T02: `--call-agent` applies the member — definition body and tier model·effort — and the ledger records the fingerprint.
 const POSIX = { skip: process.platform === "win32" ? "POSIX 가짜 실행기 fixture" : false };
@@ -47,7 +47,7 @@ function claudeArgs(seen: Seen, expected: { model?: string; effort?: string }): 
   assert.deepEqual(values(seen.argv, "--effort"), expected.effort === undefined ? [] : [expected.effort]);
 }
 
-function fixture(options: { linked?: boolean } = {}) {
+function fixture(options: { linked?: boolean; actualRoles?: boolean } = {}) {
   const cwd = tempDir("pace-team-call-repo-"), home = tempDir("pace-team-call-home-"), bin = tempDir("pace-team-call-bin-");
   const log = join(home, "executor-log.jsonl");
   const git = (...args: string[]) => {
@@ -63,6 +63,10 @@ function fixture(options: { linked?: boolean } = {}) {
   const artifact = join(project, "fixture.md");
   writeFileSync(artifact, "synthetic artifact\n");
   for (const [name, role] of MEMBERS) createTeamMember(cwd, name, role);
+  if (options.actualRoles) for (const name of ["pace-reviewer", "pace-tester"]) {
+    const path = `.pace/team/agents/${name}.md`;
+    writeFileSync(join(cwd, path), readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
+  }
   git("add", "--all"); git("commit", "-qm", "fixture");
   writeFileSync(join(home, "worker-tiers.json"), JSON.stringify(TIERS));
   // A linked owner worktree whose member definitions differ from main's (same names, other body and fingerprint).
@@ -134,7 +138,7 @@ test("run과 verify가 현재 역할의 메모리를 읽고 다른 역할의 메
 });
 
 test("P018 T02 S-1: run은 구성원 정의 본문과 그 등급 model·effort를 싣고 명시값이 필드별로 이긴다", POSIX, () => {
-  const f = fixture();
+  const f = fixture({ actualRoles: true });
   const tester = f.member("pace-tester"), maker = f.member("pace-implementer");
   let calls = 0;
   const call = (agent: string, name: string, ...extra: string[]) => {
@@ -143,9 +147,16 @@ test("P018 T02 S-1: run은 구성원 정의 본문과 그 등급 model·effort�
     assert.equal(f.seen().length, calls += 1, "호출 1회에 실행기 1회");
     return f.seen().at(-1)!;
   };
-  let seen = call("codex", "pace-tester");
+  const promptFile = join(f.home, "tester-request.md");
+  writeFileSync(promptFile, INPUT);
+  const testerRun = f.run(["agent", "run", "--agent", "codex", "--mode", "p", "--call-agent", "pace-tester", "--prompt-file", promptFile, ...scope]);
+  assert.equal(testerRun.status, 0, testerRun.stderr || testerRun.stdout);
+  assert.equal(f.seen().length, calls += 1);
+  let seen = f.seen().at(-1)!;
   assert.equal(seen.stdin, withBody(tester.body, INPUT), "Codex 입력은 정의 본문 + 빈 줄 + 요청 전체");
   assert.equal(seen.system, null);
+  assert.match(seen.stdin, /필수 기능.*실행 증거/);
+  assert.match(seen.stdin, /같은 부류.*영향 경로와 실제 피해/);
   codexArgs(seen, { model: "codex-high-fixture", effort: "high" });
   let row = f.rows().at(-1)!;
   assert.deepEqual([row.agent, row.engine, row.route, row.status, row.task, row.definition], ["pace-tester", "codex", "p", "completed", "T01", tester.hash]);
@@ -181,14 +192,14 @@ test("P018 T02 S-1: run은 구성원 정의 본문과 그 등급 model·effort�
 
 test("P018 T02 S-2: verify는 시도마다 reviewer 정의 본문 + 도구 프롬프트 전체와 실행기별 등급을 싣는다", POSIX, () => {
   // Plain verify: an independent expectation for the tool prompt and options.
-  let f = fixture();
+  let f = fixture({ actualRoles: true });
   const plain = f.run(verifyArgs(f.artifact));
   assert.equal(plain.status, 0, plain.stderr || plain.stdout);
   assert.equal(f.seen().length, 1);
   assert.equal(f.seen()[0]!.stdin, f.toolPrompt(), "--call-agent 없는 verify는 도구 프롬프트 그대로");
   codexArgs(f.seen()[0]!, {});
 
-  f = fixture();
+  f = fixture({ actualRoles: true });
   let reviewer = f.member("pace-reviewer");
   const first = f.run(verifyArgs(f.artifact, "--call-agent", "pace-reviewer"));
   assert.equal(first.status, 0, first.stderr || first.stdout);
@@ -199,7 +210,7 @@ test("P018 T02 S-2: verify는 시도마다 reviewer 정의 본문 + 도구 프�
   assert.deepEqual([linked.agent, linked.engine, linked.route, linked.status, linked.definition], ["pace-reviewer", "codex", "verify", "completed", reviewer.hash]);
   assert.deepEqual(linked.effort.requested, { value: "high", source: "requested" });
 
-  f = fixture();
+  f = fixture({ actualRoles: true });
   reviewer = f.member("pace-reviewer");
   const explicit = f.run(verifyArgs(f.artifact, "--model", "explicit-model", "--call-agent", "pace-reviewer"));
   assert.equal(explicit.status, 0, explicit.stderr || explicit.stdout);
@@ -208,7 +219,7 @@ test("P018 T02 S-2: verify는 시도마다 reviewer 정의 본문 + 도구 프�
 
   // Same-provider fallback: the failed cross attempt (Claude) and the replacement (Codex) each carry the member and their own tier.
   for (const model of [undefined, "explicit-model"]) {
-    f = fixture();
+    f = fixture({ actualRoles: true });
     reviewer = f.member("pace-reviewer");
     f.cli("claude", 'console.log("synthetic invalid stream");');
     const fallback = f.run(["agent", "verify", "--target", f.artifact, "--author-agent", "codex", "--purpose", PURPOSE, "--allow-same-provider",
@@ -228,7 +239,7 @@ test("P018 T02 S-2: verify는 시도마다 reviewer 정의 본문 + 도구 프�
   // Post-implementation review (tester round 3): the task's post-review-diff.md gets the structured post prompt —
   // question block, 12 criteria, TASK contract — whole, with and without the member.
   for (const member of [false, true]) {
-    f = fixture();
+    f = fixture({ actualRoles: true });
     const target = join(f.task, "evidence", "post-review-diff.md");
     const diff = "diff --git a/src/example.ts b/src/example.ts\n--- a/src/example.ts\n+++ b/src/example.ts\n@@ -1 +1 @@\n-old\n+new\n";
     mkdirSync(dirname(target), { recursive: true });
@@ -238,8 +249,7 @@ test("P018 T02 S-2: verify는 시도마다 reviewer 정의 본문 + 도구 프�
     const expected = buildVerifyPrompt(PURPOSE, realpathSync(target), diff, "goal", undefined, "post", undefined,
       reviewCriteria(scopeOfTarget, diff), false, undefined, readFileSync(join(f.task, "TASK.md"), "utf8"));
     assert.match(expected, /## 묻는 것\n이 변경을 내보내도 되는가\?\n- boundary: /, "기대값이 구현 후 질문 묶음을 담는다");
-    const reply = "```pace-review\n" + JSON.stringify({ version: 2, findings: [], criteria: ["RA", "RB", "RC"].flatMap((group) =>
-      [1, 2, 3, 4].map((n) => ({ id: `${group}-${n}`, state: "none", observation: "fixture.ts:1에서 실행 경로를 확인했다" }))) }) + "\n```\npass\n";
+    const reply = "```pace-review\n" + JSON.stringify({ version: 2, findings: [], criteria: [] }) + "\n```\npass\n";
     const host = "OpenAI Codex\n--------\nmodel: codex-high-fixture\nprovider: openai\nsandbox: read-only\nreasoning effort: high\n--------\nuser\nfixture\n\ncodex\n" + reply + "tokens used\n18\n";
     f.cli("codex", `process.stdout.write(${JSON.stringify(reply)});process.stderr.write(${JSON.stringify(host)});`);
     const post = f.run(verifyArgs(target, ...(member ? ["--call-agent", "pace-reviewer"] : [])));
@@ -249,6 +259,42 @@ test("P018 T02 S-2: verify는 시도마다 reviewer 정의 본문 + 도구 프�
     const body = f.member("pace-reviewer").body;
     assert.equal(f.seen()[0]!.stdin, member ? withBody(body, expected) : expected, `구현 후 검토 도구 프롬프트 전체(--call-agent ${member ? "있음" : "없음"})`);
     codexArgs(f.seen()[0]!, member ? { model: "codex-high-fixture", effort: "high" } : {});
+    const contract = readFileSync(join(f.task, "TASK.md"), "utf8");
+    assertPostReviewPrompt(f.seen()[0]!.stdin, contract, diff);
+    if (member) {
+      // The earlier pass and first failure consume the round budget. The third request repeats the failed candidate.
+      const failure = "```pace-review\n" + JSON.stringify({ version: 2, criteria: [], findings: [{
+        id: "F1", severity: "blocking", category: "state", location: "src/example.ts:1",
+        scenario: "기존 항목이 사라진다", reproduction: "저장 명령에서 기존 항목을 다시 읽는다",
+        confidence: "high", impact: "data_loss", criterion: null,
+      }] }) + "\n```\nfail\n";
+      const failedHost = host.replace(reply, failure);
+      f.cli("codex", `process.stdout.write(${JSON.stringify(failure)});process.stderr.write(${JSON.stringify(failedHost)});`);
+      const args = verifyArgs(target, "--call-agent", "pace-reviewer");
+      const firstFailure = f.run(args);
+      assert.equal(firstFailure.status, 0, firstFailure.stderr || firstFailure.stdout);
+      const previous = JSON.parse(firstFailure.stdout);
+      assert.equal(previous.review.verdict, "fail");
+      const retry = f.run(args);
+      assert.equal(retry.status, 0, retry.stderr || retry.stdout);
+      const result = JSON.parse(retry.stdout);
+      assert.deepEqual([result.ran, result.review.verdict, result.review.hash, result.review.rereview_of, result.budget.rounds],
+        [true, "fail", previous.review.hash, previous.review.record, 3]);
+      assert.match(result.warning, /예산을 소진했다.*대상이 바뀌지 않았다/);
+      assert.equal(f.seen().length, 3);
+      assertPostReviewPrompt(f.seen()[2]!.stdin, contract, diff);
+      assert.match(f.seen()[2]!.stdin, /## 직전 검토 원문/);
+      assert.ok(f.rows().some((entry) => entry.id === result.agent_call_id && entry.status === "completed"));
+
+      const task = join(f.task, "TASK.md");
+      const preReply = reply.replace('"criteria":[]', '"criteria":[{"id":"C-1","state":"present","observation":"TASK의 완료 상태와 관측 방법을 확인했다"}],"permission":{"mode":"implementation","paths":[],"protected":[{"from":1,"to":1}]}');
+      f.cli("codex", `process.stdout.write(${JSON.stringify(preReply)});process.stderr.write(${JSON.stringify(host.replace(reply, preReply))});`);
+      const pre = f.run(verifyArgs(task, "--call-agent", "pace-reviewer"));
+      assert.equal(pre.status, 0, pre.stderr || pre.stdout);
+      assert.equal(JSON.parse(pre.stdout).review.verdict, "pass");
+      assert.match(f.seen().at(-1)!.stdin, /구현 전 TASK 사전 검토/);
+      assert.match(f.seen().at(-1)!.stdin, /같은 부류의 지적.*실제로 닿는 경로와 피해/);
+    }
   }
 });
 

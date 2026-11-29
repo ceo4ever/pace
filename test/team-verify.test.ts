@@ -16,7 +16,7 @@ function fixture(names = ['maker-a']) {
   for (const name of names) {
     const member = createTeamMember(root, name, 'maker');
     const path = join(root, member.source);
-    const text = readFileSync(path, 'utf8').replace(/## 하지 않는 일\n[\s\S]*?(?=\n## )/, '## 하지 않는 일\n\n- `alpha-key` 외부 승인을 하지 않는다.\n- `beta-key` 권한을 바꾸지 않는다.\n');
+    const text = readFileSync(path, 'utf8').replace(/## 하지 않는 일\n[\s\S]*?(?=\n## |$)/, '## 하지 않는 일\n\n- `alpha-key` 외부 승인을 하지 않는다.\n- `beta-key` 권한을 바꾸지 않는다.\n');
     writeFileSync(path, text);
   }
   const env = { ...process.env, PACE_HOME: home };
