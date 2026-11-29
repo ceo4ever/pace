@@ -1,0 +1,21 @@
+{
+ "caller": "hub_pm",
+ "opportunity": {
+  "unit": "P018/T03",
+  "stage": "pre",
+  "trigger": "사전 R2 fail 예산 소진·같은 부류(검출력 질문 잔존) 2회",
+  "round": "pre-R2"
+ },
+ "calls": [
+  {
+   "callId": "ccc1c6b502fbb8809659d9d727055f40",
+   "engine": "codex",
+   "status": "completed",
+   "model": "gpt-6.2-astra",
+   "effort": "medium",
+   "note": "요청 medium, 실행 머리글 보고 effort medium, 원장 행 calls/log.jsonl"
+  }
+ ],
+ "return": "evidence/pre-r2-expert.md",
+ "decision": "허브 결정: 반환 추천 1~4를 그대로 채택, TASK 수정 뒤 공동 시도 1회"
+}

@@ -1,0 +1,23 @@
+tasks/T01_새_프로젝트의_작업자_역할_채우기 review-records/R1.json blocking 4 non-detection 0 << 재계산 시 판정 변경
+tasks/T01_새_프로젝트의_작업자_역할_채우기 review-records/R2.json blocking 1 non-detection 0 << 재계산 시 판정 변경
+tasks/T01_새_프로젝트의_작업자_역할_채우기 review-records/R3.json blocking 1 non-detection 0 << 재계산 시 판정 변경
+tasks/T01_새_프로젝트의_작업자_역할_채우기 review-records/R5.json blocking 3 non-detection 2 
+tasks/T01_새_프로젝트의_작업자_역할_채우기 review-records/R6.json blocking 2 non-detection 2 
+tasks/T02_검토·검사_실행에_팀_정의와_effort_연결 review-records/R1.json blocking 2 non-detection 2 
+tasks/T03_위험_크기에_맞춘_검토_판정 review-records/R1.json blocking 5 non-detection 5 
+tasks/T01_TASK_묶음_지정과_사전_판정 review-records/R1.json blocking 6 non-detection 2 
+tasks/T01_TASK_묶음_지정과_사전_판정 review-records/R2.json blocking 4 non-detection 1 
+tasks/T01_TASK_묶음_지정과_사전_판정 review-records/R3.json blocking 1 non-detection 1 
+tasks/T01_TASK_묶음_지정과_사전_판정 review-records/R4.json blocking 1 non-detection 1 
+tasks/T01_TASK_묶음_지정과_사전_판정 review-records/R5.json blocking 1 non-detection 0 << 재계산 시 판정 변경
+tasks/T01_TASK_묶음_지정과_사전_판정 review-records/R7.json blocking 2 non-detection 0 << 재계산 시 판정 변경
+tasks/T01_TASK_묶음_지정과_사전_판정 review-records/R9.json blocking 3 non-detection 0 << 재계산 시 판정 변경
+tasks/T02_사후_reviewer_묶음_점검_판정 review-records/R1.json blocking 5 non-detection 1 
+tasks/T02_사후_reviewer_묶음_점검_판정 review-records/R2.json blocking 3 non-detection 0 << 재계산 시 판정 변경
+tasks/T02_사후_reviewer_묶음_점검_판정 review-records/R3.json blocking 1 non-detection 0 << 재계산 시 판정 변경
+tasks/T02_사후_reviewer_묶음_점검_판정 review-records/R4.json blocking 1 non-detection 0 << 재계산 시 판정 변경
+tasks/T02_사후_reviewer_묶음_점검_판정 review-records/R5.json blocking 5 non-detection 2 
+tasks/T03_구현_후_배정·재확인_절차와_문서·팀_정렬 review-records/R1.json blocking 4 non-detection 0 << 재계산 시 판정 변경
+tasks/T03_구현_후_배정·재확인_절차와_문서·팀_정렬 review-records/R2.json blocking 3 non-detection 0 << 재계산 시 판정 변경
+tasks/T03_구현_후_배정·재확인_절차와_문서·팀_정렬 review-records/R3.json blocking 3 non-detection 0 << 재계산 시 판정 변경
+tasks/T03_구현_후_배정·재확인_절차와_문서·팀_정렬 review-records/R4.json blocking 1 non-detection 0 << 재계산 시 판정 변경

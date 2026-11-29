@@ -48,7 +48,7 @@ PACE를 쓰는 프로젝트의 검토·검사가 팀에 정한 역할 정의와 
 | P-1 | BR01 완료 기준 전부: lead 정확히 1명일 때 새 PROJECT 역할 채움, 없음·복수·손상은 빈칸 성공, 기존 start 선택 규칙 유지, 실제 launch에서 프로필+lead 정의 및 팀 측정 v1 관측 | T01 임시 Git/격리 PACE_HOME 시험·실제 Orca 세션 증거 |
 | P-2 | BR02 완료 기준 전부: run·verify의 구성원 정의 본문 및 등급 model·effort 적용, 필드별 명시값 우선, 미등록 이름 실행 전 거부, sandbox·ignore-user-config 유지 | T02 가짜 실행기 양성·음성 및 실제 verify/tester run 원장 대조 |
 | P-3 | BR02 effort 미지정/등급 effort의 고정 프롬프트 관측 보고, 정의 지문 있는 호출만 팀 사용 집계, 옛 라벨 행은 사용으로 세지 않음 | T02 effort-none-probe·호출 원장 요청/실제값·팀 마감 지표 대조 |
-| P-4 | BR03 완료 기준 전부: 사전 detection 질문 제거·응답 note 판독, 공통 minor 지시 정렬, 과거 기록 형식 유지, 실제 경로 중대 결함은 사전·사후 차단 | T03 분류 시험·고정 P017 입력과 실제 결함 입력 인수 사례 |
+| P-4 | BR03 완료 기준 전부: 사전 검토 입력 전체에서 검출력 질문 제거(판독 범주·등급 불변, 허브 결정 2026-11-29), 공통 minor 지시 정렬, 옛 기록은 저장 판정 그대로 재계산, 실제 경로 중대 결함은 사전·사후 차단 | T03 분류 시험·고정 P017 입력과 실제 결함 입력 인수 사례 |
 | P-5 | 문서·스킬과 도구 의미 일치, team sync --check 차이 없음, pace intent check 해당 원본 오류 없음, 전체·보안 검사 통과 | 태스크 check·finish, 변경한 고정 문구 시험의 이유는 TASK-CLOSE 기록 |
 
 ## 설계
@@ -66,15 +66,15 @@ T01 → T02 → T03 순서다. P017 병합 뒤 E1·E5·E7·E11 및 겹치는 문
 | `src/project/harness.ts`, `test/project-harness.test.ts` | 새 프로젝트 역할 채움·실패 및 기존 start 회귀(T01) |
 | `src/agent/verify*.ts`, `src/cli.ts`의 agent run, `src/agent/call-context.ts`, `src/project/agent-calls.ts`(원장 정의 지문 필드), `src/project/team-metrics.ts`, 관련 test | 구성원 정의·설정 적용·정의 지문과 참여 집계(T02) |
 | `docs/AGENT-CALL.md`, `docs/TEAM.md`, `docs/TEAM-METRICS.md`, `docs/WORK-PROCESS.md`, `skills/pace-project-dev/references/`의 coordinator·tester·task-steps·reviewer·tools | call-agent 의미·직접 호출과 손 지시 삭제·관측 경계·new 채움(T02) |
-| `src/agent/structured-review.ts`, `test/agent-structured-review.test.ts`, `skills/pace-project-dev/references/reviewer.md` | 사전 질문·공통 impact 지시·동일 규칙 판독(T03) |
+| `src/agent/structured-review.ts`, `src/agent/verify.ts`(사전 지시 문장), `.pace/team/agents/pace-reviewer.md`(맡는 일, sync 생성물), `test/agent-structured-review.test.ts`, `skills/pace-project-dev/references/reviewer.md` | 사전 질문·공통 impact 지시, 판독 범주·등급 계산은 불변(T03) |
 
 ## 태스크
 
 | T | 이름 | 상태 | 커밋 |
 |---|---|---|---|
 | T01 | 새 프로젝트의 작업자 역할 채우기 | 완료 | d0c7de3 |
-| T02 | 검토·검사 실행에 팀 정의와 effort 연결 | 완료 | |
-| T03 | 위험 크기에 맞춘 검토 판정 | 대기 | |
+| T02 | 검토·검사 실행에 팀 정의와 effort 연결 | 완료 | da7f816 |
+| T03 | 위험 크기에 맞춘 검토 판정 | 완료 | |
 
 ## 결정·진행 메모
 
@@ -129,4 +129,12 @@ T01 → T02 → T03 순서다. P017 병합 뒤 E1·E5·E7·E11 및 겹치는 문
 | 2026-11-29 13:24 | T02: R2 반영(허브 결정): 호출 안내 9곳을 '프로젝트·태스크 범위 호출은 항상 소유 worktree를 실행 위치로' 문장으로 통일, 구현 후 reviewer 배정에 항상 --call-agent — 문서 검사 통과 |
 | 2026-11-29 13:28 | (main 판단) T02: owner 위임 허브 결정: 구현 후 남은 blocking F5·F7·F8 수용(문서 정합, 보안·데이터 손실 아님) — 후속 2건(호출 범위가 실행 위치·대상을 정함, 호스트 기능 표와 팀 호출 우선순위)과 F3·F4 기록, 상한에서 마감 |
 | 2026-11-29 13:28 | T02: 공동 R3 뒤 허브 결정 반영: docs/TEAM.md 180행을 호출 절과 맞추고 187행 예시에 --cwd "$owner_worktree" 추가(새 규칙 아님, 기존 문장과 예시 일치) — F7·F8은 고치지 않음 |
+| 2026-11-29 13:35 | (main 판단) T03: owner 위임 허브 결정: T03 계약 변경 — detection은 질문에서만 빼고 판독 범주·등급 계산은 그대로(옛 기록 재계산 판정 불변), 인수 (a)는 사전 프롬프트가 항상 detection·검출력을 묻지 않음, 자발적 detection 지적은 관측 보고 |
+| 2026-11-29 13:36 | (main 판단) T03: 사전 R1 F2 근거로 BR03 계약 변경 — 판독 불변·질문만 변경(detection 질문·verify.ts 검출력 문장 삭제), T-2 판독 기준 삭제, 인수 (a) 프롬프트 기준, BACKLOG 위험 전제 정정. 정본 목록에 `src/agent/verify.ts` 포함 확인 |
+| 2026-11-29 13:37 | T03: 허브 결정 (A) 반영 TASK 수정(해시 785c7e5e…): 판독 불변·질문만 변경, T-1 사전 지시 문장, T-3 옛 기록 재계산 불변, 판독 note 기준 삭제 — BR03·BACKLOG·PROJECT 반영, 사전 R2 요청 |
+| 2026-11-29 13:39 | (main 판단) T03: owner 위임 허브 결정: T03 범위에 pace-reviewer 정의 본문 역할 설명 수정(팀 원본·sync) 포함 — --call-agent 사전 검토가 필수 기능의 실제 경로, 공동 시도 전 허브가 문제 해결자 1회 |
+| 2026-11-29 13:40 | T03: 허브 결정 msg_ab0bade1b804 반영 TASK 수정(해시 cde38730…): T-1 첫·재검토·정의 본문 전체, 검출력 질문 다섯 곳 위치, S-1 세 프롬프트 단언, P-4 정정 — 공동 시도는 허브 전문가 반환 뒤 |
+| 2026-11-29 13:42 | T03: 문제 해결자 추천 반영 TASK 수정(해시 e48d644f…): T-1을 도구 조립 지시문·역할 접두부로 한정, 인계 문장 분기 밖, S-1 첫·재검토·focus·정의 본문과 음성 대조, 고정 문구 시험 478행 교체 |
+| 2026-11-29 13:59 | T03: T03 구현: 사전 프롬프트 표시 목록에서 detection 제외(판독 불변)·tester 인계 문장 분기 밖, 사전 관측·첫 검토 지시, impact 두 문장, reviewer.md, pace-reviewer 정의·sync. 시험 S-1~S-3·고정 시험 2건 교체, 변형 M1~M7 검출, 인수 (a) 프롬프트 관측 (b) 사전·사후 보안 blocking |
+| 2026-11-29 14:11 | (main 판단) T03: owner 위임 허브 결정: 설치 전 detection 차단 fail 기록이 있는 진행 중 태스크의 다음 재검토 1회 해소 질문은 전이 효과로 수용(옛 기록 분기 금지), TASK-CLOSE·마감 설치 안내에 한계 기록 |
 

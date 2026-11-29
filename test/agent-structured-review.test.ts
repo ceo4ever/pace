@@ -8,6 +8,7 @@ import { buildVerifyPrompt, REVIEWER_FACT_QUESTIONS } from "../src/agent/verify.
 import { reviewNoteCommand, verifyCommand } from "../src/agent/verify-cli.ts";
 import { ledgerPath, readLedger, textHash, type LedgerEntry } from "../src/agent/review-log.ts";
 import { assessStructuredReview } from "../src/agent/structured-review.ts";
+import { withDefinition } from "../src/agent/call-context.ts";
 import { POST_BUNDLE_ITEMS, reviewCriteria } from "../src/agent/review-criteria.ts";
 import { reviewBudgetScope } from "../src/agent/review-budget.ts";
 import type { ReviewBudgetScope } from "../src/agent/review-budget.ts";
@@ -475,7 +476,7 @@ test("T04는 합쳐진 완료 기준 절과 단계별 관측 방법을 프롬프
     { id: "T-2", state: "present", observation: "다시 열기 시험 S-2에서 같은 결과를 읽었다" },
   ];
   assert.equal((await pre.verify(evidenceResponse([], taskEvidence))).output.review.verdict, "pass");
-  assert.match(pre.prompts[0]!, /시험이 그 조건의 실패를 잡는지.*구현 결과는 요구하지 않는다/);
+  assert.match(pre.prompts[0]!, /TASK에서 기준의 판정 조건과 관측 방법을 확인한다\. 구현 결과는 요구하지 않는다\./);
 });
 
 test("T04는 A-1 계약 변경 뒤 과거 증거 미확인을 건너뛰고 전체 검토로 시작한다", async () => {
@@ -714,6 +715,22 @@ test("P017 T02 S-4: 구현 후 프롬프트는 모든 모드에서 TASK·diff·1
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 
+/** P018 T03의 의도한 문장 변경만 되돌린다 — 나머지 바이트는 그대로여야 한다. */
+function beforeP018T03(prompt: string): string {
+  const pairs: [string, string][] = [
+    ["합의한 동작의 회귀는 해당 목적 또는 기준의 영향으로 판단한다.\n안전 쪽 과잉 거부(정상 입력을 막는 쪽)와 실제 사용 경로에서 닿지 않는 입력에만 기대는 지적은 minor다.",
+      "합의한 동작의 회귀와 검출력 없는 필수 시험은 해당 목적 또는 기준의 영향으로 판단한다."],
+    ["- observable: 완료 기준과 관측 방법이 명확한가\n", "- observable: 완료 기준과 관측 방법이 명확한가\n- detection: 시험이 결함에서 실패하는가\n"],
+    ["- breadth: 기준이 변경 영향 경로를 넘어 기존 동작까지 넓혀지지 않았는가\n시험 검출력은 구현 뒤 tester가 실행으로 본다.\n",
+      "- breadth: 기준이 변경 영향 경로를 넘어 기존 동작까지 넓혀지지 않았는가\n"],
+    ["TASK에서 기준의 판정 조건과 관측 방법을 확인한다. 구현 결과는 요구하지 않는다.",
+      "TASK에서 기준의 판정 조건과 시험이 그 조건의 실패를 잡는지 확인한다. 구현 결과는 요구하지 않는다."],
+    ["목적·범위·기준이 관찰 가능한지와 접근의 위험·누락을 본다. 구현 전이므로 구현 결과는 요구하지 않는다.",
+      "목적·범위·기준이 관찰 가능한지, 테스트가 결함 구현에서 실제로 실패하는지(검출력), 접근의 위험·누락을 본다. 구현 전이므로 구현 결과는 요구하지 않는다."],
+  ];
+  return pairs.reduce((text, [now, before]) => text.split(now).join(before), prompt);
+}
+
 test("P017 T02 S-6: 백로그·사전·scope 없는 프롬프트와 review-admission은 변경 전과 바이트가 같다", () => {
   // 기대값은 변경 전 커밋(070f105)의 소스로 같은 입력을 계산한 것이다(evidence/s6-baseline-head.json).
   const criteria = [{ id: "T-1", text: "빈 입력의 결과를 보존한다" }, { id: "T-2", text: "목록에서 다시 열 수 있다" }];
@@ -730,7 +747,8 @@ test("P017 T02 S-6: 백로그·사전·scope 없는 프롬프트와 review-admis
     generalRereview: buildVerifyPrompt("상위 목적", "notes.md", "일반 산출물\n", "goal", rereview),
     generalTask: buildVerifyPrompt("상위 목적", "plan.md", "계획\n", "task"),
   };
-  assert.deepEqual(Object.fromEntries(Object.entries(prompts).map(([key, value]) => [key, sha(value)])), {
+  // P018 T03 changes only the pre questions and the shared impact line; undoing exactly those sentences must give the old bytes.
+  assert.deepEqual(Object.fromEntries(Object.entries(prompts).map(([key, value]) => [key, sha(beforeP018T03(value))])), {
     backlog: "866de7f202abb8d2ff4d4e5cdf41ed4de81666c94f7e9085b6939fc5559ca600",
     backlogRereview: "01b8a6b02dc87594df1dbe318e91423e6f08156dc51af327b3ad96cdaf6b8f79",
     pre: "081cadae336088d1a48e6def83351235accc9c4b3f8f7653e1b895c385e03b6d",
@@ -756,4 +774,75 @@ test("P017 T02 S-6: 이 프로젝트 T01의 옛 사후 기록 R1~R5는 다시 �
     assert.deepEqual(again, record.assessment, `R${n}`);
     assert.equal(again.verdict, "fail");
   }
+});
+
+// P018 T03: pre-review asks no test-detection question; reading and grading of recorded reviews stay the same.
+const P018_T03 = {
+  handoff: "시험 검출력은 구현 뒤 tester가 실행으로 본다.",
+  observation: "TASK에서 기준의 판정 조건과 관측 방법을 확인한다. 구현 결과는 요구하지 않는다.",
+  instruction: "목적·범위·기준이 관찰 가능한지와 접근의 위험·누락을 본다. 구현 전이므로 구현 결과는 요구하지 않는다.",
+  definition: "사전 검토는 상위 목적과 태스크 계약의 일치·변경 범위·관찰 가능한 기준을, 구현 후 검토는 회귀·보안 위험과 테스트의 검출력을 확인한다.",
+  impact: ["합의한 동작의 회귀는 해당 목적 또는 기준의 영향으로 판단한다.",
+    "안전 쪽 과잉 거부(정상 입력을 막는 쪽)와 실제 사용 경로에서 닿지 않는 입력에만 기대는 지적은 minor다."],
+  // The texts that asked for detection before this task (four tool sentences and the unconditional role sentence).
+  removed: ["- detection: 시험이 결함에서 실패하는가", "테스트가 결함 구현에서 실제로 실패하는지(검출력)", "시험이 그 조건의 실패를 잡는지",
+    "검출력 없는 필수 시험", "상위 목적과 태스크 계약의 일치, 변경 범위, 회귀·보안 위험과 테스트의 검출력을 확인한다."],
+};
+const memberBody = (name: string) => {
+  const text = readFileSync(new URL(`../.pace/team/agents/${name}.md`, import.meta.url), "utf8");
+  return text.replace(/^---\n[\s\S]*?\n---\n/, "");
+};
+
+test("P018 T03 S-1: 사전 검토의 조립 지시문과 역할 접두부는 검출력을 묻지 않고 tester 인계 문장을 담는다", () => {
+  const criteria = [{ id: "T-1", text: "빈 입력의 결과를 보존한다" }];
+  const task = "- TASK 형식: v2\n## 증명 범위\n- 판정 주체: 자동 테스트\n## 기준\n| T-1 | 결과 |\n";
+  const previousText = "F1 [blocking] TASK.md:3 — category detection: 시험이 결함에서 실패하는가\nfail";
+  const rereview = { previousText, diff: "- 이전\n+ 지금" };
+  const reviewer = memberBody("pace-reviewer");
+  const assembled: Record<string, string> = {
+    first: buildVerifyPrompt("중립 목적", "TASK.md", task, "task", undefined, "pre", undefined, criteria, true),
+    rereview: buildVerifyPrompt("중립 목적", "TASK.md", task, "task", rereview, "pre", undefined, criteria, true),
+    focus: buildVerifyPrompt("중립 목적", "TASK.md", task, "task", rereview, "pre", "수정 확인의 지적은 F1이다.", criteria, true),
+    noCriteria: buildVerifyPrompt("중립 목적", "TASK.md", task, "task", undefined, "pre"),
+  };
+  assembled.member = withDefinition(reviewer, assembled.first!);
+  assembled.memberRereview = withDefinition(reviewer, assembled.rereview!);
+  for (const [name, prompt] of Object.entries(assembled)) {
+    assert.deepEqual([...prompt.matchAll(/^- ([a-z]+): /gm)].map((match) => match[1]), ["scope", "observable", "reviewer", "breadth"], `${name}: 하위 확인 넷`);
+    assert.ok(prompt.split("\n").includes(P018_T03.handoff), `${name}: tester 인계 문장`);
+    for (const text of P018_T03.removed) assert.ok(!prompt.includes(text), `${name}: 제거된 요구 ${text}`);
+    const mentions = prompt.split("\n").filter((line) => line.includes("검출력"));
+    assert.deepEqual(mentions.filter((line) => line !== P018_T03.handoff && line !== P018_T03.definition), [], `${name}: 검출력 언급은 고정 문장뿐`);
+    if (name !== "noCriteria") assert.ok(prompt.split("\n").includes(P018_T03.observation), `${name}: 관측 지시`);
+  }
+  assert.ok(assembled.first!.split("\n").includes(P018_T03.instruction));
+  assert.ok(reviewer.split("\n").includes(P018_T03.definition));
+  // Negative controls: attached material is kept verbatim; post review and tester keep their detection checks.
+  assert.ok(assembled.rereview!.includes(previousText));
+  const post = buildVerifyPrompt("중립 목적", "post-review-diff.md", "diff --git a/x b/x\n", "goal", undefined, "post", undefined, POST_BUNDLE_ITEMS);
+  assert.ok(post.includes("- [점검 항목 RC-4] 흐름(C): 시험이 덮지 않은 분기 조합"));
+  assert.match(memberBody("pace-tester"), /검출/);
+});
+
+test("P018 T03 S-2: 기준이 있는 모든 단계의 impact 지시는 회귀 문장과 minor 정의를 담는다", () => {
+  const criteria = [{ id: "T-1", text: "결과" }];
+  for (const stage of ["backlog", "pre", "post"] as const) {
+    const lines = buildVerifyPrompt("목적", "x.md", "본문\n", stage === "pre" ? "task" : "goal", undefined, stage, undefined,
+      stage === "post" ? POST_BUNDLE_ITEMS : criteria).split("\n");
+    for (const sentence of P018_T03.impact) assert.ok(lines.includes(sentence), `${stage}: ${sentence}`);
+  }
+});
+
+test("P018 T03 S-3: 옛 사전 기록(detection blocking fail)은 저장된 판정 그대로 다시 계산된다", () => {
+  const task = new URL("../projects/P018_261128_팀_정의를_검토·검사_실행과_판정에_연결/tasks/T01_새_프로젝트의_작업자_역할_채우기/", import.meta.url);
+  const row = readFileSync(new URL("REVIEW-LOG.jsonl", task), "utf8").trimEnd().split("\n").map((line) => JSON.parse(line))
+    .find((entry) => entry.type === "review" && entry.record === "review-records/R1.json");
+  const record = JSON.parse(readFileSync(new URL("review-records/R1.json", task), "utf8"));
+  const assessment = assessStructuredReview("pre", record.result.text, row.required_criteria,
+    row.permission_basis ? record.review.snapshot.split("\n").length : undefined);
+  assert.equal(row.verdict, "fail");
+  assert.equal(assessment.verdict, row.verdict);
+  const blocking = (assessment.findings ?? []).filter((finding) => finding.effective === "blocking");
+  assert.equal(blocking.length, 4);
+  assert.ok(blocking.every((finding) => finding.category === "detection"));
 });

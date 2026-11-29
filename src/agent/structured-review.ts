@@ -66,6 +66,11 @@ const bundleQuestion = {
 } as const;
 const bundleStates = ["defect", "none", "not_applicable"];
 
+/** 판독은 받지만 묻지 않는 하위 확인 — 사전 검토는 시험 검출력을 묻지 않는다(owner Q1). 옛 원문은 같은 범주·등급으로 다시 계산된다. */
+const unasked: Partial<Record<BudgetStage, readonly string[]>> = { pre: ["detection"] };
+/** 사전 검토의 모든 프롬프트(첫 검토·재검토, 기준 유무)에 들어가는 인계 문장 */
+export const PRE_DETECTION_HANDOFF = "시험 검출력은 구현 뒤 tester가 실행으로 본다.";
+
 function stageQuestion(stage: BudgetStage, criteria: readonly string[] | undefined): { question: string; checks: Readonly<Record<string, string>> } {
   return stage === "post" && isBundleItems(criteria) ? bundleQuestion : questions[stage];
 }
@@ -75,7 +80,7 @@ const reviewFence = /^```pace-review[ \t]*\r?$/gm;
 const grades = ["blocking", "should_fix", "note"] as const;
 const observationByStage = {
   backlog: "인계 원문에서 기준의 뜻, 완료를 확인할 자료와 관측 방법을 확인한다.",
-  pre: "TASK에서 기준의 판정 조건과 시험이 그 조건의 실패를 잡는지 확인한다. 구현 결과는 요구하지 않는다.",
+  pre: "TASK에서 기준의 판정 조건과 관측 방법을 확인한다. 구현 결과는 요구하지 않는다.",
   post: "구현과 시험이 기준을 실제 충족했다는 결과를 확인한다.",
 };
 type Grade = typeof grades[number];
@@ -123,7 +128,7 @@ export interface StructuredAssessment {
 export function reviewQuestionPrompt(stage: BudgetStage, criteria?: readonly ReviewCriterion[], requirePermission = false): string[] {
   const bundle = stage === "post" && isBundleItems(criteria?.map(({ id }) => id));
   const { question, checks } = stageQuestion(stage, criteria?.map(({ id }) => id));
-  const allChecks = [...Object.entries(checks)].map(([key, check]) => `- ${key}: ${check}`);
+  const allChecks = [...Object.entries(checks)].filter(([key]) => !unasked[stage]?.includes(key)).map(([key, check]) => `- ${key}: ${check}`);
   const category = Object.keys(checks)[0];
   const sample = { id: "F1", severity: "blocking", category, location: "파일:줄", scenario: "실패 조건",
     reproduction: "재현 수단", confidence: "high" };
@@ -135,7 +140,7 @@ export function reviewQuestionPrompt(stage: BudgetStage, criteria?: readonly Rev
     ...(requirePermission ? { permission: { mode: "probe", paths: ["test/probe.ts"], protected: [{ from: 1, to: 1 }] } } : {}),
   };
   return [
-    question, ...allChecks,
+    question, ...allChecks, ...(stage === "pre" ? [PRE_DETECTION_HANDOFF] : []),
     "지적은 다음 형식의 pace-review 코드 블록 하나로 보존한다. JSON 형식과 version을 지켜야 판정할 수 있다.",
     bundle
       ? "category는 위 묶음 boundary, state, flow 중 하나 또는 질문 밖의 implementation(구현 방식), design(설계 방식), other(그 밖)다. RA-1 같은 점검 항목 ID는 category가 아니라 criterion에 쓴다."
@@ -145,7 +150,8 @@ export function reviewQuestionPrompt(stage: BudgetStage, criteria?: readonly Rev
     "지적이 없으면 findings를 빈 배열로 낸다. 도구는 질문에 맞는 지적의 영향과 근거에서 판정을 계산한다.",
     ...(criteria === undefined ? [] : [
       "impact는 goal(합의 목적), criterion(수용 기준), security, data_loss, irreversible, minor(문구·스타일 등) 중 하나다. criterion 영향이면 해당 기준 ID를 criterion 필드에 쓴다.",
-      "합의한 동작의 회귀와 검출력 없는 필수 시험은 해당 목적 또는 기준의 영향으로 판단한다.",
+      "합의한 동작의 회귀는 해당 목적 또는 기준의 영향으로 판단한다.",
+      "안전 쪽 과잉 거부(정상 입력을 막는 쪽)와 실제 사용 경로에서 닿지 않는 입력에만 기대는 지적은 minor다.",
       "안전상 직접 실행하지 않을 지적은 safety_path에 input, reached, result를 쓴다. 파일 위치와 완전한 설명을 갖춘 경로는 직접 재현을 대신한다.",
       ...(bundle ? [
         "criteria에 다음 12개 점검 항목을 모두 포함한다. state는 defect(결함 — 같은 항목 ID를 criterion에 단 지적을 findings에 낸다), none(없음 — observation에 따라가 본 경로), not_applicable(해당 없음 — observation에 이유) 중 하나다.",

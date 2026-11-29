@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "author": "anthropic",
+  "attempts": [
+    {
+      "hash": "ad503ef6ec6ce9f10b88e99d7baa6f74d253cc0ebbbab27c9575a817d4363a79",
+      "provider": "openai",
+      "cross": true,
+      "status": "fail",
+      "blocking": 5,
+      "evidence": "review-records/R1.json",
+      "continuity": "new"
+    },
+    {
+      "hash": "5b0e62bd041ca79d0bf2a5591cbbd3f35f97c22cb611f5f1c6e8d795425a0183",
+      "provider": "openai",
+      "cross": true,
+      "status": "fail",
+      "blocking": 2,
+      "evidence": "review-records/R2.json",
+      "continuity": "changed",
+      "reason": "원장 기준점 review-records/R1.json에서 재검토"
+    },
+    {
+      "hash": "cc041f332af04497be7d4a3faa0e812bdbcdfef68e5706e6e5689e9ec8fe27bc",
+      "provider": "openai",
+      "cross": true,
+      "status": "fail",
+      "blocking": 1,
+      "evidence": "review-records/R3.json",
+      "continuity": "changed",
+      "reason": "원장 기준점 review-records/R2.json에서 재검토"
+    },
+    {
+      "hash": "9d5e37f6b353a71e960ce7620aab8cfd631725f23a8ca40f082a661448f8f837",
+      "provider": "openai",
+      "cross": true,
+      "status": "pass",
+      "blocking": 0,
+      "evidence": "review-records/R4.json",
+      "continuity": "changed",
+      "reason": "원장 기준점 review-records/R3.json에서 재검토",
+      "permission": {
+        "mode": "implementation",
+        "paths": [],
+        "protected": [
+          {
+            "from": 14,
+            "to": 18
+          },
+          {
+            "from": 31,
+            "to": 42
+          },
+          {
+            "from": 44,
+            "to": 64
+          },
+          {
+            "from": 66,
+            "to": 80
+          }
+        ],
+        "base": "da7f816792ecd871d8bb333411c79c70c66077b3",
+        "task_mode": "100644"
+      }
+    }
+  ]
+}
