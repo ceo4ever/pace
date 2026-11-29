@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { parseFrontmatter } from "./core/frontmatter.ts";
 import { readTextIfExists } from "./core/fsutil.ts";
 import { packageRoot, systemRulesFile } from "./core/paths.ts";
-import { bootView, listMemories, profileMemoryDir, projectMemoryDir, readMemorySnapshot, renderBootView, type BootView } from "./memory/memory.ts";
+import { bootView, profileMemoryDir, projectMemoryDir, readMemorySnapshot, renderBootView, type BootView } from "./memory/memory.ts";
 import { listProjects, openRepo, projectWorktreeMainRoot, withGitLimits } from "./project/harness.ts";
 import { analyzeProject, type ProjectInfo, type Situation } from "./project/situation.ts";
 import { readActiveWorkspaceAgent, readWorktreeWorkspaceAgent } from "./project/workspace-registry.ts";
@@ -76,7 +76,9 @@ export function buildBootContext(options: BootOptions): string {
   // 메모리 파일은 한 번만 읽고, 예산을 맞출 때는 렌더만 다시 한다.
   const now = new Date();
   const profileSnapshot = readMemorySnapshot(profileMemoryDir(profile.dir));
-  const projectSnapshot = project.hasMemory && project.root ? readMemorySnapshot(projectMemoryDir(project.root)) : null;
+  const projectSnapshot = project.root && (project.hasMemory || project.situation === "pace")
+    ? readMemorySnapshot(projectMemoryDir(project.root), "project")
+    : null;
   const harness = harnessLines(project, gitDeadline);
   const compose = (maxItems?: number): string => {
     const profileMemory = renderBootView(profileSnapshot, "profile", now, { maxItems });
@@ -144,7 +146,7 @@ function firstResponseGuide(agent: string, owner: string, project: ProjectInfo, 
   const bySituation: Record<Situation, string> = {
     pace:
       memory && !memory.counts.empty
-        ? "- 진행 상황, 열린 이슈(⚠ 오래된 것 먼저), 할 일, git 상태를 보고 지금 이어서 할 일을 1~3개 제안하고 무엇부터 할지 묻는다. 할 일이 없으면 업무 지시를 요청한다."
+        ? "- 보안·데이터 손실 이슈, 진행 상황, 할 일, git 상태를 보고 지금 이어서 할 일을 1~3개 제안하고 무엇부터 할지 묻는다. 할 일이 없으면 업무 지시를 요청한다."
         : "- 이 프로젝트에는 아직 메모리가 없다. git 상태와 AGENTS.md로 파악한 것을 한두 줄로 말하고 업무 지시를 요청한다. 작업하며 진행 상황·규칙을 프로젝트 메모리에 쌓겠다고 알린다.",
     undefined:
       "- 보이는 것(git 브랜치·최근 커밋, 주요 파일)을 한두 줄로 요약하고, 이 프로젝트를 PACE로 정의(pace-project-init 스킬: AGENTS.md·docs/README.md 정의서·프로젝트 메모리)할지 제안한다.",
@@ -171,7 +173,7 @@ function projectSection(project: ProjectInfo, memory: BootView | null, harness: 
   if (project.root && project.situation !== "outside") {
     // 프로젝트 메모리는 저장소에 커밋된 데이터다 — 클론한 남의 저장소 문장이 지시로 읽히지 않게 표시한다(프로필 메모리는 사용자 본인 것이라 제외).
     lines.push("", "## 프로젝트 메모리", PROJECT_MEMORY_NOTE, `위치: ${projectMemoryDir(project.root)} (변경은 pace memory --project)`);
-    lines.push(memory && !memory.counts.empty ? memory.text : "- (없음)");
+    lines.push(memory?.text || "- (부트에 표시할 항목 없음)");
   }
   return lines;
 }
@@ -223,11 +225,13 @@ export function bootNotice(options: Omit<BootOptions, "cwd"> & { cwd?: string })
     const project = analyzeProject(options.cwd, options.userHome, undefined, false);
     switch (project.situation) {
       case "pace": {
-        if (!project.hasMemory || !project.root) return `${hello} [${project.name}] ${say("무엇을 할까요?", "뭐 할까?")}`;
-        const view = bootView(projectMemoryDir(project.root), "project");
-        const status = shortStatus(projectMemoryDir(project.root));
+        if (!project.root) return `${hello} [${project.name}] ${say("무엇을 할까요?", "뭐 할까?")}`;
+        const snapshot = readMemorySnapshot(projectMemoryDir(project.root), "project");
+        const view = renderBootView(snapshot, "project");
+        if (view.counts.empty) return `${hello} [${project.name}] ${say("무엇을 할까요?", "뭐 할까?")}`;
+        const status = shortStatus(snapshot.entries.find((entry) => entry.type === "status")?.body ?? "");
         const c = view.counts;
-        const facts = [status ? `진행: ${status}` : "", `이슈 ${c.issues}`, `할 일 ${c.todos}${c.stale > 0 ? ` (⚠ 오래됨 ${c.stale})` : ""}`].filter(Boolean).join(" · ");
+        const facts = [status ? `진행: ${status}` : "", c.issues > 0 ? `보안·데이터 손실 ${c.issues}` : "", `할 일 ${c.todos}${c.stale > 0 ? ` (⚠ 오래됨 ${c.stale})` : ""}`].filter(Boolean).join(" · ");
         return `${hello} [${project.name}] ${facts}. ${say("무엇부터 할까요?", "뭐부터 할까?")}`;
       }
       case "undefined":
@@ -246,8 +250,7 @@ export function bootNotice(options: Omit<BootOptions, "cwd"> & { cwd?: string })
 }
 
 /** 진행 상황 본문의 첫 구절(—··· 또는 . 앞, 최대 40자). */
-function shortStatus(memoryDir: string): string {
-  const body = listMemories(memoryDir).find((e) => e.type === "status")?.body ?? "";
+function shortStatus(body: string): string {
   const first = body.split(/ — | · |\. |\n/)[0]?.trim() ?? "";
   return first.length > 40 ? `${first.slice(0, 39)}…` : first;
 }

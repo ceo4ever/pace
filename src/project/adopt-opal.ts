@@ -1,5 +1,5 @@
 import { chmodSync, closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { writeFileAtomic } from "../core/fsutil.ts";
@@ -8,7 +8,8 @@ import { AGENT_BUDGET, agentKind, validateAgentDefinition } from "./agent-defini
 import { listCandidates, registerWorkspace } from "./workspace-registry.ts";
 import { COMMIT_HOOK, COMMIT_HOOK_MARKER, commitHookPath } from "./harness.ts";
 import { LEGACY_SHARED_MARKER, ensureLocalLink, renderDashboardEntry, renderLegacyEntry, restoreLocalLink } from "./dashboard-layout.ts";
-import { rebuildMemoryIndex } from "../memory/memory.ts";
+import { assertSlug, backlogMemoryDir, isBacklogMemoryType, parseEntry, projectMemoryDir, rebuildMemoryIndex } from "../memory/memory.ts";
+import { hasSecret } from "./secrets.ts";
 
 /** OPAL(v2) 프로젝트 정의(`.opal/`)를 PACE(`.pace/`)로 가져오는 계획·적용. 홈 프로필·훅·대시보드는 다루지 않는다. */
 
@@ -22,7 +23,7 @@ export interface AdoptPlan {
   workspaceId: string;
   /** done 상태에서 등록부에 아직 없을 때만 true */
   needsRegister: boolean;
-  /** AGENT 원문·등록부 상태의 해시 — 미리보기와 적용 사이에 바뀌면 멈춘다 */
+  /** AGENT·등록부와 이동 대상 메모리 등의 해시 — 미리보기와 적용 사이에 바뀌면 멈춘다 */
   fingerprint: string;
   /** 바꿀 OPAL 커밋 게이트 훅 경로(없으면 null) */
   hook: string | null;
@@ -34,6 +35,8 @@ export interface AdoptPlan {
   referencesSkipped: string[];
   /** .opal 옆에 PACE 메모리 명령이 먼저 만든 .pace/memory — .opal 쪽으로 합친 뒤 옮긴다 */
   recover: Recovery[];
+  /** 회수까지 마친 메모리 중 백로그 저장소로 옮길 파일 이름 */
+  memoryMoves: string[];
 }
 
 /** move: .opal에 없는 파일 · replace: .pace 쪽이 최신인 진행 상황 · drop: 목차·같은 내용·오래된 진행 상황 */
@@ -49,7 +52,7 @@ interface Deps {
   writeHook?: (path: string, text: string) => void;
   /** 시험용: 대시보드 진입점 쓰기 단계 교체 */
   writeEntry?: (path: string, text: string) => void;
-  /** 시험용: 회수 뒤 메모리 목차 다시 만들기 단계 교체 */
+  /** 시험용: 이동·회수 뒤 메모리 목차 다시 만들기 단계 교체 */
   rebuildIndex?: (dir: string) => void;
 }
 
@@ -88,7 +91,7 @@ export function planAdoptOpal(rootInput: string, home: string): AdoptPlan {
   const root = resolve(rootInput);
   const blockers: string[] = [];
   const warnings: string[] = [];
-  const plan: AdoptPlan = { root, state: "ready", blockers, warnings, moves: [], workspaceId: "", needsRegister: false, fingerprint: "", hook: null, dashboard: false, references: [], referencesSkipped: [], recover: [] };
+  const plan: AdoptPlan = { root, state: "ready", blockers, warnings, moves: [], workspaceId: "", needsRegister: false, fingerprint: "", hook: null, dashboard: false, references: [], referencesSkipped: [], recover: [], memoryMoves: [] };
   const stop = (reason: string): AdoptPlan => { blockers.push(reason); return plan; };
 
   const top = git(root, ["rev-parse", "--show-toplevel"]);
@@ -141,9 +144,11 @@ export function planAdoptOpal(rootInput: string, home: string): AdoptPlan {
   if (!flagged.ok) return stop("git ls-files를 실행하지 못해 .opal의 상태를 확인할 수 없다");
   const hidden = flagged.out.split("\n").filter((l) => /^[a-zS] /.test(l));
   if (hidden.length) return stop(`.opal 안에 git이 변경을 숨기는 파일(assume-unchanged·skip-worktree)이 있어 미커밋 변경을 확인할 수 없다 — 플래그를 풀고 다시 실행한다:\n${hidden.join("\n")}`);
-  const tracked = git(real, ["ls-files", "--", ".opal"]);
+  const tracked = git(real, ["ls-files", "-z", "--", ".opal"]);
   if (!tracked.ok) return stop("git ls-files를 실행하지 못해 .opal의 상태를 확인할 수 없다");
   if (tracked.out === "") return stop(".opal 안에 git이 추적하는 파일이 없다(.gitignore 제외?) — git mv로 이력을 옮길 수 없다");
+  const memoryBlocker = planMemoryMoves(plan, new Set(tracked.out.split("\0")));
+  if (memoryBlocker) return stop(memoryBlocker);
   if (git(real, ["check-ignore", "-q", ".pace/AGENT.md"]).ok) warnings.push(".pace/AGENT.md가 .gitignore에 걸린다 — `.opal/` 제외를 `.pace/`로 바꾸지 말고 .pace/*·!.pace/AGENT.md 예외로 정리한다");
 
   const ignored = git(real, ["ls-files", "--others", "--ignored", "--exclude-standard", "--", ".opal"]).out;
@@ -153,11 +158,62 @@ export function planAdoptOpal(rootInput: string, home: string): AdoptPlan {
     plan.moves.push(`.pace/memory 회수 → .opal/memory에 먼저 합친다: ${plan.recover.map((r) => `${r.file} ${label[r.action]}(${r.reason})`).join(" · ")}`);
   }
   plan.moves.push(".opal → .pace (git mv)", ".pace/AGENT.md: opal_agent_version → pace_agent_version, 본문 .opal/ → .pace/");
-  if (plan.recover.length) plan.moves.push(".pace/memory/INDEX.md: 파일 목록에서 다시 만든다");
+  for (const file of plan.memoryMoves) plan.moves.push(`.pace/memory/${file} → backlogs/memory/${file} (git mv)`);
+  if (plan.recover.length || plan.memoryMoves.length) plan.moves.push(".pace/memory/INDEX.md: 파일 목록에서 다시 만든다");
   return checkRegistry(plan, home, real, text);
 }
 
 const commitTime = (root: string, rel: string): number => Number(git(root, ["log", "-1", "--format=%ct", "--", rel]).out) || 0;
+
+function planMemoryMoves(plan: AdoptPlan, tracked: Set<string>): string | undefined {
+  const root = plan.root;
+  const opalMemory = join(root, ".opal", "memory");
+  const sources = new Map<string, string>();
+  if (info(opalMemory)?.isDirectory()) {
+    for (const entry of readdirSync(opalMemory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.isFile()) sources.set(entry.name, `.opal/memory/${entry.name}`);
+    }
+  }
+  for (const { file, action } of plan.recover) {
+    if (action !== "drop") sources.set(file, `.pace/memory/${file}`);
+  }
+
+  const hash = createHash("sha256");
+  for (const [file, source] of sources) {
+    if (!file.endsWith(".md") || file.startsWith(".") || ["INDEX.md", "history.md", "status.md"].includes(file)) continue;
+    const bytes = readFileSync(join(root, source));
+    const raw = bytes.toString("utf8");
+    const slug = file.slice(0, -3).normalize("NFC");
+    if (!isBacklogMemoryType(parseEntry(slug, raw).type)) continue;
+    if (hasSecret(file) || hasSecret(raw)) return "옮길 이슈·아이디어에 비밀로 보이는 값이 있다 — 원본에서 값을 제거한 뒤 다시 실행한다";
+    try { assertSlug(slug); } catch { return `현재 메모리 명령에서 찾을 수 없는 이름이다: ${source}`; }
+    if (source.startsWith(".opal/") && !tracked.has(source)) return `git이 추적하지 않는 메모리다: ${source}`;
+    plan.memoryMoves.push(file);
+    hash.update(source).update("\0").update(createHash("sha256").update(bytes).digest());
+  }
+  if (plan.memoryMoves.length === 0) return;
+
+  const archive = backlogMemoryDir(projectMemoryDir(root));
+  for (const dir of [dirname(archive), archive]) {
+    const stat = info(dir);
+    if (stat && !stat.isDirectory()) return "backlogs/memory 저장 경로는 링크 없는 디렉터리여야 한다";
+  }
+  const archivePath = relative(root, archive).replaceAll("\\", "/");
+  const indexed = git(root, ["ls-files", "-z", "--", archivePath]);
+  if (!indexed.ok) return "백로그 메모리의 git 상태를 확인할 수 없다";
+  const key = (file: string) => file.normalize("NFC").toUpperCase().toLowerCase();
+  const moving = new Set(plan.memoryMoves);
+  const occupied = new Set([
+    ...(existsSync(archive) ? readdirSync(archive) : []),
+    ...indexed.out.split("\0").filter(Boolean).map((path) => path.slice(archivePath.length + 1).split("/")[0]!),
+    ...[...sources.keys()].filter((file) => !moving.has(file)),
+  ].map(key));
+  for (const file of plan.memoryMoves) {
+    if (occupied.has(key(file))) return `같은 이름의 백로그 메모리가 이미 있다: ${archivePath}/${file} — 원본을 확인한 뒤 다시 실행한다`;
+    occupied.add(key(file));
+  }
+  plan.fingerprint = hash.digest("hex");
+}
 
 /**
  * .opal이 정본인데 PACE 메모리 명령이 .pace/memory를 먼저 만든 경우만 회수한다.
@@ -363,7 +419,7 @@ function checkRegistry(plan: AdoptPlan, home: string, root: string, agentText: s
     plan.blockers.push(`워크스페이스 등록부를 읽을 수 없다: ${error instanceof Error ? error.message : "오류"}`);
     return plan;
   }
-  plan.fingerprint = createHash("sha256").update(agentText).update("|").update(JSON.stringify(entries)).digest("hex");
+  plan.fingerprint = createHash("sha256").update(plan.fingerprint).update("|").update(agentText).update("|").update(JSON.stringify(entries)).digest("hex");
   void agentText;
   const norm = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
   const samePaths = entries.filter((e) => norm(e.path) === norm(root));
@@ -443,7 +499,41 @@ export function applyAdoptOpal(rootInput: string, home: string, expected: AdoptP
       if (!mv.ok) throw new Error(`git mv 실패: ${mv.out}`);
       rewrite(agent, convertAgent(original));
     }
-    if (plan.recover.length) (deps.rebuildIndex ?? ((dir: string) => { rebuildMemoryIndex(dir, "project"); }))(join(root, ".pace", "memory"));
+    const memory = projectMemoryDir(root);
+    if (plan.memoryMoves.length) {
+      const archive = backlogMemoryDir(memory);
+      for (const dir of [dirname(archive), archive]) {
+        const stat = info(dir);
+        if (stat?.isDirectory()) continue;
+        if (stat) throw new Error("backlogs/memory 저장 경로는 링크 없는 디렉터리여야 한다");
+        mkdirSync(dir);
+        undo.push(() => rmdirSync(dir));
+      }
+      const rel = (path: string) => relative(root, path).replaceAll("\\", "/");
+      for (const file of plan.memoryMoves) {
+        const from = rel(join(memory, file)), to = rel(join(archive, file));
+        const step = git(root, ["mv", "--", from, to]);
+        if (!step.ok) throw new Error(`백로그 메모리 이동 실패(${file}): ${step.out}`);
+        undo.push(() => {
+          const back = git(root, ["mv", "--", to, from]);
+          if (!back.ok) throw new Error(`백로그 메모리 이동 복원 실패(${file}): ${back.out}`);
+        });
+      }
+    }
+    if (plan.recover.length || plan.memoryMoves.length) {
+      const index = join(memory, "INDEX.md");
+      const before = info(index);
+      if (before) {
+        const bytes = readFileSync(index);
+        undo.push(() => {
+          writeFileSync(index, bytes);
+          chmodSync(index, before.mode & 0o777);
+        });
+      } else {
+        undo.push(() => { if (existsSync(index)) unlinkSync(index); });
+      }
+      (deps.rebuildIndex ?? ((dir: string) => { rebuildMemoryIndex(dir, "project"); }))(memory);
+    }
     if (plan.hook !== null) {
       const hookText = readFileSync(plan.hook, "utf8");
       let backup = `${plan.hook}.opal-backup`;

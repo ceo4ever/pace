@@ -34,7 +34,7 @@ function write(root: string, files: Record<string, string>): void {
 function fixture(pace: Record<string, string> = {}): { root: string; home: string } {
   const root = realpathSync.native(tempDir("pace-adopt-recover-")), home = tempDir("pace-adopt-recover-home-");
   git(root, ["init", "-q"]);
-  write(root, { ".opal/AGENT.md": AGENT, ".opal/memory/status.md": OLD_STATUS, ".opal/memory/rule-a.md": RULE, ".opal/brain/SCHEMA.md": "# 브레인\n", "AGENTS.md": "# 프로젝트\n" });
+  write(root, { ".opal/AGENT.md": AGENT, ".opal/memory/status.md": OLD_STATUS, ".opal/memory/rule-a.md": RULE, ".opal/memory/INDEX.md": "# OPAL 메모리 목차\n", ".opal/brain/SCHEMA.md": "# 브레인\n", "AGENTS.md": "# 프로젝트\n" });
   git(root, ["add", "-A"]); git(root, ["commit", "-qm", "opal"], { GIT_COMMITTER_DATE: "2026-11-15T00:00:00+0900" });
   write(root, { ".pace/memory/status.md": NEW_STATUS, ".pace/memory/new-issue.md": ISSUE, ".pace/memory/INDEX.md": "# 메모리 목차\n", ".pace/memory/rule-a.md": RULE, ...pace });
   git(root, ["add", "-A"]); git(root, ["commit", "-qm", "pace memory"], { GIT_COMMITTER_DATE: "2026-11-16T00:00:00+0900" });
@@ -50,7 +50,7 @@ function tree(root: string, dir = ""): string {
   }
   return out.sort().join("|");
 }
-const snapshot = (root: string) => tree(root) + git(root, ["status", "--porcelain"]);
+const snapshot = (root: string) => tree(root) + git(root, ["status", "--porcelain"]) + git(root, ["ls-files", "--stage"]);
 
 test("회수: .pace에 메모리만 있으면 .opal에 먼저 합친 뒤 옮기고 목차를 다시 만든다", () => {
   const { root, home } = fixture();
@@ -65,17 +65,18 @@ test("회수: .pace에 메모리만 있으면 .opal에 먼저 합친 뒤 옮기�
   assert.ok(!existsSync(join(root, ".opal")));
   const mem = join(root, ".pace", "memory");
   assert.equal(readFileSync(join(mem, "status.md"), "utf8"), NEW_STATUS);
-  assert.equal(readFileSync(join(mem, "new-issue.md"), "utf8"), ISSUE);
+  assert.equal(readFileSync(join(root, "backlogs", "memory", "new-issue.md"), "utf8"), ISSUE);
+  assert.ok(!existsSync(join(mem, "new-issue.md")));
   assert.equal(readFileSync(join(mem, "rule-a.md"), "utf8"), RULE);
   assert.match(readFileSync(join(root, ".pace", "AGENT.md"), "utf8"), /^pace_agent_version: 2$/m);
   assert.ok(existsSync(join(root, ".pace", "brain", "SCHEMA.md")));
   const index = readFileSync(join(mem, "INDEX.md"), "utf8");
-  assert.match(index, /새 이슈/); assert.match(index, /규칙 A/);
+  assert.match(index, /새 이슈\]\(\.\.\/\.\.\/backlogs\/memory\/new-issue\.md\)/); assert.match(index, /규칙 A/);
   assert.equal(listCandidates(home)[0]?.id, ID);
-  // 커밋하면 이력이 이어진다: 커밋된 트리에는 .opal이 없고 .pace만 있다
+  // 커밋하면 이력이 이어진다: PACE 메모리와 백로그에 각각 정해진 위치가 있다.
   git(root, ["add", "-A"]); git(root, ["commit", "-qm", "adopt"]);
   const files = git(root, ["ls-files"]);
-  assert.doesNotMatch(files, /^\.opal\//m); assert.match(files, /^\.pace\/memory\/new-issue\.md$/m);
+  assert.doesNotMatch(files, /^\.opal\//m); assert.match(files, /^backlogs\/memory\/new-issue\.md$/m);
 });
 
 test("회수: .opal 쪽 진행 상황 커밋이 더 최신이면 .opal 것을 남긴다", () => {
@@ -109,12 +110,35 @@ test("회수 멈춤: 메모리 밖 항목·같은 이름의 다른 메모리·�
 });
 
 test("회수 뒤 단계가 실패하면 .opal·.pace 모두 적용 전으로 되돌린다", () => {
-  for (const deps of [{ register: () => { throw new Error("주입된 실패"); } }, { rebuildIndex: () => { throw new Error("주입된 실패"); } }, { rewriteAgent: () => { throw new Error("주입된 실패"); } }]) {
+  for (const deps of [
+    { register: () => { throw new Error("주입된 실패"); } },
+    { rebuildIndex: (dir: string) => { writeFileSync(join(dir, "INDEX.md"), "일부 작성"); throw new Error("주입된 실패"); } },
+    { rewriteAgent: () => { throw new Error("주입된 실패"); } },
+  ]) {
     const { root, home } = fixture();
     writeFileSync(join(root, "unrelated.txt"), "u");
+    git(root, ["add", "--", "unrelated.txt"]);
     const before = snapshot(root);
     const result = applyAdoptOpal(root, home, planAdoptOpal(root, home), deps);
     assert.match(result.blockers.join(), /되돌렸다.*주입된 실패/);
+    assert.equal(snapshot(root), before);
+    assert.ok(!existsSync(join(root, "backlogs")));
+    assert.deepEqual(listCandidates(home), []);
+  }
+});
+
+test("회수: 백로그의 같은 이름이나 원문의 비밀은 적용 전에 멈춘다", () => {
+  const secret = "sk-" + "a".repeat(24);
+  for (const [files, reason] of [
+    [{ "backlogs/memory/new-issue.md": ISSUE }, /같은 이름의 백로그 메모리/],
+    [{ ".pace/memory/new-issue.md": memo("새 이슈", "issue", secret) }, /비밀로 보이는 값/],
+  ] as const) {
+    const { root, home } = fixture(files);
+    const before = snapshot(root);
+    const plan = planAdoptOpal(root, home);
+    assert.match(plan.blockers.join(), reason);
+    assert.ok(!JSON.stringify(plan).includes(secret));
+    assert.match(applyAdoptOpal(root, home, plan).blockers.join(), reason);
     assert.equal(snapshot(root), before);
     assert.deepEqual(listCandidates(home), []);
   }

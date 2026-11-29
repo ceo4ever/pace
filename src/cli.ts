@@ -68,11 +68,13 @@ import {
   addMemory,
   assertMemoryType,
   completeMemory,
-  listMemories,
+  listScopedMemories,
+  migrateProjectMemory,
   memoryTypes,
   profileMemoryDir,
   projectMemoryDir,
   readMemory,
+  readMemorySnapshot,
   rebuildMemoryIndex,
   removeMemory,
   setStatus,
@@ -128,7 +130,7 @@ const HELP = `pace — LLM CLI 세션에 올라오는 개인 비서 에이전트
   pace profile questions [--json]          프로필 인터뷰 질문 목록 (pace-onboarding 스킬용)
   pace profile list | show [이름] | use <이름> | path [이름]
   pace memory add [--project] --type <종류> --name <제목> --description <요약> [--body <내용>|-] [--due YYYY-MM-DD] [--force]
-      프로필 종류: user · rule · todo        프로젝트 종류(--project): status · rule · issue · todo · note · idea
+      프로필 종류: user · rule · todo        프로젝트 종류(--project): status · rule · issue · user · todo · note · idea
   pace memory update <slug> [--project] [--name --description --type --body --due] [--force]
       add·update는 쓰기 원칙(가변값·중복·프로필에 프로젝트 내용·요약 160자·본문 400자 초과)을 거부 — 예외만 --force
   pace memory done <slug> [--project] [--result <결과>]     이슈·할 일·아이디어 닫기 (이력에 기록)
@@ -513,7 +515,7 @@ async function memory(args: string[]): Promise<number> {
         if (scope !== "project") throw new UsageError("진행 상황은 프로젝트 메모리다: pace memory status --project [--body <내용>]");
         if (body === undefined) {
           try {
-            process.stdout.write(`${readMemory(dir, "status").body}\n`);
+            process.stdout.write(`${readMemory(dir, "status", scope).body}\n`);
           } catch {
             process.stdout.write("진행 상황 없음\n");
           }
@@ -530,16 +532,18 @@ async function memory(args: string[]): Promise<number> {
         return 0;
       }
       case "show": {
-        const entry = readMemory(dir, requireArg(positionals[0], "pace memory show <slug>"));
+        const entry = readMemory(dir, requireArg(positionals[0], "pace memory show <slug>"), scope);
         process.stdout.write(`# ${entry.name} (${entry.type})\n${entry.description}${entry.due ? ` · 마감 ${entry.due}` : ""}\n\n${entry.body}\n`);
         return 0;
       }
       case "list": {
-        for (const e of listMemories(dir)) process.stdout.write(`${e.slug}\t${e.type}\t${e.description}\n`);
+        const snapshot = scope === "project" ? readMemorySnapshot(dir, scope) : { entries: listScopedMemories(dir, scope), notices: [] };
+        for (const e of snapshot.entries) process.stdout.write(`${e.slug}\t${e.type}\t${e.description}\n`);
+        for (const notice of snapshot.notices ?? []) process.stderr.write(`pace: ${notice}\n`);
         return 0;
       }
       case "index": {
-        print(rebuildMemoryIndex(dir, scope));
+        print(scope === "project" ? migrateProjectMemory(dir) : rebuildMemoryIndex(dir, scope));
         return 0;
       }
       default:

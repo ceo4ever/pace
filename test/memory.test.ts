@@ -1,11 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createProfile } from "../src/profile/profile.ts";
 import {
   addMemory,
   bootView,
+  backlogMemoryDir,
+  listScopedMemories,
   completeMemory,
   listMemories,
   MEMORY_LIMITS,
@@ -19,7 +22,7 @@ import {
   STALE_DAYS,
   updateMemory,
 } from "../src/memory/memory.ts";
-import { ALTU, PACE_BIN, tempDir, spawnTestChild as spawn } from "./helpers.ts";
+import { ALTU, PACE_BIN, runPace, sessionFreeEnv, tempDir, spawnTestChild as spawn } from "./helpers.ts";
 
 test("프로필: 추가·수정·삭제마다 목차가 다시 만들어진다", () => {
   const dir = profileMemoryDir(createProfile(tempDir(), ALTU));
@@ -32,11 +35,11 @@ test("프로필: 추가·수정·삭제마다 목차가 다시 만들어진다",
   assert.equal(listMemories(dir).length, 0);
 });
 
-test("범위별 종류를 지킨다: 이슈는 프로젝트에만, user는 프로필에만", () => {
+test("범위별 종류를 지킨다: 이슈는 프로젝트에만, 프로젝트 사용자 사실은 해당 프로젝트에", () => {
   const profile = profileMemoryDir(createProfile(tempDir(), ALTU));
   const project = projectMemoryDir(tempDir());
   assert.throws(() => addMemory(profile, "profile", { type: "issue", name: "x", description: "x" }), /프로필 메모리 type은 user \| rule \| todo/);
-  assert.throws(() => addMemory(project, "project", { type: "user", name: "x", description: "x" }), /프로젝트 메모리 type은 status/);
+  addMemory(project, "project", { type: "user", name: "사용자 사실", description: "프로젝트 선호" });
   addMemory(project, "project", { type: "issue", name: "x", description: "x" });
   assert.throws(() => addMemory(project, "project", { type: "issue", name: "x", description: "y" }), /이미 있는 기억/);
 });
@@ -50,48 +53,352 @@ test("진행 상황은 하나만 유지되고 덮어쓴다", () => {
   assert.equal(statuses[0]!.body, "07 검증 시작");
 });
 
+test("공개 메모리 조회는 main과 작업본의 진행 상황을 각각 읽는다", () => {
+  const home = tempDir();
+  const root = tempDir();
+  const main = join(root, "main");
+  const worktree = join(root, "worktree");
+  mkdirSync(main);
+  const git = (...args: string[]) => {
+    const result = spawnSync("git", ["-C", main, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+      "-c", "commit.gpgsign=false", ...args], {
+      encoding: "utf8",
+      env: { ...sessionFreeEnv(), HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, ".gitconfig") },
+    });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  const memory = (cwd: string, ...args: string[]): string => {
+    const result = runPace(["memory", ...args, "--project"], { home, cwd });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+
+  git("init", "-q", "-b", "main", "--template=");
+  memory(main, "status", "--body", "허브 진행 상황");
+  git("add", ".pace/memory/status.md");
+  git("commit", "-qm", "main status");
+  git("worktree", "add", "-qb", "project/P001", worktree);
+
+  assert.equal(memory(worktree, "status"), "진행 상황 없음\n");
+  assert.equal(memory(worktree, "list"), "");
+  memory(worktree, "status", "--body", "작업본 진행 상황");
+  for (const [cwd, body] of [[main, "허브 진행 상황"], [worktree, "작업본 진행 상황"]] as const) {
+    assert.equal(memory(cwd, "status"), `${body}\n`);
+    assert.ok(memory(cwd, "show", "status").endsWith(`\n\n${body}\n`));
+    assert.match(memory(cwd, "list"), /^status\tstatus\t[^\n]*\n$/);
+  }
+
+  // 옛 main의 새 항목이 작업본에 반영된 지점부터 같은 공개 이전 명령을 재현한다.
+  const late = "---\r\nname: 저장 원문 유출\r\ndescription: 늦게 들어온 옛 항목\r\ntype: issue\r\n---\r\n\r\n원문  \r\n";
+  const latePath = ".pace/memory/late.md";
+  writeFileSync(join(main, latePath), late);
+  const patch = spawnSync("git", ["diff", "--no-index", "--", "/dev/null", latePath], { cwd: main, encoding: "utf8" });
+  assert.equal(patch.status, 1, patch.stderr);
+  const applied = spawnSync("git", ["apply", "-"], { cwd: worktree, input: patch.stdout, encoding: "utf8" });
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.match(memory(worktree, "list"), /^late\tissue\t/);
+  memory(worktree, "index");
+  assert.equal(readFileSync(join(worktree, "backlogs/memory/late.md"), "utf8"), late);
+  assert.equal(readFileSync(join(main, latePath), "utf8"), late);
+  assert.ok(!existsSync(join(worktree, latePath)));
+  assert.equal(memory(worktree, "status"), "작업본 진행 상황\n");
+});
+
+test("main을 반복 반영해도 공개 명령의 slug가 같은 저장 위치의 원본을 가리킨다", () => {
+  const home = tempDir();
+  const root = tempDir();
+  const main = join(root, "main");
+  const worktree = join(root, "worktree");
+  mkdirSync(main);
+  const git = (cwd: string, ...args: string[]) => {
+    const result = spawnSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+      "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", ...args], {
+      cwd, encoding: "utf8",
+      env: { ...sessionFreeEnv(), HOME: home, USERPROFILE: home, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, ".gitconfig") },
+    });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  const run = (cwd: string, ...args: string[]) => runPace(["memory", ...args, "--project"], { home, cwd });
+  const memory = (cwd: string, ...args: string[]) => {
+    const result = run(cwd, ...args);
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  git(main, "init", "-qb", "main", "--template=");
+  git(main, "commit", "--allow-empty", "-qm", "initial");
+  git(main, "worktree", "add", "-qb", "project/P001", worktree);
+  memory(worktree, "add", "--type", "idea", "--name", "Shared label", "--description", "아이디어 요약", "--body", "아이디어 원문");
+  const archiveFile = "backlogs/memory/shared-label.md";
+  const idea = readFileSync(join(worktree, archiveFile));
+  git(worktree, "add", archiveFile);
+  git(worktree, "commit", "-qm", "worktree idea");
+  memory(main, "add", "--type", "rule", "--name", "Shared label", "--description", "규칙 요약", "--body", "규칙 원문");
+  const localFile = ".pace/memory/shared-label.md";
+  const rule = readFileSync(join(main, localFile));
+  git(main, "add", localFile);
+  git(main, "commit", "-qm", "independent rule");
+  git(worktree, "rebase", "main");
+
+  const oldAlias = "shared-label-2";
+  const ideaSlug = "backlog:shared-label";
+  const ruleSlug = "project:shared-label";
+  assert.match(memory(worktree, "list"), /^backlog:shared-label\tidea\t아이디어 요약$/m);
+  assert.match(memory(worktree, "list"), /^project:shared-label\trule\t규칙 요약$/m);
+  assert.match(memory(worktree, "show", ideaSlug), /아이디어 원문/);
+  assert.match(memory(worktree, "show", ruleSlug), /규칙 원문/);
+  assert.match(run(worktree, "show", oldAlias).stderr, /예전 숫자 별칭/);
+
+  memory(main, "add", "--type", "idea", "--name", "Shared label 2", "--description", "별도 요약", "--body", "별도 원문");
+  const independentFile = `backlogs/memory/${oldAlias}.md`;
+  const independent = readFileSync(join(main, independentFile));
+  git(main, "add", independentFile);
+  git(main, "commit", "-qm", "independent numeric slug");
+  git(worktree, "rebase", "main");
+  memory(worktree, "index");
+  const index = join(worktree, ".pace/memory/INDEX.md");
+  const history = join(worktree, ".pace/memory/history.md");
+  const before = readFileSync(index);
+  for (const [slug, diagnostic] of [[oldAlias, /예전 숫자 별칭/], ["shared-label", /선택이 모호하다/]] as const) {
+    for (const [verb, ...args] of [["show"], ["update", "--body", "잘못된 수정", "--force"], ["done", "--result", "잘못된 완료"], ["remove"]] as const) {
+      const result = run(worktree, verb, slug, ...args);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, diagnostic);
+    }
+  }
+  assert.deepEqual(readFileSync(index), before);
+  assert.ok(!existsSync(history));
+  assert.deepEqual(readFileSync(join(worktree, archiveFile)), idea);
+  assert.deepEqual(readFileSync(join(worktree, localFile)), rule);
+  assert.deepEqual(readFileSync(join(worktree, independentFile)), independent);
+  assert.match(memory(worktree, "show", `backlog:${oldAlias}`), /별도 원문/);
+  assert.equal(run(worktree, "add", "--type", "idea", "--name", "Shared label", "--description", "다른 요약", "--force").status, 1);
+  assert.match(run(worktree, "update", ideaSlug, "--type", "todo").stderr, /이미 있는 기억/);
+  assert.match(memory(worktree, "update", ideaSlug, "--type", "issue", "--description", "데이터 손실 점검"), /backlog:shared-label/);
+  assert.match(memory(worktree, "list"), /^backlog:shared-label\tissue\t데이터 손실 점검$/m);
+  createProfile(home, ALTU);
+  const boot = runPace(["boot", "--host", "codex", "--cwd", worktree], { home, cwd: worktree, env: { PACE_AGENT_CHILD: "" } });
+  assert.equal(boot.status, 0, boot.stderr);
+  const { hookSpecificOutput } = JSON.parse(boot.stdout);
+  assert.match(hookSpecificOutput.additionalContext, /열린 이슈 · 보안 및 데이터 손실[\s\S]*\[backlog:shared-label\].*데이터 손실 점검[\s\S]*지킬 것/);
+  memory(worktree, "done", ideaSlug, "--result", "처리 완료");
+  assert.deepEqual(readFileSync(join(worktree, localFile)), rule);
+  assert.ok(!existsSync(join(worktree, archiveFile)));
+  assert.match(readHistory(projectMemoryDir(worktree), 1)[0]!, /\[issue\] Shared label — 처리 완료/);
+  assert.equal(run(worktree, "remove", oldAlias).status, 1);
+  assert.equal(run(worktree, "remove", ideaSlug).status, 1);
+  assert.deepEqual(readFileSync(join(worktree, independentFile)), independent);
+  assert.match(memory(worktree, "show", ruleSlug), /규칙 원문/);
+  memory(worktree, "remove", ruleSlug);
+  assert.ok(!existsSync(join(worktree, localFile)));
+  assert.equal(run(worktree, "done", oldAlias).status, 1);
+  assert.deepEqual(readFileSync(join(worktree, independentFile)), independent);
+  const moved = memory(worktree, "update", `backlog:${oldAlias}`, "--type", "todo");
+  assert.equal(moved, `기억 수정: project:${oldAlias}\n`);
+  assert.ok(!existsSync(join(worktree, independentFile)));
+  assert.match(readFileSync(join(worktree, `.pace/memory/${oldAlias}.md`), "utf8"), /별도 원문/);
+  assert.match(memory(worktree, "show", moved.slice("기억 수정: ".length).trim()), /별도 원문/);
+  assert.equal(run(worktree, "done", `backlog:${oldAlias}`).status, 1);
+});
+
+test("공개 add는 목록의 slug를 반환하고 같은 제목의 다른 종류는 기존 위치를 안내한다", () => {
+  const home = tempDir();
+  const root = tempDir();
+  const run = (...args: string[]) => runPace(["memory", ...args, "--project"], { home, cwd: root });
+  const added = run("add", "--type", "rule", "--name", "Node 25", "--description", "검사 환경을 먼저 맞춘다");
+  assert.equal(added.status, 0, added.stderr);
+  assert.equal(added.stdout, "기억 추가: project:node-25\n");
+  const slug = added.stdout.slice("기억 추가: ".length).trim();
+  const list = run("list");
+  assert.equal(list.status, 0, list.stderr);
+  assert.equal(list.stdout, `${slug}\trule\t검사 환경을 먼저 맞춘다\n`);
+  const path = join(projectMemoryDir(root), "node-25.md");
+  const before = readFileSync(path);
+  const duplicate = run("add", "--type", "issue", "--name", "Node 25", "--description", "다른 종류의 같은 이름");
+  assert.equal(duplicate.status, 1);
+  assert.match(duplicate.stderr, /이미 있는 기억: project:node-25.*`pace memory update project:node-25 --project`/);
+  assert.deepEqual(readFileSync(path), before);
+  assert.ok(!existsSync(join(backlogMemoryDir(projectMemoryDir(root)), "node-25.md")));
+  const shown = run("show", slug);
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.match(shown.stdout, /# Node 25 \(rule\)/);
+});
+
+test("공개 프로젝트 메모리가 보관 경로의 일반 문서와 저장된 비밀 후보를 보호한다", () => {
+  const home = tempDir();
+  const root = tempDir();
+  const dir = projectMemoryDir(root);
+  const archive = backlogMemoryDir(dir);
+  mkdirSync(archive, { recursive: true });
+  const handbook = join(archive, "guide.md");
+  const document = "# 검증 지침\n\n원문은 이곳에 둔다.\n";
+  writeFileSync(handbook, document);
+  const secretFile = join(archive, "old-ci-issue.md");
+  const storedIssue = `---\nname: 예전 CI 이슈\ntype: issue\n---\n토큰 ${FAKE_TOKEN}\n`;
+  writeFileSync(secretFile, storedIssue);
+  const run = (...args: string[]) => runPace(["memory", ...args, "--project"], { home, cwd: root });
+  const removed = run("remove", "backlog:guide");
+  assert.equal(removed.status, 1);
+  assert.match(removed.stderr, /기억 종류와 저장 위치가 맞지 않는다/);
+  assert.equal(readFileSync(handbook, "utf8"), document);
+  for (const slug of ["old-ci-issue", "backlog:old-ci-issue"]) {
+    const result = run("show", slug);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /없는 기억/);
+    assert.ok(!result.stderr.includes(FAKE_TOKEN));
+  }
+  assert.equal(readFileSync(secretFile, "utf8"), storedIssue);
+  const cleaned = run("update", "old-ci-issue", "--body", "정리한 원문");
+  assert.equal(cleaned.status, 0, cleaned.stderr);
+  assert.ok(!readFileSync(secretFile, "utf8").includes(FAKE_TOKEN));
+  const shown = run("show", "old-ci-issue");
+  assert.equal(shown.status, 0, shown.stderr);
+  assert.match(shown.stdout, /정리한 원문/);
+  writeFileSync(secretFile, storedIssue);
+  assert.equal(run("remove", "backlog:old-ci-issue").status, 0);
+  assert.ok(!existsSync(secretFile));
+});
+
+test("프로젝트 메모리의 두 경로가 같은 원본을 가리키면 변경을 거부한다", () => {
+  const dir = projectMemoryDir(tempDir());
+  const archive = backlogMemoryDir(dir);
+  addMemory(dir, "project", { type: "idea", name: "Linked idea", description: "보존할 요약" });
+  const archived = join(archive, "linked-idea.md");
+  const local = join(dir, "linked-idea.md");
+  const before = readFileSync(archived);
+  const index = readFileSync(join(dir, "INDEX.md"));
+  linkSync(archived, local);
+  assert.throws(() => readMemory(dir, "backlog:linked-idea", "project"), /단일 링크/);
+  assert.throws(() => updateMemory(dir, "project", "backlog:linked-idea", { description: "바꿀 요약" }), /단일 링크/);
+  assert.throws(() => completeMemory(dir, "project", "backlog:linked-idea"), /단일 링크/);
+  assert.throws(() => removeMemory(dir, "project", "project:linked-idea"), /단일 링크/);
+  assert.throws(() => removeMemory(dir, "project", "backlog:../linked-idea"), /잘못된 slug/);
+  assert.deepEqual(readFileSync(archived), before);
+  assert.deepEqual(readFileSync(local), before);
+  assert.deepEqual(readFileSync(join(dir, "INDEX.md")), index);
+  assert.ok(!existsSync(join(dir, "history.md")));
+});
+
+test("공개 index --project는 충돌·비밀·Git 무시 변경마다 원본·이력·목차를 보존한다", () => {
+  const home = tempDir();
+  const root = tempDir();
+  const dir = projectMemoryDir(root);
+  const archive = backlogMemoryDir(dir);
+  mkdirSync(dir, { recursive: true });
+  mkdirSync(archive, { recursive: true });
+  const initialized = spawnSync("git", ["init", "-q", "--template="], { cwd: root, encoding: "utf8" });
+  assert.equal(initialized.status, 0, initialized.stderr);
+  const raw = (name: string, type: string, body = "원문  \r\n"): string =>
+    `---\r\nname: ${name}\r\ndescription: 설명\r\ntype: ${type}\r\n---\r\n\r\n${body}`;
+  const files = {
+    "a.md": raw("일반 아이디어", "idea"),
+    "b.md": raw("원문 유출", "issue"),
+    "INDEX.md": "# 기존 목차\n",
+    "history.md": "# 완료 이력\n\n- 2020-01-01 [issue] 이전 완료 — 결과\n",
+  };
+  for (const [file, bytes] of Object.entries(files)) writeFileSync(join(dir, file), bytes);
+  const run = (...args: string[]) => runPace(["memory", ...args, "--project"], { home, cwd: root });
+  const refuse = (pattern: RegExp) => {
+    const result = run("index");
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, pattern);
+    for (const [file, bytes] of Object.entries(files)) {
+      if (file !== "b.md") assert.equal(readFileSync(join(dir, file), "utf8"), bytes);
+    }
+    assert.ok(!existsSync(join(archive, "a.md")));
+    return result.stdout + result.stderr;
+  };
+
+  const collision = join(archive, "B.md");
+  writeFileSync(collision, raw("기존 파일", "idea"));
+  refuse(/충돌/);
+  assert.equal(readFileSync(join(dir, "b.md"), "utf8"), files["b.md"]);
+  assert.equal(readFileSync(collision, "utf8"), raw("기존 파일", "idea"));
+  unlinkSync(collision);
+
+  const secret = raw("원문 유출", "issue", `토큰 ${FAKE_TOKEN}\r\n`);
+  writeFileSync(join(dir, "b.md"), secret);
+  assert.ok(!refuse(/비밀로 보이는 값/).includes(FAKE_TOKEN));
+  assert.equal(readFileSync(join(dir, "b.md"), "utf8"), secret);
+  writeFileSync(join(dir, "b.md"), files["b.md"]);
+
+  const gitignore = join(root, ".gitignore");
+  writeFileSync(gitignore, "/.pace/memory/b.md\n/.pace/memory/new-private.md\n");
+  refuse(/Git에서 무시되는 기억이 추적 가능한 위치로/);
+  assert.equal(readFileSync(join(dir, "b.md"), "utf8"), files["b.md"]);
+  const added = run("add", "--type", "issue", "--name", "new-private", "--description", "로컬에만 둔다");
+  assert.equal(added.status, 1);
+  assert.match(added.stderr, /Git에서 무시되는 기억이 추적 가능한 위치로/);
+  assert.ok(!existsSync(join(archive, "new-private.md")));
+
+  writeFileSync(gitignore, "/.pace/memory/b.md\n/backlogs/memory/b.md\n");
+  const before = run("list");
+  assert.equal(before.status, 0, before.stderr);
+  assert.match(before.stdout, /^b\tissue\t/);
+  assert.doesNotMatch(before.stdout, /일반 아이디어|^a\t/m);
+  assert.match(before.stderr, /pace memory index --project/);
+  const moved = run("index");
+  assert.equal(moved.status, 0, moved.stderr);
+  for (const file of ["a.md", "b.md"] as const) {
+    assert.ok(!existsSync(join(dir, file)));
+    assert.equal(readFileSync(join(archive, file), "utf8"), files[file]);
+  }
+  assert.equal(readFileSync(join(dir, "history.md"), "utf8"), files["history.md"]);
+  assert.match(moved.stdout, /일반 아이디어/);
+  assert.doesNotMatch(moved.stdout, /원문 유출|\/b.md/);
+  const after = run("list");
+  assert.equal(after.status, 0, after.stderr);
+  assert.match(after.stdout, /^b\tissue\t[^\n]*\na\tidea\t/);
+  assert.equal(after.stderr, "");
+  assert.equal(run("index").stdout, moved.stdout);
+});
+
 test("done은 이슈·할 일·아이디어만 닫고 이력에 결과를 남긴다", () => {
   const dir = projectMemoryDir(tempDir());
   addMemory(dir, "project", { type: "issue", name: "Codex 알림 미확인", description: "화면 표시 확인 필요" });
   addMemory(dir, "project", { type: "rule", name: "BOM 유지", description: "install.ps1은 BOM 유지" });
   completeMemory(dir, "project", "codex-알림-미확인", "TUI에서 경고로 표시됨");
-  assert.ok(!existsSync(join(dir, "codex-알림-미확인.md")));
+  assert.ok(!existsSync(join(backlogMemoryDir(dir), "codex-알림-미확인.md")));
   assert.match(readHistory(dir, 3)[0]!, /\[issue\] Codex 알림 미확인 — TUI에서 경고로 표시됨$/);
   assert.throws(() => completeMemory(dir, "project", "bom-유지"), /닫을 수 없는 종류\(rule\)/);
 });
 
-test("부트 요약: 상태·규칙 제목·요약(본문 없음), 열린 이슈·할 일(오래된 것 표시), 메모는 제목, 아이디어는 개수, 최근 완료", () => {
+test("프로젝트 부트는 보안·데이터 손실 이슈를 앞에 두고 규칙·사용자 사실·진행 상황·할 일을 보여 준다", () => {
   const dir = projectMemoryDir(tempDir());
   setStatus(dir, "06 진행 중 · 다음: 07");
   addMemory(dir, "project", { type: "rule", name: "main 직접 커밋 금지", description: "브랜치에서 작업", body: "**왜:** 리뷰" });
-  addMemory(dir, "project", { type: "issue", name: "오래된 이슈", description: "근거 확인 필요" });
+  addMemory(dir, "project", { type: "user", name: "사용 도구", description: "이 저장소에서는 CLI를 사용한다" });
+  addMemory(dir, "project", { type: "issue", name: "일반 이슈", description: "근거 확인 필요" });
+  addMemory(dir, "project", { type: "issue", name: "데이터 손실", description: "경합에서 앞 문서를 덮어쓴다" });
   addMemory(dir, "project", { type: "todo", name: "검증표 채우기", description: "07", due: "2026-10-30" });
   addMemory(dir, "project", { type: "note", name: "Node 25", description: "타입 제거 실행" });
-  addMemory(dir, "project", { type: "idea", name: "MCP 서버", description: "2차" });
+  addMemory(dir, "project", { type: "idea", name: "다음 개선", description: "2차" });
   addMemory(dir, "project", { type: "todo", name: "끝난 일", description: "x" });
   completeMemory(dir, "project", "끝난-일", "완료");
-  // 오래된 이슈로 만든다.
-  const path = join(dir, "오래된-이슈.md");
-  writeFileSync(path, readFileSync(path, "utf8").replace(/created: \S+/, "created: 2026-01-01"));
 
   const view = bootView(dir, "project", new Date("2026-10-22T12:00:00"));
-  for (const part of [
-    "### 진행 상황",
-    "06 진행 중 · 다음: 07",
-    "- **main 직접 커밋 금지** — 브랜치에서 작업\n",
-    "### 열린 이슈",
-    "오래된 이슈 [오래된-이슈]",
-    "⚠ 오래됨",
-    "검증표 채우기 [검증표-채우기] — 07 (마감 2026-10-30)",
-    "- Node 25 — 타입 제거 실행",
-    "### 개선 아이디어: 1건",
-    "### 최근 완료",
-  ]) {
-    assert.ok(view.text.includes(part), part);
+  assert.match(view.text, /^### 열린 이슈 · 보안 및 데이터 손실\n- 데이터 손실 /);
+  const heads = ["### 지킬 것", "### 사용자", "### 진행 상황", "### 할 일"];
+  const at = heads.map((head) => view.text.indexOf(head));
+  assert.ok(at.every((i) => i >= 0));
+  assert.deepEqual(at, [...at].sort((a, b) => a - b));
+  assert.match(view.text, /검증표 채우기 \[검증표-채우기\].*마감 2026-10-30/);
+  assert.doesNotMatch(view.text, /일반 이슈|Node 25|개선 아이디어|다음 개선|최근 완료|왜:/);
+  assert.deepEqual(view.counts, { rules: 1, issues: 1, todos: 1, stale: 0, hasStatus: true, empty: false });
+
+  const archive = backlogMemoryDir(dir);
+  for (const slug of ["일반-이슈", "데이터-손실", "다음-개선"]) {
+    assert.ok(existsSync(join(archive, `${slug}.md`)));
+    assert.ok(!existsSync(join(dir, `${slug}.md`)));
+    assert.ok(listScopedMemories(dir, "project").some((entry) => entry.slug === slug));
   }
-  assert.ok(!view.text.includes("MCP 서버"), "아이디어는 개수만");
-  assert.ok(!view.text.includes("**왜:** 리뷰"), "규칙 본문은 부트에 넣지 않는다");
-  assert.deepEqual(view.counts, { rules: 1, issues: 1, todos: 1, stale: 1, hasStatus: true, empty: false });
+  const idea = readMemory(dir, "다음-개선", "project");
+  updateMemory(dir, "project", idea.slug, { type: "todo" });
+  assert.ok(existsSync(join(dir, "다음-개선.md")));
+  assert.ok(!existsSync(join(archive, "다음-개선.md")));
+  updateMemory(dir, "project", idea.slug, { type: "idea" });
+  assert.ok(!existsSync(join(dir, "다음-개선.md")));
+  assert.ok(existsSync(join(archive, "다음-개선.md")));
   assert.ok(STALE_DAYS > 0);
 });
 
@@ -160,9 +467,9 @@ test("가드 ①: 가변값(term_ 핸들·UUID·40자 해시)은 거부, 짧은 
   for (const [n, c] of [[39, "b"], [41, "c"], [64, "d"]] as const) addMemory(dir, "project", { type: "note", name: `hex ${n}`, description: `값 ${c.repeat(n)}` });
   addMemory(dir, "project", { type: "note", name: "낱말", description: "term_project 변수, term_decaffeinated" });
   addMemory(dir, "project", { type: "note", name: "짧은 핸들 꼴", description: "term_ab12 예시" }); // 16진수 6자 미만
-  assert.equal(listMemories(dir).length, 6);
+  assert.equal(listScopedMemories(dir, "project").length, 6);
   addMemory(dir, "project", { type: "note", name: "코디네이터", description: "핸들 term_754cb9c5", body: "" }, { force: true });
-  assert.equal(listMemories(dir).length, 7);
+  assert.equal(listScopedMemories(dir, "project").length, 7);
 });
 
 test("가드 ②: 같은 범위·종류의 같은 제목·거의 같은 요약은 거부하고 update를 알린다", () => {
@@ -181,8 +488,8 @@ test("가드 ②: 같은 범위·종류의 같은 제목·거의 같은 요약�
   addMemory(dir, "project", { type: "rule", name: "예산 8000", description: "부트 출력은 8000자 이하로 유지한다" });
   rejects(
     () => addMemory(dir, "project", { type: "rule", name: "예산 6000", description: "부트 출력은 6000자 이하로 유지한다" }), // 0.875
-    /요약이 거의 같은 기억 \[예산-8000\]/,
-    /update 예산-8000/,
+    /요약이 거의 같은 기억 \[project:예산-8000\]/,
+    /update project:예산-8000/,
   );
   // 유사도 0.95여도 정규화 12자 미만이면 같을 때만 중복
   addMemory(dir, "project", { type: "rule", name: "짧은 1", description: "abcdefghij" });
@@ -285,7 +592,7 @@ test("slug 검증: 경로·대문자·빈 값·예약어 slug는 파일에 닿�
   assert.equal(readFileSync(join(dir, "history.md"), "utf8"), historyBefore);
   assert.notEqual(indexBefore, "");
   assert.ok(existsSync(join(dir, "INDEX.md")));
-  assert.equal(readMemory(dir, "두번째").description, "남김");
+  assert.equal(readMemory(dir, "두번째", "project").description, "남김");
 });
 
 test("slug 검증: 이름이 예약어(History·Index)인 항목은 만들지 않는다 — 목차·이력 파일을 덮지 않는다", () => {
@@ -397,10 +704,10 @@ test("보안 후속: 메모리 폴더의 심볼릭 링크는 읽지 않고, 목�
   symlinkSync(outside, join(dir, "link.md"));
   symlinkSync(join(root, "없음.md"), join(dir, "broken.md"));
   assert.throws(() => readMemory(dir, "link"), /일반 파일이 아닌 기억/);
-  assert.deepEqual(listMemories(dir).map((e) => e.slug), ["정상"]);
+  assert.deepEqual(listScopedMemories(dir, "project").map((e) => e.slug), ["정상"]);
   const view = bootView(dir, "project");
   assert.ok(!view.text.includes("OUTSIDE CONTENT") && !view.text.includes("밖 요약"));
-  assert.match(view.text, /정상/);
+  assert.doesNotMatch(view.text, /정상/);
   removeMemory(dir, "project", "link");
   assert.ok(!existsSync(join(dir, "link.md")) && existsSync(outside), "링크만 지우고 대상은 그대로");
 
@@ -424,7 +731,7 @@ test("보안 후속: history.md가 심볼릭 링크면 done은 폴더 밖에 덧
   symlinkSync(outside, join(dir, "history.md"));
   assert.throws(() => completeMemory(dir, "project", "닫기", "끝"), /일반 파일이 아니다/);
   assert.equal(readFileSync(outside, "utf8"), "- 바깥 줄\n");
-  assert.ok(existsSync(join(dir, "닫기.md")), "항목도 지우지 않는다");
+  assert.ok(existsSync(join(backlogMemoryDir(dir), "닫기.md")), "항목도 지우지 않는다");
   assert.deepEqual(readHistory(dir, 3), []);
 });
 

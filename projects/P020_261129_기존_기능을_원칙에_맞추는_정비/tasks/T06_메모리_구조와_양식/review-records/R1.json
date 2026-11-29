@@ -1,0 +1,182 @@
+{
+  "ran": true,
+  "cross": true,
+  "verifier": "claude",
+  "result": {
+    "text": "## 독립 검토: T06 메모리 구조와 양식 (구현 전 TASK 사전 검토)\n\n**한 줄 결론:** 계획은 목적을 증명할 수 있습니다. 다만 고쳐야 할 것이 세 건 있습니다. 첫째, 이슈·아이디어를 계속 프로젝트 메모리에 쓰게 하는 경로가 범위에 빠졌습니다. 둘째, T-1을 판정할 조건이 정해지지 않았습니다. 셋째, T-1을 언제 실측할지(main 반영 뒤)가 빠졌습니다. 막는 지적은 없어서 판정은 pass입니다.\n\n### 첫 판단\n- **독립 목표 대조:** BR06의 목적은 \"세션 시작 때 들어가는 메모리를 규칙·사용자 사실·진행 상황·지금 할 일만으로 줄이고, 보안·데이터 손실 이슈를 맨 앞에 두고, 이슈·아이디어는 원문 그대로 한곳에서 찾게 하고, 진행 상황은 쓰는 곳을 나누고, 양식은 목표와 결과만 묻게 한다\"입니다. TASK의 목적·포함 범위·T-1~T-3은 이 방향과 맞습니다.\n- **목표 달성:** 이 계획으로 증명할 수 있는가 → **대체로 달성**합니다. 정의 7은 \"항상\"을 요구하는데, 계획에는 새 항목이 쓰이는 경로가 빠져 있어 그 부분은 **미확인**입니다.\n- **근거와 한계:** 코드와 문서를 읽어서 판단했고, 아무것도 실행하지 않았습니다. `src/memory/memory.ts`는 커밋하지 않은 T02 수정이 들어간 작업본 상태로 읽었습니다. PROJECT.md:62에 따르면 실제 세션은 설치본(지금 main 코드)으로 부팅되므로, 병합 전에는 `./bin/pace.ts`로만 T-1을 보일 수 있습니다. 이는 실패가 아니라 한계로 기록합니다.\n- **올릴 단계:** TASK(계획) 단계입니다. pace-intent 스킬과 넘지 않을 선이 부딪치는 문제(F1)는 허브의 결정이 필요합니다.\n\n### 묻는 것에 대한 답\n- **scope(증명 범위):** 판정 주체는 테스터의 실행 증거와 리뷰어로 충분합니다. 다만 포함 범위가 \"상태 쓰기\"뿐이라, 새 issue/idea가 쓰이는 경로와 그것을 지시하는 문서가 빠졌습니다 → F1.\n- **observable(관측 가능성):** T-1을 판정할 조건이 정해지지 않았습니다. 메모(note)와 최근 완료를 네 분류 중 어디에 넣을지, 무엇을 보안·데이터 손실 이슈로 볼지, 그리고 \"표기\"인지 \"맨 앞\"인지가 불분명합니다 → F2, F3. T-2의 통과 조건(충돌 없음)은 BR이 정하고 있어서 note로만 둡니다 → F4.\n- **reviewer(구현 후 reviewer 판단):** \"필요\"가 맞습니다. 커밋된 68개 항목을 옮기고, 진행 상황을 main과 worktree가 함께 쓰는 동시 쓰기가 있기 때문입니다.\n- **breadth(범위 확장):** T-3이 프로필·역할 메모리의 가드까지 다룹니다. 하지만 이 가드는 공유하는 `memory.ts` 경로 안에 있어 넓힌 것으로 보지 않습니다 → F5 note.\n\n### 확인한 사실 (코드 읽기 기준)\n- 프로젝트 메모리는 68개입니다. issue 17, idea 37, 그 밖에 status·rule·todo·note가 있습니다.\n- 지금 부팅 순서는 status → rule → issue → todo → note(목록) → idea(건수) → 최근 완료입니다(`src/memory/memory.ts:30-37`, `:442-492`).\n- 항목 frontmatter에는 보안·데이터 손실을 표시하는 칸이 없습니다(예: `.pace/memory/백로그-대시보드-잠금이-추적-파일-삭제-가능.md:1-7`).\n- 표지 두 줄을 없애면 `taskFormat`이 `legacy`가 되어 증명 범위 검사를 건너뜁니다(`src/project/pre-review.ts:13`, `:66`).\n\n### 노출 범위\n- **읽은 파일:** TASK.md, BR06, BACKLOG.md, PROJECT.md, `templates/project/TASK.md`, `src/memory/memory.ts`(일부), `src/project/pre-review.ts`(1-80줄), `.pace/memory/백로그-대시보드-잠금이-추적-파일-삭제-가능.md`. 그 밖에 `.pace/memory` 전체, `src/project/review-permission.ts`, `src/agent/structured-review.ts`, 그리고 issue/idea 지시를 찾느라 templates·skills·cli를 grep했습니다.\n- **자동 맥락:** 자동 부트는 \"자식 세션 — 부트 생략\"이었습니다. 호스트가 git status와 CLAUDE.md/AGENTS.md를 첨부했습니다. Claude 개인 메모리 폴더는 읽지 않았습니다.\n- **받지 않은 것:** 작성자 마감, 자체 판정, 이전 지적.\n- **독립성:** 읽기 전용이었지만 작업 문서에 접근하는 것까지 막힌 것은 아닙니다. 이 호출은 1단계(첫 판정)만 수행했습니다.\n\n### PM 사건 로그용\n- 맡은 일: T06 TASK 사전 검토. BR06·BACKLOG·PROJECT와 메모리 코드·저장소 항목(68개)을 대조했습니다.\n- 막힘: 실행하지 못해 코드 읽기로만 판단했습니다. pace-intent의 `--type idea` 지시와 넘지 않을 선(그 스킬은 고치지 않음)이 부딪쳐 허브 결정이 필요합니다.\n- 다음: T-1의 분류 규칙과 보안·데이터 손실 식별 방법을 TASK에 적고, main 반영 뒤 `./bin/pace.ts boot`로 실측하고, 쓰기 경로와 지시 문서 목록을 포함 범위에 넣습니다.\n\n```pace-review\n{\"version\":2,\"findings\":[{\"id\":\"F1\",\"severity\":\"should_fix\",\"category\":\"scope\",\"location\":\"TASK.md:18\",\"scenario\":\"포함 범위가 '주입·찾기·상태 쓰기'뿐이라 옮긴 뒤에도 새 issue/idea가 프로젝트 메모리로 쓰여 다시 부트에 주입될 수 있다(정의 7은 '항상'). T-1은 이동 직후 한 시점만 보므로 이를 잡지 못한다. 같은 부류의 모든 위치: src/memory/memory.ts:33,36(SCHEMES의 issue·idea, boot open/count), src/cli.ts:136,139(종류 안내), templates/RULES.md:5(세션 시작 규칙), skills/pace-memory/SKILL.md:44, skills/pace-project-init/SKILL.md:90, skills/pace-project-init/references/backlog-format.md:87, skills/pace-project-dev/references/standards.md:7, skills/pace-tech-handbook/SKILL.md:19, skills/pace-intent/references/feedback.md:32. 마지막 위치는 넘지 않을 선('의도 파악 기획 스킬은 고치지 않는다', BACKLOG.md:42)과 부딪치므로 그 경로를 어떻게 다룰지(호환 판독 없이 신판 하나) 허브 결정이 필요하다\",\"reproduction\":\"코드 읽기: 이동 뒤 `./bin/pace.ts memory add --project --type issue ...`를 실행하고 `./bin/pace.ts boot` 출력에 다시 '열린 이슈' 절이 나오는지 확인한다\",\"confidence\":\"high\",\"impact\":\"goal\",\"criterion\":null,\"safety_path\":null},{\"id\":\"F2\",\"severity\":\"should_fix\",\"category\":\"observable\",\"location\":\"TASK.md:31\",\"scenario\":\"T-1의 '항목 분류'를 판정할 대응표가 없다. 지금 부트는 note('메모(사실·결정)' 목록)와 history('최근 완료')도 넣는데(src/memory/memory.ts:35,484-492), 이것이 정의 7의 네 분류(규칙·사용자 사실·진행 상황·지금 할 일) 중 어디인지 정해지지 않아 테스터가 통과를 가를 수 없다. 항목 frontmatter에 보안·데이터 손실 표시 칸이 없으므로(.pace/memory/백로그-대시보드-잠금이-추적-파일-삭제-가능.md:1-7) 무엇을 그런 이슈로 볼지 기준도 없다. 'BR: 맨 앞에 있다'인데 TASK는 '우선 표기'라 위치가 아닌 꼬리표로도 통과될 수 있다\",\"reproduction\":\"TASK.md:31과 BR06 완료 기준 정의 7, memory.ts SCHEMES·renderBootView 대조\",\"confidence\":\"high\",\"impact\":\"criterion\",\"criterion\":\"T-1\",\"safety_path\":null},{\"id\":\"F3\",\"severity\":\"should_fix\",\"category\":\"observable\",\"location\":\"TASK.md:31\",\"scenario\":\"'저장소에서 세션 시작'이 어느 코드·어느 시점인지 빠졌다. 실제 세션은 설치본(옛 코드)으로 부팅되므로(PROJECT.md:62) 병합 전 증명은 `./bin/pace.ts boot`뿐이다. 허브가 프로젝트 도중 main에 메모리 항목을 더하면 브랜치 이후 생긴 issue/idea는 옮겨지지 않는다. 그러면 병합 뒤 옛 종류로 남아 부트에 섞이거나, 종류를 없앤 뒤에는 찾기 경로에서 빠진다. '이동 전후 개수'는 main을 반영한 작업본에서 다시 세야 한다\",\"reproduction\":\"코드 읽기: worktree에서 이동 → main에 `pace memory add --project --type issue` → rebase 뒤 `./bin/pace.ts boot`와 찾기 경로에서 항목 수를 대조한다\",\"confidence\":\"medium\",\"impact\":\"criterion\",\"criterion\":\"T-1\",\"safety_path\":null},{\"id\":\"F4\",\"severity\":\"note\",\"category\":\"observable\",\"location\":\"TASK.md:32\",\"scenario\":\"T-2 줄이 '충돌 여부를 기록'으로만 적혀 있다(통과 조건 '충돌 없음'은 링크한 BR06이 정한다). '새 양식 태스크를 끝까지'가 어느 태스크를 어느 하네스(설치본 또는 ./bin/pace.ts)로 도는지도 없다. 표지 두 줄을 없애면 taskFormat이 legacy가 되어 증명 범위 검사를 건너뛴다(src/project/pre-review.ts:13,66). 이 결과가 의도대로 알림 없이 완료되는지를 함께 관측하면 좋다\",\"reproduction\":\"TASK.md:32와 BR06 완료 기준 대조, pre-review.ts 읽기\",\"confidence\":\"medium\",\"impact\":\"minor\",\"criterion\":null,\"safety_path\":null},{\"id\":\"F5\",\"severity\":\"note\",\"category\":\"breadth\",\"location\":\"TASK.md:33\",\"scenario\":\"T-3이 프로필·역할 메모리 가드까지 다루지만, 공유하는 memory.ts 경로 안이라 범위를 넓힌 것은 아니다. 통과 조건은 BR대로 `npm run check` 통과이고, '영향을 마감 전체 검사와 연결'은 무엇으로 판정할지 모호하다\",\"reproduction\":\"TASK.md:33과 BR06 완료 기준 '저장소 검사가 통과한다' 대조\",\"confidence\":\"medium\",\"impact\":\"minor\",\"criterion\":null,\"safety_path\":null}],\"criteria\":[{\"id\":\"T-1\",\"state\":\"present\",\"observation\":\"TASK.md:25가 BR06 완료 기준 정의 7을 링크하고, TASK.md:31이 '변경된 코드로 세션 시작 출력, 항목 분류, 보안·데이터 손실 우선, 이동 전후 개수와 원문'을 관측 방법으로 둔다. 분류 대응표·보안 식별 기준·실측 시점의 빈 곳은 F2·F3\"},{\"id\":\"T-2\",\"state\":\"present\",\"observation\":\"TASK.md:26이 BR06 정의 6(진행 상황 메모)과 새 양식 기준을 링크하고, TASK.md:32가 격리 저장소에서 main·worktree 동시 갱신 뒤 마감과 새 양식 태스크 끝까지 실행을 관측 방법으로 둔다. 통과 조건은 BR이 정한다(F4)\"},{\"id\":\"T-3\",\"state\":\"present\",\"observation\":\"TASK.md:27이 BR06 '저장소 검사가 통과한다'를 링크하고, TASK.md:33이 메모리 가드·쓰기 경계 회귀와 마감 전체 검사를 관측 방법으로 둔다\"}],\"permission\":{\"mode\":\"implementation\",\"paths\":[],\"protected\":[{\"from\":14,\"to\":17},{\"from\":21,\"to\":27}]}}\n```\n\npass",
+    "agent": "claude",
+    "mode": "p",
+    "model": {
+      "value": "claude-opus-5-5",
+      "source": "reported"
+    },
+    "provider": {
+      "value": "anthropic",
+      "source": "model"
+    },
+    "access": "read-only",
+    "enforcement": "claude --tools Read,Grep,Glob (내장 도구 목록 제한)",
+    "session_id": null,
+    "stop_reason": "end_turn",
+    "is_error": false,
+    "duration_ms": 210070,
+    "usage": {
+      "input_tokens": 22,
+      "output_tokens": 14535
+    },
+    "raw_path": null,
+    "process_cleanup": "verified"
+  },
+  "review": {
+    "target": "TASK.md",
+    "hash": "882aceff57f6b9eee2623963de92106caa1d83de86f752204f676a6a70b07bf7",
+    "kind": "task",
+    "verdict": "pass",
+    "rereview_of": null,
+    "snapshot": "# T06 메모리 구조와 양식\n\n- 프로젝트: [P020](../../PROJECT.md) · 출처: [BR06](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BR06_메모리_구조와_양식.md)\n- 상태: 진행\n\n## 목적\n\n세션에 필요한 프로젝트 메모리가 우선 보이고, 진행 상황 및 업무 양식이 프로젝트 수행을 돕는다.\n\n## 재료\n\n[원칙](../../../../docs/PRINCIPLES.md), [브리프의 범위](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BR06_메모리_구조와_양식.md#범위), [프로젝트 결정](../../PROJECT.md#결정진행-메모).\n\n## 증명 범위\n\n- 판정 주체: 독립 테스터의 실행 증거와 리뷰어의 변경 검토\n- 구현 후 reviewer: 필요 — 커밋된 메모리 이동·부트 주입·진행 상황의 쓰기 위치와 양식이 바뀐다.\n- 포함: 프로젝트 메모리의 주입·찾기·상태 쓰기와 기존 항목 보존, 프로젝트·태스크·마감 양식. 프로필 기억과 역할 기억은 기존 범위를 따른다.\n- 넘지 않을 선: [백로그](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BACKLOG.md#넘지-않을-선)과 [저장소 규칙](../../../../AGENTS.md)\n\n## 기준\n\n| # | 완료 기준 |\n|---|---|\n| T-1 | [실제 부트와 원문 보존](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BR06_메모리_구조와_양식.md#완료-기준) |\n| T-2 | [동시 진행 상황과 새 양식](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BR06_메모리_구조와_양식.md#완료-기준) |\n| T-3 | [회귀와 저장소 검사](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BR06_메모리_구조와_양식.md#완료-기준) |\n\n## 테스트\n\n- T-1 변경된 코드로 저장소에서 세션 시작 출력을 받아 항목 분류와 보안·데이터 손실 우선 표기를 판정한다. 이동 전후 전체 항목의 개수와 원문으로 검증한다.\n- T-2 격리 저장소에서 main과 worktree가 동시에 진행 상황을 갱신한 뒤 마감하고 사람이 푼 충돌 여부를 기록한다. 새 양식 태스크를 끝까지 실행한다.\n- T-3 프로젝트·프로필·역할 메모리의 기존 보안 가드와 쓰기 경계를 확인하고 영향을 마감 전체 검사와 연결한다.\n",
+    "call_id": "26720152-44b4-44be-a178-188c523d9de0",
+    "structured_stage": "pre",
+    "required_criteria": [
+      "T-1",
+      "T-2",
+      "T-3"
+    ],
+    "permission_basis": {
+      "base": "776cd886198b2f0da83bafcf6f4069af0766032a",
+      "task_mode": "100644"
+    },
+    "permission": {
+      "mode": "implementation",
+      "paths": [],
+      "protected": [
+        {
+          "from": 14,
+          "to": 17
+        },
+        {
+          "from": 21,
+          "to": 27
+        }
+      ],
+      "base": "776cd886198b2f0da83bafcf6f4069af0766032a",
+      "task_mode": "100644"
+    }
+  },
+  "assessment": {
+    "stage": "pre",
+    "verdict": "pass",
+    "reported_verdict": "pass",
+    "differs": false,
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "should_fix",
+        "category": "scope",
+        "confidence": "high",
+        "location": "TASK.md:18",
+        "scenario": "포함 범위가 '주입·찾기·상태 쓰기'뿐이라 옮긴 뒤에도 새 issue/idea가 프로젝트 메모리로 쓰여 다시 부트에 주입될 수 있다(정의 7은 '항상'). T-1은 이동 직후 한 시점만 보므로 이를 잡지 못한다. 같은 부류의 모든 위치: src/memory/memory.ts:33,36(SCHEMES의 issue·idea, boot open/count), src/cli.ts:136,139(종류 안내), templates/RULES.md:5(세션 시작 규칙), skills/pace-memory/SKILL.md:44, skills/pace-project-init/SKILL.md:90, skills/pace-project-init/references/backlog-format.md:87, skills/pace-project-dev/references/standards.md:7, skills/pace-tech-handbook/SKILL.md:19, skills/pace-intent/references/feedback.md:32. 마지막 위치는 넘지 않을 선('의도 파악 기획 스킬은 고치지 않는다', BACKLOG.md:42)과 부딪치므로 그 경로를 어떻게 다룰지(호환 판독 없이 신판 하나) 허브 결정이 필요하다",
+        "reproduction": "코드 읽기: 이동 뒤 `./bin/pace.ts memory add --project --type issue ...`를 실행하고 `./bin/pace.ts boot` 출력에 다시 '열린 이슈' 절이 나오는지 확인한다",
+        "impact": "goal",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F2",
+        "severity": "should_fix",
+        "category": "observable",
+        "confidence": "high",
+        "location": "TASK.md:31",
+        "scenario": "T-1의 '항목 분류'를 판정할 대응표가 없다. 지금 부트는 note('메모(사실·결정)' 목록)와 history('최근 완료')도 넣는데(src/memory/memory.ts:35,484-492), 이것이 정의 7의 네 분류(규칙·사용자 사실·진행 상황·지금 할 일) 중 어디인지 정해지지 않아 테스터가 통과를 가를 수 없다. 항목 frontmatter에 보안·데이터 손실 표시 칸이 없으므로(.pace/memory/백로그-대시보드-잠금이-추적-파일-삭제-가능.md:1-7) 무엇을 그런 이슈로 볼지 기준도 없다. 'BR: 맨 앞에 있다'인데 TASK는 '우선 표기'라 위치가 아닌 꼬리표로도 통과될 수 있다",
+        "reproduction": "TASK.md:31과 BR06 완료 기준 정의 7, memory.ts SCHEMES·renderBootView 대조",
+        "impact": "criterion",
+        "criterion": "T-1",
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F3",
+        "severity": "should_fix",
+        "category": "observable",
+        "confidence": "medium",
+        "location": "TASK.md:31",
+        "scenario": "'저장소에서 세션 시작'이 어느 코드·어느 시점인지 빠졌다. 실제 세션은 설치본(옛 코드)으로 부팅되므로(PROJECT.md:62) 병합 전 증명은 `./bin/pace.ts boot`뿐이다. 허브가 프로젝트 도중 main에 메모리 항목을 더하면 브랜치 이후 생긴 issue/idea는 옮겨지지 않는다. 그러면 병합 뒤 옛 종류로 남아 부트에 섞이거나, 종류를 없앤 뒤에는 찾기 경로에서 빠진다. '이동 전후 개수'는 main을 반영한 작업본에서 다시 세야 한다",
+        "reproduction": "코드 읽기: worktree에서 이동 → main에 `pace memory add --project --type issue` → rebase 뒤 `./bin/pace.ts boot`와 찾기 경로에서 항목 수를 대조한다",
+        "impact": "criterion",
+        "criterion": "T-1",
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F4",
+        "severity": "note",
+        "category": "observable",
+        "confidence": "medium",
+        "location": "TASK.md:32",
+        "scenario": "T-2 줄이 '충돌 여부를 기록'으로만 적혀 있다(통과 조건 '충돌 없음'은 링크한 BR06이 정한다). '새 양식 태스크를 끝까지'가 어느 태스크를 어느 하네스(설치본 또는 ./bin/pace.ts)로 도는지도 없다. 표지 두 줄을 없애면 taskFormat이 legacy가 되어 증명 범위 검사를 건너뛴다(src/project/pre-review.ts:13,66). 이 결과가 의도대로 알림 없이 완료되는지를 함께 관측하면 좋다",
+        "reproduction": "TASK.md:32와 BR06 완료 기준 대조, pre-review.ts 읽기",
+        "impact": "minor",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "note",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F5",
+        "severity": "note",
+        "category": "breadth",
+        "confidence": "medium",
+        "location": "TASK.md:33",
+        "scenario": "T-3이 프로필·역할 메모리 가드까지 다루지만, 공유하는 memory.ts 경로 안이라 범위를 넓힌 것은 아니다. 통과 조건은 BR대로 `npm run check` 통과이고, '영향을 마감 전체 검사와 연결'은 무엇으로 판정할지 모호하다",
+        "reproduction": "TASK.md:33과 BR06 완료 기준 '저장소 검사가 통과한다' 대조",
+        "impact": "minor",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "note",
+        "reason": null,
+        "handoff": null
+      }
+    ],
+    "evidence": {
+      "criteria": [
+        {
+          "id": "T-1",
+          "state": "present",
+          "observation": "TASK.md:25가 BR06 완료 기준 정의 7을 링크하고, TASK.md:31이 '변경된 코드로 세션 시작 출력, 항목 분류, 보안·데이터 손실 우선, 이동 전후 개수와 원문'을 관측 방법으로 둔다. 분류 대응표·보안 식별 기준·실측 시점의 빈 곳은 F2·F3"
+        },
+        {
+          "id": "T-2",
+          "state": "present",
+          "observation": "TASK.md:26이 BR06 정의 6(진행 상황 메모)과 새 양식 기준을 링크하고, TASK.md:32가 격리 저장소에서 main·worktree 동시 갱신 뒤 마감과 새 양식 태스크 끝까지 실행을 관측 방법으로 둔다. 통과 조건은 BR이 정한다(F4)"
+        },
+        {
+          "id": "T-3",
+          "state": "present",
+          "observation": "TASK.md:27이 BR06 '저장소 검사가 통과한다'를 링크하고, TASK.md:33이 메모리 가드·쓰기 경계 회귀와 마감 전체 검사를 관측 방법으로 둔다"
+        }
+      ],
+      "issues": []
+    },
+    "permission": {
+      "mode": "implementation",
+      "paths": [],
+      "protected": [
+        {
+          "from": 14,
+          "to": 17
+        },
+        {
+          "from": 21,
+          "to": 27
+        }
+      ]
+    }
+  }
+}

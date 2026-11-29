@@ -4,7 +4,7 @@ import { existsSync, linkSync, mkdirSync, readFileSync, realpathSync, renameSync
 import { join } from "node:path";
 import { PaceMcpServer, type McpServerConfig } from "../src/mcp/server.ts";
 import { MCP_READ_TOOLS, MCP_WRITE_TOOLS } from "../src/mcp/names.ts";
-import { addMemory, profileMemoryDir, projectMemoryDir } from "../src/memory/memory.ts";
+import { addMemory, backlogMemoryDir, profileMemoryDir, projectMemoryDir } from "../src/memory/memory.ts";
 import { addPage, initBrain } from "../src/project/brain.ts";
 import { createProfile } from "../src/profile/profile.ts";
 import { profileDir } from "../src/core/paths.ts";
@@ -133,6 +133,15 @@ test("S-5 쓰기 세션: memory_add 성공·가드 위반 거부·force 거부·
   assert.match(ok.text, /기억 추가/);
   assert.match((await call(s, "memory_list")).text, /서버가 추가한 메모/);
   assert.match((await call(s, "memory_show", { slug: "새-메모" })).text, /내용/);
+  const issue = await call(s, "memory_add", { type: "issue", name: "Node 25", description: "백로그에 추가", body: "문제 근거" });
+  assert.equal(issue.isError, false, issue.text);
+  const archive = backlogMemoryDir(projectMemoryDir(e.ws));
+  assert.match(readFileSync(join(archive, "node-25.md"), "utf8"), /문제 근거/);
+  assert.ok(!existsSync(join(projectMemoryDir(e.ws), "node-25.md")));
+  assert.equal(issue.text, "기억 추가: backlog:node-25");
+  const slug = issue.text.slice("기억 추가: ".length);
+  assert.ok((await call(s, "memory_list")).text.includes(`${slug}\tissue\t백로그에 추가`));
+  assert.match((await call(s, "memory_show", { slug })).text, /문제 근거/);
   const secret = await call(s, "memory_add", { type: "note", name: "비밀", description: "토큰 값", body: "sk-ant-api03-" + "a".repeat(40) });
   assert.equal(secret.isError, true);
   const dup = await call(s, "memory_add", { type: "note", name: "새 메모", description: "중복", body: "" });
@@ -145,6 +154,29 @@ test("S-5 쓰기 세션: memory_add 성공·가드 위반 거부·force 거부·
   const tooLong = await call(s, "memory_add", { type: "note", name: "긴 메모", description: "d", body: "가".repeat(600) });
   assert.equal(tooLong.isError, true);
   assert.ok(!existsSync(join(projectMemoryDir(e.ws), "긴-메모.md")));
+  const sampleCredential = "sk-ant-api03-" + "a".repeat(40);
+  const stored = `---\ntype: issue\n---\n${sampleCredential}\n`;
+  const storedPath = join(archive, "old-ci-issue.md");
+  writeFileSync(storedPath, stored);
+  const hidden = await call(s, "memory_show", { slug: "old-ci-issue" });
+  assert.equal(hidden.isError, true);
+  assert.match(hidden.text, /없는 기억/);
+  assert.ok(!hidden.text.includes(sampleCredential));
+  assert.equal(readFileSync(storedPath, "utf8"), stored);
+});
+
+test("MCP 메모리 목록은 이전 전에도 옛 우선 이슈를 앞에 보여 준다", async () => {
+  const e = setup();
+  const dir = projectMemoryDir(e.ws);
+  writeFileSync(join(dir, "urgent.md"), "---\nname: 비밀 노출\ndescription: 원문 접근 범위 확인\ntype: issue\n---\n");
+  writeFileSync(join(dir, "ordinary.md"), "---\nname: 일반 문제\ntype: issue\n---\n");
+  const s = server(e, "read-only");
+  const list = await call(s, "memory_list");
+  assert.equal(list.isError, false);
+  assert.match(list.text, /^urgent\tissue\t원문 접근 범위 확인\n/);
+  assert.match(list.text, /pace memory index --project/);
+  assert.doesNotMatch(list.text, /ordinary|일반 문제/);
+  assert.match((await call(s, "memory_show", { slug: "urgent" })).text, /pace memory index --project/);
 });
 
 test("S-6 상위 폴더에만 브레인이 있으면 올라가 읽지 않는다", async () => {

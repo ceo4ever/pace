@@ -86,8 +86,9 @@ for (const name of readdirSync(dir)) {
 }
 let paths: string[];
 let ignoredPaths: Set<string>;
+const scanPaths = ['backlogs', 'projects', ':(exclude,top,literal)backlogs/memory'];
 {
-  const list = spawnSync('git', ['ls-files', '-z', '--cached', ...(trackedOnly ? [] : ['--others', '--exclude-standard']), '--', 'backlogs', 'projects'], { cwd: root, encoding: 'utf8', maxBuffer: 20_000_000 });
+  const list = spawnSync('git', ['ls-files', '-z', '--cached', ...(trackedOnly ? [] : ['--others', '--exclude-standard']), '--', ...scanPaths], { cwd: root, encoding: 'utf8', maxBuffer: 20_000_000 });
   if (list.status !== 0 || list.stderr.trim()) throw new Error(`Git 파일 목록을 완전히 읽지 못했습니다${list.stderr.trim() ? `: ${list.stderr.trim()}` : ''}. snapshot을 보존했습니다.`);
   paths = [...new Set(list.stdout.split('\0').filter(Boolean))].sort();
   const ignored = spawnSync('git', ['check-ignore', '--no-index', '-z', '--stdin'], { cwd: root, input: paths.join('\0')+'\0', encoding: 'utf8', maxBuffer: 20_000_000 });
@@ -97,7 +98,7 @@ let ignoredPaths: Set<string>;
 const realRoot = realpathSync(root);
 const indexedFiles = new Map<string, { oid: string; size: number; data?: Buffer }>();
 if (trackedOnly) {
-  const index = spawnSync('git', ['ls-files', '--stage', '-z', '--', 'backlogs', 'projects'], { cwd: root, encoding: 'utf8', maxBuffer: 20_000_000 });
+  const index = spawnSync('git', ['ls-files', '--stage', '-z', '--', ...scanPaths], { cwd: root, encoding: 'utf8', maxBuffer: 20_000_000 });
   if (index.status !== 0) throw new Error('Git 인덱스를 읽지 못했습니다.');
   for (const entry of index.stdout.split('\0').filter(Boolean)) {
     const match = /^(100644|100755) ([0-9a-f]+) 0\t([\s\S]+)$/.exec(entry);

@@ -2,9 +2,25 @@
 
 > 자동 생성 — 직접 고치지 말 것. 변경은 `pace memory` 명령.
 
-## 진행 상황
+## 열린 이슈
 
-- [진행 상황](status.md) — 어디까지 했나 · 다음 할 일 · 막힌 것
+- [자식 표시 환경 상속과 회귀 검사](../../backlogs/memory/자식-표시-환경-상속과-회귀-검사.md) — 회귀 검사 시 자식 표시 상속 여부를 확인하고 실패 원문·격리 환경 결과를 함께 보고한다
+- [Canvas 추출 도구 Chrome 프로필 잔여](../../backlogs/memory/canvas-추출-도구-chrome-프로필-잔여.md) — 0.1.2 렌더 뒤 소유 Chrome 임시 프로필이 남는 경합을 상류에 전달하고 새 봉인 버전에서 확인한다
+- [검사 실행 자손 회수와 결과 무결성](../../backlogs/memory/검사-실행-자손-회수와-결과-무결성.md) — 정상 종료 자손·Windows 회수와 테스트 결과 위조 경계를 개선·실기 검증한다
+- [POSIX 감시자 PID 재사용 검토](../../backlogs/memory/posix-감시자-pid-재사용-검토.md) — POSIX 감시자의 부모·감시자 PID 재사용 경합을 검토한다
+- [main 직접 finish 브레인 반영 검사 모순](../../backlogs/memory/main-직접-finish-브레인-반영-검사-모순.md) — main 직접 프로젝트 finish가 커밋 안 한 변경만 보고 브레인 반영을 판정해, 브레인을 고친 main 직접 프로젝트는 통과 불가 — 프로젝트 번호 커밋도 보게 고친다
+- [ACP 쓰기 편집 경로 미대조](../../backlogs/memory/acp-쓰기-편집-경로-미대조.md) — ACP 쓰기 모드에서 편집 도구 자동 허용이 경로를 대조하지 않아 작업사본 밖 편집도 승인 없이 허용될 수 있다 — 워크트리 안 경로만 자동 허용하게 고친다
+- [Orca 캡처 래스터 배율의 운영 경로 대조](../../backlogs/memory/orca-캡처-래스터-배율의-운영-경로-대조.md) — 실제 플레이북 재캡처에서도 viewport 정보와 JPEG 배율이 일치하는지 확인한다
+- [직접 CLI 관측의 Orca 수명 보고 상속](../../backlogs/memory/직접-cli-관측의-orca-수명-보고-상속.md) — 중첩 Codex 실측은 Orca 세션 환경을 격리하고 부모 작업 종료로 오인되지 않는지 확인한다
+- [daemon stop 직후 start 무시](../../backlogs/memory/daemon-stop-직후-start-무시.md) — macOS에서 pace daemon stop 직후 start가 서비스를 띄우지 않음 — stop이 종료 확인 전에 반환하는지, launchctl start가 종료 중 작업에 걸리는지 확인한다
+- [T04 사후 사전검토 지적 3건](../../backlogs/memory/t04-사후-사전검토-지적-3건.md) — daemon 승인·복구 검증 보강 3건 — 만료 시각 지난 pending 승인 콜백 단위 시험, 부분 쓰기 뒤 강제 중단 복구 실측, 강제 종료 직전 daemon 소유권 대조
+- [잠금 소유자 조회 미확정](../../backlogs/memory/잠금-소유자-조회-미확정.md) — 첫 실측의 owner unknown 원인을 확정하지 말고 재발 시 ownerCheck와 조회 실패 조건을 수집한다
+- [백로그 대시보드 자료 8MB 상한 초과](../../backlogs/memory/백로그-대시보드-자료-8mb-상한-초과.md) — backlogs/dashboard/data.js가 텍스트 상한 8MB에 닿아 파일 1,296개가 빠진다 — 제외 정책·분할을 검토한다
+- [백로그 대시보드 잠금이 추적 파일 삭제 가능](../../backlogs/memory/백로그-대시보드-잠금이-추적-파일-삭제-가능.md) — backlogs/dashboard의 죽은 PID 형식 .pace-refresh-lock 복구가 같은 이름의 Git 추적·사용자 파일까지 지우는지 확인하고 소유 근거를 넣는다
+- [Orca 하위 Run 우편함으로 간 허브 회신 미처리](../../backlogs/memory/orca-하위-run-우편함으로-간-허브-회신-미처리.md) — 워크트리 PM이 하위 Run 우편함 알림을 따라가 허브 dispatch 회신이 [unhandled]로 남는다 — idea orca-ack-안내-불일치와-우편함-비보존의 실측
+- [project new 번호 할당과 쓰기 경합](../../backlogs/memory/project-new-번호-할당과-쓰기-경합.md) — 동시 project new가 같은 번호를 받거나 같은 경로 문서를 덮어쓸 수 있다 — 번호 폴더 배타 생성으로 예약한다
+- [전체 검사 간헐 실패 시험 묶음](../../backlogs/memory/전체-검사-간헐-실패-시험-묶음.md) — 전체 검사에서 간헐 실패를 만나면 검사 동시 실행 안정화 백로그의 evidence 목록과 대조하고 단독 재실행으로 가린다 — 새 항목은 그 목록에 더한다
+- [호스트 기능 표와 팀 구성원 호출 우선순위](../../backlogs/memory/호스트-기능-표와-팀-구성원-호출-우선순위.md) — tools.md 호스트 기능 우선 표·goal-review 2단계 호스트 검토와 팀 구성원 PACE 호출 안내의 우선순위를 정리한다
 
 ## 지킬 것 · 하지 말 것
 
@@ -14,25 +30,13 @@
 - [검토·검증·테스트는 필수 기능 위주](검토-검증-테스트는-필수-기능-위주.md) — 규칙·검사·양식을 더하기 전 docs/PRINCIPLES.md에 비춘다 — 목표·'항상 ~이다' 완료 정의·넘지 않을 선만 주고, 도구는 main 문에서만 막는다
 - [리모델링은 기존 것 검토부터](리모델링은-기존-것-검토부터.md) — PACE를 고치거나 새 장치를 제안하기 전에 기존 스킬·도구·명령·양식을 먼저 확인한다 — 재활용하거나 제거하고, 새로 만드는 것은 있는 것으로 안 될 때만
 
-## 열린 이슈
+## 사용자
 
-- [자식 표시 환경 상속과 회귀 검사](자식-표시-환경-상속과-회귀-검사.md) — 회귀 검사 시 자식 표시 상속 여부를 확인하고 실패 원문·격리 환경 결과를 함께 보고한다
-- [Canvas 추출 도구 Chrome 프로필 잔여](canvas-추출-도구-chrome-프로필-잔여.md) — 0.1.2 렌더 뒤 소유 Chrome 임시 프로필이 남는 경합을 상류에 전달하고 새 봉인 버전에서 확인한다
-- [검사 실행 자손 회수와 결과 무결성](검사-실행-자손-회수와-결과-무결성.md) — 정상 종료 자손·Windows 회수와 테스트 결과 위조 경계를 개선·실기 검증한다
-- [POSIX 감시자 PID 재사용 검토](posix-감시자-pid-재사용-검토.md) — POSIX 감시자의 부모·감시자 PID 재사용 경합을 검토한다
-- [main 직접 finish 브레인 반영 검사 모순](main-직접-finish-브레인-반영-검사-모순.md) — main 직접 프로젝트 finish가 커밋 안 한 변경만 보고 브레인 반영을 판정해, 브레인을 고친 main 직접 프로젝트는 통과 불가 — 프로젝트 번호 커밋도 보게 고친다
-- [ACP 쓰기 편집 경로 미대조](acp-쓰기-편집-경로-미대조.md) — ACP 쓰기 모드에서 편집 도구 자동 허용이 경로를 대조하지 않아 작업사본 밖 편집도 승인 없이 허용될 수 있다 — 워크트리 안 경로만 자동 허용하게 고친다
-- [Orca 캡처 래스터 배율의 운영 경로 대조](orca-캡처-래스터-배율의-운영-경로-대조.md) — 실제 플레이북 재캡처에서도 viewport 정보와 JPEG 배율이 일치하는지 확인한다
-- [직접 CLI 관측의 Orca 수명 보고 상속](직접-cli-관측의-orca-수명-보고-상속.md) — 중첩 Codex 실측은 Orca 세션 환경을 격리하고 부모 작업 종료로 오인되지 않는지 확인한다
-- [daemon stop 직후 start 무시](daemon-stop-직후-start-무시.md) — macOS에서 pace daemon stop 직후 start가 서비스를 띄우지 않음 — stop이 종료 확인 전에 반환하는지, launchctl start가 종료 중 작업에 걸리는지 확인한다
-- [T04 사후 사전검토 지적 3건](t04-사후-사전검토-지적-3건.md) — daemon 승인·복구 검증 보강 3건 — 만료 시각 지난 pending 승인 콜백 단위 시험, 부분 쓰기 뒤 강제 중단 복구 실측, 강제 종료 직전 daemon 소유권 대조
-- [잠금 소유자 조회 미확정](잠금-소유자-조회-미확정.md) — 첫 실측의 owner unknown 원인을 확정하지 말고 재발 시 ownerCheck와 조회 실패 조건을 수집한다
-- [백로그 대시보드 자료 8MB 상한 초과](백로그-대시보드-자료-8mb-상한-초과.md) — backlogs/dashboard/data.js가 텍스트 상한 8MB에 닿아 파일 1,296개가 빠진다 — 제외 정책·분할을 검토한다
-- [백로그 대시보드 잠금이 추적 파일 삭제 가능](백로그-대시보드-잠금이-추적-파일-삭제-가능.md) — backlogs/dashboard의 죽은 PID 형식 .pace-refresh-lock 복구가 같은 이름의 Git 추적·사용자 파일까지 지우는지 확인하고 소유 근거를 넣는다
-- [Orca 하위 Run 우편함으로 간 허브 회신 미처리](orca-하위-run-우편함으로-간-허브-회신-미처리.md) — 워크트리 PM이 하위 Run 우편함 알림을 따라가 허브 dispatch 회신이 [unhandled]로 남는다 — idea orca-ack-안내-불일치와-우편함-비보존의 실측
-- [project new 번호 할당과 쓰기 경합](project-new-번호-할당과-쓰기-경합.md) — 동시 project new가 같은 번호를 받거나 같은 경로 문서를 덮어쓸 수 있다 — 번호 폴더 배타 생성으로 예약한다
-- [전체 검사 간헐 실패 시험 묶음](전체-검사-간헐-실패-시험-묶음.md) — 전체 검사에서 간헐 실패를 만나면 검사 동시 실행 안정화 백로그의 evidence 목록과 대조하고 단독 재실행으로 가린다 — 새 항목은 그 목록에 더한다
-- [호스트 기능 표와 팀 구성원 호출 우선순위](호스트-기능-표와-팀-구성원-호출-우선순위.md) — tools.md 호스트 기능 우선 표·goal-review 2단계 호스트 검토와 팀 구성원 PACE 호출 안내의 우선순위를 정리한다
+- (없음)
+
+## 진행 상황
+
+- [진행 상황](status.md) — 어디까지 했나 · 다음 할 일 · 막힌 것
 
 ## 할 일
 
@@ -50,40 +54,40 @@
 
 ## 개선 아이디어
 
-- [브레인 변경 감지 후속 정밀화](브레인-변경-감지-후속-정밀화.md) — stale-source 검사의 날짜·main 직접 프로젝트·특수 경로 한계와 기존 경고 후보를 후속 점검
-- [slugify 코드 포인트 단위 자르기](slugify-코드-포인트-단위-자르기.md) — slugify의 80자 자르기를 코드 포인트 단위로 — 서로게이트 중간에서 잘리면 멱등이 깨져 항목을 못 연다
-- [기존 메모리 가드 점검 명령](기존-메모리-가드-점검-명령.md) — 저장된 메모리 중 쓰기 원칙 위반 항목을 목록으로 보여 주는 점검 명령 검토(pace memory lint)
-- [브레인 페이지 파일 경로 검증](브레인-페이지-파일-경로-검증.md) — brain addPage의 file 입력을 slugify 결과로 제한한다
-- [비밀 판정 규칙 보강](비밀-판정-규칙-보강.md) — hasSecret이 대문자 값·한글 키워드·구분자 없는 비밀번호를 놓친다 — 규칙 보강 검토
-- [설치 스킬 경로 경계 강화](설치-스킬-경로-경계-강화.md) — 스킬 복사 시 심볼릭 링크와 대상 경로 경계를 검증한다
-- [에이전트 호출 공용 SDK](에이전트-호출-공용-sdk.md) — pace agent 핵심을 SDK로 제공하고 각 앱 저장소가 복사해 쓰게 한다 — owner 재요청 시 착수
-- [commands 태스크 경로 내용 합치기](commands-태스크-경로-내용-합치기.md) — S3가 매번 읽는 commands.md의 check·done·log를 태스크 경로 문서로 합칠지 검토
-- [브레인 대규모 lint와 긴 이력 실측](브레인-대규모-lint와-긴-이력-실측.md) — 수천 페이지 lint와 긴 Git 이력 쓰기의 상한을 실측하고 필요하면 최적화한다
-- [브레인 동시 쓰기 목차 경합](브레인-동시-쓰기-목차-경합.md) — 동시 쓰기에서 브레인 목차 누락을 막는 잠금·재생성 방식을 검토한다
-- [스트림 출력 비밀 제거](스트림-출력-비밀-제거.md) — daemon 이벤트 스트림·메신저로 나가는 에이전트 출력의 비밀 제거를 체감 속도를 지키며 설계한다
-- [진행 중 프로젝트 작업자 재기동](진행-중-프로젝트-작업자-재기동.md) — 커밋이 쌓인 worktree에 새 작업자를 띄우는 명령을 만든다 — start --launch는 main 조상 검사로 거부
-- [pace-intent L3 렌즈 후보(예시가 쓰지 않음)](pace-intent-l3-렌즈-후보-예시가-쓰지-않음.md) — L3 예시가 부르지 않은 렌즈 후보 — 다음 L3 예시가 부르면 만든다
-- [pace-intent process: 질문에 보는 렌즈를 밝히지 않음](pace-intent-process-질문에-보는-렌즈를-밝히지-않음.md) — 질문 이유 줄에 지금 보는 렌즈 이름이 없어 왜 묻는지 헷갈린다는 지적 — 시험 세션 2회(실사용 0회)
-- [pace-intent proof: L3 결제 시퀀스 요구](pace-intent-proof-l3-결제-시퀀스-요구.md) — L3는 IA 최상위·핵심 흐름만인데 결제 유스케이스는 시퀀스를 요구 — 깊이별 시퀀스 규칙 정리 후보
-- [pace-intent usecase secondary 누락 렌더 실패](pace-intent-usecase-secondary-누락-렌더-실패.md) — usecase 템플릿이 선택 필드 secondary 없으면 'u.secondary is not iterable'로 빈 화면 — verify 13검사 통과
-- [pace-intent wireframe 데스크톱 영역 배치](pace-intent-wireframe-데스크톱-영역-배치.md) — wireframe이 세로 쌓기만, 사이드바·본문·우측 패널 배치 불가, 기본 모바일 — opalwrite layout.html 수작업
-- [pace-scout 본문 추출 잡음과 카드 범위](pace-scout-본문-추출-잡음과-카드-범위.md) — fetch 본문에 사이트 메뉴·관련 기사가 섞여 인용 대조가 본문 밖 글자도 통과시키고, 카드가 근거 출처의 모든 주장을 펼친다
-- [확장 후보](확장-후보.md) — 다중 프로필·프로필 브레인 등 남은 확장 후보 — 착수 시 새 백로그로
-- [가림 요소 사람 확인 복구 후보](가림-요소-사람-확인-복구-후보.md) — 가림 대상 읽기 요소의 선택자가 바뀌면 구조 선택자·box만으로 사람 확인 필수 복구 후보를 만든다
-- [사람 확인 대기 완료 표시 명령](사람-확인-대기-완료-표시-명령.md) — pendingHumanChecks 대기 항목을 사람이 이미지 확인 뒤 확인 완료로 표시하는 명령을 둔다
-- [main 직접 프로젝트 착수 기록](main-직접-프로젝트-착수-기록.md) — main 직접 프로젝트도 start처럼 상태 진행·착수 결정 log.jsonl을 남기는 명령(start --main 등)을 둔다
-- [대시보드 local.js 복구 경합](대시보드-local-js-복구-경합.md) — ensureLocalLink 복구가 내용 확인 직후 교체된 파일을 덮을 수 있는 좁은 창 — local.js 쓰기를 refresh 잠금 안으로 옮기는 안 검토
-- [읽기 전용 실행기 버전 재검증](읽기-전용-실행기-버전-재검증.md) — CLI 버전이 바뀌면 읽기 전용 강제의 기존 실측 증거를 재검증하도록 개선한다
-- [문서 표 SECURITY 적용 범위 정렬](문서-표-security-적용-범위-정렬.md) — 정의서 문서 표의 docs/SECURITY.md 적용 범위를 민감 경로 표와 맞춘다(src/test-runner/·skills/pace-playbook-maker/tools/·src/project/situation.ts 누락)
-- [서브 문서 내부 구조 정리](서브-문서-내부-구조-정리.md) — 원문 그대로 옮긴 DAEMON.md(한 문단)·DASHBOARD.md(절 없음)·TESTING 검사 선택(한 문장)을 절로 나눠 찾기 쉽게 — 정의서 크기 여유 6%도 함께 본다
-- [정의서 측정 도구 제공](정의서-측정-도구-제공.md) — pace-project-init의 정의서 측정(크기·절·비고·미등록 폴더·문서·서브 문서)을 CLI나 스킬 도구로 제공 — 지금은 analysis.md에 재는 법만 있다
-- [daemon 설정 PC 이전](daemon-설정-pc-이전.md) — daemon 설정 내보내기·가져오기로 새 PC 설치를 토큰 입력 하나로 줄인다
-- [공유 잠금 가용성 보강](공유-잠금-가용성-보강.md) — 안전 확인을 보존하는 guard 복구·busy 대기 큐를 별도 설계한다
-- [사람 식별자 user·owner 통일](사람-식별자-user-owner-통일.md) — 결정 주체 user(review-note·LogActor·waiver)와 수신자 owner(P009 --to)를 owner로 통일하고 user는 옛 값으로 읽기 검토
-- [소통 원장 운영 보강](소통-원장-운영-보강.md) — 실사용 근거로 영수증 형식·부분 stats·증분 조회와 guard 가용성 보강을 설계한다
-- [Codex 작업자 worktree 신뢰 사전 점검](codex-작업자-worktree-신뢰-사전-점검.md) — 작업자를 Codex로 바꿀 때 worker-start가 agent-trust-workspace로 막힌다 — 착수 전 계정별 신뢰 점검·안내를 넣는다
-- [Orca ack 안내 불일치와 우편함 비보존](orca-ack-안내-불일치와-우편함-비보존.md) — Orca check --ack에 delivery id가 필요한데 메시지에 없고, 코디네이터 터미널 우편함은 닫으면 사라진다 — Orca 상류 전달 또는 PACE 쪽 보존 절차를 검토한다
-- [단계형 백로그 중간 관문 병합](단계형-백로그-중간-관문-병합.md) — 백로그 1개=프로젝트 1개라 중간 관문 결과를 먼저 병합할 길이 없다 — 단계형 업무 안내나 부분 병합을 검토한다
-- [백로그 brief 명령 worktree 실행 제한](백로그-brief-명령-worktree-실행-제한.md) — pace backlog brief는 main 체크아웃에서만 돌아 프로젝트 worktree에서 BR을 추가하려면 임시 main 사본 우회가 필요하다 — worktree 실행 허용 또는 안내를 검토한다
-- [병합 대기 중 memory 쓰기가 merge 차단](병합-대기-중-memory-쓰기가-merge-차단.md) — 병합 대기 중 pace memory가 main에 파일을 써서 merge가 커밋 안 한 변경으로 막힌다 — merge 전 메모리 변경 처리 절차·게이트를 검토한다
-- [의도적 대기 작업자 경보 억제](의도적-대기-작업자-경보-억제.md) — owner 응답을 일부러 기다리는 작업자를 '보고 없이 멈춤'으로 escalation하지 않게 workerSpec에 대기 신호를 둔다
+- [브레인 변경 감지 후속 정밀화](../../backlogs/memory/브레인-변경-감지-후속-정밀화.md) — stale-source 검사의 날짜·main 직접 프로젝트·특수 경로 한계와 기존 경고 후보를 후속 점검
+- [slugify 코드 포인트 단위 자르기](../../backlogs/memory/slugify-코드-포인트-단위-자르기.md) — slugify의 80자 자르기를 코드 포인트 단위로 — 서로게이트 중간에서 잘리면 멱등이 깨져 항목을 못 연다
+- [기존 메모리 가드 점검 명령](../../backlogs/memory/기존-메모리-가드-점검-명령.md) — 저장된 메모리 중 쓰기 원칙 위반 항목을 목록으로 보여 주는 점검 명령 검토(pace memory lint)
+- [브레인 페이지 파일 경로 검증](../../backlogs/memory/브레인-페이지-파일-경로-검증.md) — brain addPage의 file 입력을 slugify 결과로 제한한다
+- [비밀 판정 규칙 보강](../../backlogs/memory/비밀-판정-규칙-보강.md) — hasSecret이 대문자 값·한글 키워드·구분자 없는 비밀번호를 놓친다 — 규칙 보강 검토
+- [설치 스킬 경로 경계 강화](../../backlogs/memory/설치-스킬-경로-경계-강화.md) — 스킬 복사 시 심볼릭 링크와 대상 경로 경계를 검증한다
+- [에이전트 호출 공용 SDK](../../backlogs/memory/에이전트-호출-공용-sdk.md) — pace agent 핵심을 SDK로 제공하고 각 앱 저장소가 복사해 쓰게 한다 — owner 재요청 시 착수
+- [commands 태스크 경로 내용 합치기](../../backlogs/memory/commands-태스크-경로-내용-합치기.md) — S3가 매번 읽는 commands.md의 check·done·log를 태스크 경로 문서로 합칠지 검토
+- [브레인 대규모 lint와 긴 이력 실측](../../backlogs/memory/브레인-대규모-lint와-긴-이력-실측.md) — 수천 페이지 lint와 긴 Git 이력 쓰기의 상한을 실측하고 필요하면 최적화한다
+- [브레인 동시 쓰기 목차 경합](../../backlogs/memory/브레인-동시-쓰기-목차-경합.md) — 동시 쓰기에서 브레인 목차 누락을 막는 잠금·재생성 방식을 검토한다
+- [스트림 출력 비밀 제거](../../backlogs/memory/스트림-출력-비밀-제거.md) — daemon 이벤트 스트림·메신저로 나가는 에이전트 출력의 비밀 제거를 체감 속도를 지키며 설계한다
+- [진행 중 프로젝트 작업자 재기동](../../backlogs/memory/진행-중-프로젝트-작업자-재기동.md) — 커밋이 쌓인 worktree에 새 작업자를 띄우는 명령을 만든다 — start --launch는 main 조상 검사로 거부
+- [pace-intent L3 렌즈 후보(예시가 쓰지 않음)](../../backlogs/memory/pace-intent-l3-렌즈-후보-예시가-쓰지-않음.md) — L3 예시가 부르지 않은 렌즈 후보 — 다음 L3 예시가 부르면 만든다
+- [pace-intent process: 질문에 보는 렌즈를 밝히지 않음](../../backlogs/memory/pace-intent-process-질문에-보는-렌즈를-밝히지-않음.md) — 질문 이유 줄에 지금 보는 렌즈 이름이 없어 왜 묻는지 헷갈린다는 지적 — 시험 세션 2회(실사용 0회)
+- [pace-intent proof: L3 결제 시퀀스 요구](../../backlogs/memory/pace-intent-proof-l3-결제-시퀀스-요구.md) — L3는 IA 최상위·핵심 흐름만인데 결제 유스케이스는 시퀀스를 요구 — 깊이별 시퀀스 규칙 정리 후보
+- [pace-intent usecase secondary 누락 렌더 실패](../../backlogs/memory/pace-intent-usecase-secondary-누락-렌더-실패.md) — usecase 템플릿이 선택 필드 secondary 없으면 'u.secondary is not iterable'로 빈 화면 — verify 13검사 통과
+- [pace-intent wireframe 데스크톱 영역 배치](../../backlogs/memory/pace-intent-wireframe-데스크톱-영역-배치.md) — wireframe이 세로 쌓기만, 사이드바·본문·우측 패널 배치 불가, 기본 모바일 — opalwrite layout.html 수작업
+- [pace-scout 본문 추출 잡음과 카드 범위](../../backlogs/memory/pace-scout-본문-추출-잡음과-카드-범위.md) — fetch 본문에 사이트 메뉴·관련 기사가 섞여 인용 대조가 본문 밖 글자도 통과시키고, 카드가 근거 출처의 모든 주장을 펼친다
+- [확장 후보](../../backlogs/memory/확장-후보.md) — 다중 프로필·프로필 브레인 등 남은 확장 후보 — 착수 시 새 백로그로
+- [가림 요소 사람 확인 복구 후보](../../backlogs/memory/가림-요소-사람-확인-복구-후보.md) — 가림 대상 읽기 요소의 선택자가 바뀌면 구조 선택자·box만으로 사람 확인 필수 복구 후보를 만든다
+- [사람 확인 대기 완료 표시 명령](../../backlogs/memory/사람-확인-대기-완료-표시-명령.md) — pendingHumanChecks 대기 항목을 사람이 이미지 확인 뒤 확인 완료로 표시하는 명령을 둔다
+- [main 직접 프로젝트 착수 기록](../../backlogs/memory/main-직접-프로젝트-착수-기록.md) — main 직접 프로젝트도 start처럼 상태 진행·착수 결정 log.jsonl을 남기는 명령(start --main 등)을 둔다
+- [대시보드 local.js 복구 경합](../../backlogs/memory/대시보드-local-js-복구-경합.md) — ensureLocalLink 복구가 내용 확인 직후 교체된 파일을 덮을 수 있는 좁은 창 — local.js 쓰기를 refresh 잠금 안으로 옮기는 안 검토
+- [읽기 전용 실행기 버전 재검증](../../backlogs/memory/읽기-전용-실행기-버전-재검증.md) — CLI 버전이 바뀌면 읽기 전용 강제의 기존 실측 증거를 재검증하도록 개선한다
+- [문서 표 SECURITY 적용 범위 정렬](../../backlogs/memory/문서-표-security-적용-범위-정렬.md) — 정의서 문서 표의 docs/SECURITY.md 적용 범위를 민감 경로 표와 맞춘다(src/test-runner/·skills/pace-playbook-maker/tools/·src/project/situation.ts 누락)
+- [서브 문서 내부 구조 정리](../../backlogs/memory/서브-문서-내부-구조-정리.md) — 원문 그대로 옮긴 DAEMON.md(한 문단)·DASHBOARD.md(절 없음)·TESTING 검사 선택(한 문장)을 절로 나눠 찾기 쉽게 — 정의서 크기 여유 6%도 함께 본다
+- [정의서 측정 도구 제공](../../backlogs/memory/정의서-측정-도구-제공.md) — pace-project-init의 정의서 측정(크기·절·비고·미등록 폴더·문서·서브 문서)을 CLI나 스킬 도구로 제공 — 지금은 analysis.md에 재는 법만 있다
+- [daemon 설정 PC 이전](../../backlogs/memory/daemon-설정-pc-이전.md) — daemon 설정 내보내기·가져오기로 새 PC 설치를 토큰 입력 하나로 줄인다
+- [공유 잠금 가용성 보강](../../backlogs/memory/공유-잠금-가용성-보강.md) — 안전 확인을 보존하는 guard 복구·busy 대기 큐를 별도 설계한다
+- [사람 식별자 user·owner 통일](../../backlogs/memory/사람-식별자-user-owner-통일.md) — 결정 주체 user(review-note·LogActor·waiver)와 수신자 owner(P009 --to)를 owner로 통일하고 user는 옛 값으로 읽기 검토
+- [소통 원장 운영 보강](../../backlogs/memory/소통-원장-운영-보강.md) — 실사용 근거로 영수증 형식·부분 stats·증분 조회와 guard 가용성 보강을 설계한다
+- [Codex 작업자 worktree 신뢰 사전 점검](../../backlogs/memory/codex-작업자-worktree-신뢰-사전-점검.md) — 작업자를 Codex로 바꿀 때 worker-start가 agent-trust-workspace로 막힌다 — 착수 전 계정별 신뢰 점검·안내를 넣는다
+- [Orca ack 안내 불일치와 우편함 비보존](../../backlogs/memory/orca-ack-안내-불일치와-우편함-비보존.md) — Orca check --ack에 delivery id가 필요한데 메시지에 없고, 코디네이터 터미널 우편함은 닫으면 사라진다 — Orca 상류 전달 또는 PACE 쪽 보존 절차를 검토한다
+- [단계형 백로그 중간 관문 병합](../../backlogs/memory/단계형-백로그-중간-관문-병합.md) — 백로그 1개=프로젝트 1개라 중간 관문 결과를 먼저 병합할 길이 없다 — 단계형 업무 안내나 부분 병합을 검토한다
+- [백로그 brief 명령 worktree 실행 제한](../../backlogs/memory/백로그-brief-명령-worktree-실행-제한.md) — pace backlog brief는 main 체크아웃에서만 돌아 프로젝트 worktree에서 BR을 추가하려면 임시 main 사본 우회가 필요하다 — worktree 실행 허용 또는 안내를 검토한다
+- [병합 대기 중 memory 쓰기가 merge 차단](../../backlogs/memory/병합-대기-중-memory-쓰기가-merge-차단.md) — 병합 대기 중 pace memory가 main에 파일을 써서 merge가 커밋 안 한 변경으로 막힌다 — merge 전 메모리 변경 처리 절차·게이트를 검토한다
+- [의도적 대기 작업자 경보 억제](../../backlogs/memory/의도적-대기-작업자-경보-억제.md) — owner 응답을 일부러 기다리는 작업자를 '보고 없이 멈춤'으로 escalation하지 않게 workerSpec에 대기 신호를 둔다

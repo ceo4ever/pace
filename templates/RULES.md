@@ -2,7 +2,7 @@
 
 ## 메모리
 - 생각나면 바로 `pace memory add [--project]`, 있으면 `update`, 틀리면 `remove`, 처리하면 `done`, 멈출 때 `status --project`. 교정·선호는 도구 메모리 말고 여기.
-- 종류: `rule` 교정·교훈(개인 습관=프로필, 이 프로젝트만=`--project`) · `user` 사용자 사실(프로필) · `todo` 할 일(개인=프로필, 프로젝트=`--project`) · `issue` 문제+근거(`file:line`·커밋) · `note` 사실·결정 · `idea` 나중 개선 — 이 셋은 `--project`.
+- 종류: `rule` 교정·교훈(개인 습관=프로필, 이 프로젝트만=`--project`) · `user` 사용자 사실(프로필·프로젝트) · `todo` 할 일(개인=프로필, 프로젝트=`--project`) · `note` 사실·결정(`--project`). `issue`·`idea`도 같은 명령으로 `backlogs/memory/`에 쓴다.
 - 쓰기 원칙: 비밀·중복·범위 어긋남·가변값(세션 ID·UUID·전체 해시·터미널 핸들)·코드·git으로 아는 것 금지. 에이전트만 알아볼 압축 문체 — 요약 1줄은 행동 지시형, 본문은 왜·어떻게만.
 - 긴 설명은 브레인, 팀 공유 굳은 규칙은 `AGENTS.md`. 상세는 `pace-memory` 스킬.
 

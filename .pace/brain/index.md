@@ -9,7 +9,7 @@
 - [Canvas 스킬 묶음 설치 경계](pages/concept/canvas-추출-도구-봉인과-설치-경계.md) — pace-canvas-skills 경로로 봉인 묶음을 통째 설치하며 상류 format과 바이트를 보존한다
 - [설치·실행 함정 모음](pages/concept/install-and-launch-pitfalls.md) — < /dev/tty로 넘기면 Claude Code(Bun)가 kqueue EINVAL로 죽음, 처음 폴더는 신뢰 창 기본값이 종료, ps1은 BOM 필수, 자동 모드는 자기 설정 수정과 rm -rf를 막음 #install #pitfalls #macos #windows
 - [LLM은 먼저 말할 수 없다 — 화면 인사와 pace onboard](pages/concept/llm-cannot-speak-first.md) — 훅은 맥락만 넣고 응답을 일으키지 못하므로, 열자마자 보이는 인사는 부트가 만든 systemMessage로, 바로 대화를 시작하려면 첫 메시지를 넣어 CLI를 연다 #boot #onboarding #ux
-- [메모리 두 영역 — 프로필과 프로젝트](pages/concept/memory-two-scopes.md) — 프로필 메모리(user·rule·todo)는 에이전트를 따라다니고, 프로젝트 메모리(status·rule·issue·todo·note·idea)는 저장소에 커밋된다. 프로젝트 메모리를 없앴다가 되살렸다 #memory #design-history
+- [메모리 두 영역 — 프로필과 프로젝트](pages/concept/memory-two-scopes.md) — 프로필 메모리는 에이전트를 따라가고 프로젝트 메모리는 저장소에 커밋한다. 이슈·아이디어는 백로그에 두며 main과 worktree 상태를 분리한다 #memory #design-history
 - [OPAL 가져오기 adopt opal 결정과 함정](pages/concept/opal-가져오기-adopt-opal-결정과-함정.md) — adopt opal은 git mv로 .opal을 .pace로 옮기고 AGENT 표지·훅·진입점을 안전하게 바꾼다 — 판별은 원문 일치만, 복구는 변경 전 등록, 참조 보고는 위치만
 - [pace-playbook-maker — 구조와 결정](pages/concept/playbook-maker-구조와-결정.md) — 원본은 steps.json과 사람이 확인한 캡처뿐, 지도·사람용 문서는 생성물. 설치 스킬은 하나, 만든 플레이북은 업무 저장소. 값은 지도·기록에 쓰지 않고 sink로만 — 학습은 위치 필드만 고친다 #playbook #skill #agent-map
 - [플레이북 작성·주행·복구 함정 모음](pages/concept/playbook-주행-복구-함정.md) — 식별자 검사 String(undefined), Windows heredoc 정규식, 합의 대조 누락, Orca 동기 호출과 같은 프로세스 서버, 가림은 값의 모든 노출 위치, 기본 브라우저 프로필은 로그인 상태, 학습 뒤 해시 불일치, 화면 말줄임·button value·내용 따라 움직이는 box, 세션 기록의 사용자 환경(tab list·폴더 인코딩) #playbook #pitfalls #orca #capture

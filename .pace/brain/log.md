@@ -203,4 +203,6 @@
 ## [2026-11-29] update | 브레인은 필요한 것만 찾아 쓴다 (.pace/brain/pages/concept/brain-pull-not-push.md)
 ## [2026-11-30] update | 작업 하네스 흐름 (.pace/brain/pages/flow/작업-하네스-흐름.md)
 ## [2026-11-30] update | 작업 하네스 흐름 (.pace/brain/pages/flow/작업-하네스-흐름.md)
+## [2026-11-30] update | 메모리 두 영역 — 프로필과 프로젝트 (.pace/brain/pages/concept/memory-two-scopes.md)
+## [2026-11-30] update | 세션 부트는 시작 훅 + 대체 규칙 (.pace/brain/pages/concept/session-boot-via-hooks.md)
 ## [2026-11-30] update | 프로젝트 지표 해석과 세션 기록 함정 (.pace/brain/pages/synthesis/프로젝트-지표-해석과-세션-기록-함정.md)

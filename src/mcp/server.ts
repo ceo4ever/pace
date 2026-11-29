@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { slugify } from "../core/fsutil.ts";
 import { paceHome, packageRoot } from "../core/paths.ts";
-import { addMemory, assertMemoryType, listMemories, profileMemoryDir, projectMemoryDir, readMemory } from "../memory/memory.ts";
+import { addMemory, assertMemoryType, backlogMemoryDir, isBacklogMemoryType, listScopedMemories, profileMemoryDir, projectMemoryDir, readMemory, readMemorySnapshot } from "../memory/memory.ts";
 import { loadProfile, profileExists, resolveProfileName } from "../profile/profile.ts";
 import { formatSearch, searchBrain } from "../project/brain.ts";
 import type { Access } from "../agent/contract.ts";
@@ -154,33 +155,39 @@ export class PaceMcpServer {
     return content;
   }
 
-  private memoryTarget(scope: unknown, forWrite: boolean): { dir: string; boundary: RootPin } {
+  private memoryTarget(scope: unknown, forWrite: boolean): { dir: string; boundary: RootPin; scope: "project" | "profile" } {
     const s = scope === undefined ? "project" : scope;
     if (s !== "project" && s !== "profile") throw new ToolRefusal("scope는 project|profile");
     if (s === "profile") {
       if (forWrite) throw new ToolRefusal("프로필 메모리는 읽기만 할 수 있다");
       if (!this.profile) throw new ToolRefusal("읽을 수 있는 프로필 메모리가 없다");
-      return { dir: this.profile.memoryDir, boundary: this.profile.pin };
+      return { dir: this.profile.memoryDir, boundary: this.profile.pin, scope: s };
     }
-    return { dir: projectMemoryDir(this.ws.path), boundary: this.ws };
+    return { dir: projectMemoryDir(this.ws.path), boundary: this.ws, scope: s };
   }
 
   // ---- 도구 ----
 
   private memoryList(args: Json): string {
-    const { dir, boundary } = this.memoryTarget(args.scope, false);
-    const lines = this.guarded(dir, boundary, (exists) => (exists ? listMemories(dir).map((e) => `${e.slug}\t${e.type}\t${e.description}`) : []));
+    const { dir, boundary, scope } = this.memoryTarget(args.scope, false);
+    const snapshot = this.guarded(dir, boundary, () =>
+      scope === "project"
+        ? this.guarded(backlogMemoryDir(dir), boundary, () => readMemorySnapshot(dir, scope))
+        : { entries: listScopedMemories(dir, scope), notices: [] });
+    const lines = [
+      ...snapshot.entries.map((e) => `${e.slug}\t${e.type}\t${e.description}`),
+      ...(snapshot.notices ?? []),
+    ];
     return lines.length > 0 ? lines.join("\n") : "(기억 없음)";
   }
 
   private memoryShow(args: Json): string {
     if (typeof args.slug !== "string") throw new ToolRefusal("slug는 문자열이어야 한다");
     const slug: string = args.slug;
-    const { dir, boundary } = this.memoryTarget(args.scope, false);
-    const entry = this.guarded(dir, boundary, (exists) => {
-      if (!exists) throw new ToolRefusal(`없는 기억: ${slug.slice(0, 60)}`);
-      return readMemory(dir, slug);
-    });
+    const { dir, boundary, scope } = this.memoryTarget(args.scope, false);
+    const read = () => readMemory(dir, slug, scope);
+    const entry = this.guarded(dir, boundary, () =>
+      scope === "project" && slug !== "status" ? this.guarded(backlogMemoryDir(dir), boundary, read) : read());
     return `# ${entry.name} (${entry.type})\n${entry.description}${entry.due ? ` · 마감 ${entry.due}` : ""}\n\n${entry.body}`;
   }
 
@@ -191,23 +198,27 @@ export class PaceMcpServer {
     if (args.body !== undefined && typeof args.body !== "string") throw new ToolRefusal("body는 문자열이어야 한다");
     const type = assertMemoryType("project", args.type);
     if (type === "status") throw new ToolRefusal("진행 상황(status)은 이 도구로 바꾸지 않는다");
-    const before = scan(dir, boundary, this.cfg.scan);
+    const archive = backlogMemoryDir(dir);
+    const roots = [dir, archive];
+    const before = roots.map((root) => scan(root, boundary, this.cfg.scan));
     let slug: string;
     try {
       slug = addMemory(dir, "project", { type, name: args.name, description: args.description, body: args.body }, {}).slug;
     } catch (error) {
-      // 가드 위반 등 — 저장하지 않았다
       throw new ToolRefusal(error instanceof Error ? error.message : String(error));
     }
     this.cfg.testHooks?.afterModuleRead?.(dir);
-    const saved = existsSync(join(dir, `${slug}.md`));
+    const destination = isBacklogMemoryType(type) ? archive : dir;
+    const file = `${slugify(args.name)}.md`;
+    const saved = existsSync(join(destination, file));
     let after;
     try {
-      after = scan(dir, boundary, this.cfg.scan);
+      after = roots.map((root) => scan(root, boundary, this.cfg.scan));
     } catch (error) {
       throw new ToolRefusal(`저장 뒤 경계 검사에 실패했다(${(error as Error).message}) — 실제 저장 여부: ${saved ? "저장됨" : "저장되지 않음"}`);
     }
-    const unexpected = diffScans(before, after).filter((k) => k !== `${slug}.md` && k !== "INDEX.md");
+    const unexpected = roots.flatMap((root, i) => diffScans(before[i]!, after[i]!).filter((key) =>
+      !(root === destination && key === file) && !(root === dir && key === "INDEX.md")));
     if (unexpected.length > 0) throw new ToolRefusal(`저장 중 예상 밖 변화가 있었다(${unexpected.slice(0, 3).join(", ")}) — 실제 저장 여부: ${saved ? "저장됨" : "저장되지 않음"}`);
     return `기억 추가: ${slug}`;
   }

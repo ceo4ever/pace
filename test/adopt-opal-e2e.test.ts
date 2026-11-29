@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createProfile } from "../src/profile/profile.ts";
-import { addMemory, projectMemoryDir } from "../src/memory/memory.ts";
+import { addMemory, backlogMemoryDir, completeMemory, projectMemoryDir } from "../src/memory/memory.ts";
 import { initBrain } from "../src/project/brain.ts";
 import { ALTU, runPace, tempDir } from "./helpers.ts";
 
 // OPAL 표본은 PACE 도구로 만든 `.pace` 정의를 `.opal`로 옮기고 AGENT 표지를 OPAL 키로 바꾼 것이다.
-// 소스 동일성(memory.ts·brain.ts가 OPAL 시절 마지막 소스와 같음)이 근거이며, OPAL이 만든 원본 파일이 아니라는 한계가 있다.
+// 현재 PACE 쓰기 도구로 표본을 만들고 OPAL의 메모리 배치를 재현한다.
 
 const ID = "3f2b8c1e-7d4a-4e5b-9a6c-1d2e3f4a5b6c";
 const ROLE_PHRASE = "ROLE-PHRASE-KOALA";
@@ -77,7 +77,12 @@ function opalRepo(): { root: string; home: string } {
   // PACE 도구로 만든 메모리·브레인을 `.pace`에 두고 OPAL 정의처럼 `.opal`로 옮긴다
   initBrain(root);
   const memories = projectMemoryDir(root);
-  addMemory(memories, "project", { type: "issue", name: ISSUE_TITLE, description: "표본 이슈 요약 ALPHA-DESC", body: "원인과 근거" });
+  const issue = addMemory(memories, "project", { type: "issue", name: ISSUE_TITLE, description: "표본 이슈 요약 ALPHA-DESC", body: "원인과 근거" });
+  const idea = addMemory(memories, "project", { type: "idea", name: "표본 아이디어", description: "표본 아이디어 DELTA-DESC" });
+  const done = addMemory(memories, "project", { type: "todo", name: "완료 표본", description: "완료 이력 시험" });
+  completeMemory(memories, "project", done.slug, "완료의 근거");
+  // OPAL 원본의 이슈와 아이디어는 memory/에 있다.
+  for (const { slug } of [issue, idea]) renameSync(join(backlogMemoryDir(memories), `${slug}.md`), join(memories, `${slug}.md`));
   addMemory(memories, "project", { type: "todo", name: TODO_TITLE, description: "표본 할 일 요약 BETA-DESC" });
   addMemory(memories, "project", { type: "note", name: NOTE_TITLE, description: "표본 메모 요약 GAMMA-DESC" });
   const page = join(root, ".pace", "brain", "pages", "concept", "표본-개념.md");
@@ -94,7 +99,7 @@ function opalRepo(): { root: string; home: string } {
 /** Windows(C:\a\b)와 sh(/c/a/b) 경로 표기를 같은 형태로 맞춘다 */
 const norm = (p: string) => p.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_m, d: string) => "/" + d).toLowerCase();
 
-const boot = (root: string, home: string) => runPace(["boot", "--host", "plain", "--cwd", root], { home, cwd: root, timeout: 30_000 }).stdout;
+const boot = (root: string, home: string) => runPace(["boot", "--host", "plain", "--cwd", root], { home, cwd: root, env: { PACE_AGENT_CHILD: "" }, timeout: 30_000 }).stdout;
 
 test("S-1 가져오기 전에는 표본 맥락이 안 보이고, 가져온 뒤 부트·메모리·브레인에 살아난다", () => {
   const { root, home } = opalRepo();
@@ -104,17 +109,29 @@ test("S-1 가져오기 전에는 표본 맥락이 안 보이고, 가져온 뒤 �
   assert.doesNotMatch(runPace(["brain", "search", BRAIN_TERM], { home, cwd: root }).stdout, /표본 개념 페이지/);
 
   const preview = runPace(["adopt", "opal"], { home, cwd: root });
-  assert.equal(preview.status, 0, preview.stderr);
+  assert.equal(preview.status, 0, preview.stderr + preview.stdout);
+  const moved = ["표본-이슈-alpha.md", "표본-아이디어.md"];
+  const original = moved.map((file) => readFileSync(join(root, ".opal", "memory", file)));
+  const history = readFileSync(join(root, ".opal", "memory", "history.md"));
+  assert.equal(mustGit(root, "status", "--porcelain"), "");
+  for (const file of moved) assert.ok(preview.stdout.includes(`backlogs/memory/${file}`));
   const applied = runPace(["adopt", "opal", "--apply"], { home, cwd: root });
   assert.equal(applied.status, 0, applied.stderr + applied.stdout);
 
   const after = boot(root, home);
   assert.match(after, new RegExp(ROLE_PHRASE));          // 프로젝트 역할(AGENT.md 본문)
-  assert.match(after, new RegExp(ISSUE_TITLE));          // 메모리 — 이슈
+  assert.doesNotMatch(after, new RegExp(`${ISSUE_TITLE}|${NOTE_TITLE}|표본 아이디어|완료 표본`));
   assert.match(after, new RegExp(TODO_TITLE));           // 메모리 — 할 일
+  for (const [i, file] of moved.entries()) {
+    assert.deepEqual(readFileSync(join(backlogMemoryDir(projectMemoryDir(root)), file)), original[i]);
+    assert.ok(!existsSync(join(projectMemoryDir(root), file)));
+    const shown = runPace(["memory", "show", file.slice(0, -3), "--project"], { home, cwd: root });
+    assert.equal(shown.status, 0, shown.stderr);
+  }
+  assert.deepEqual(readFileSync(join(projectMemoryDir(root), "history.md")), history);
   const listed = runPace(["memory", "list", "--project"], { home, cwd: root }).stdout;
   // memory list는 슬러그(소문자)와 요약을 보여 준다
-  for (const marker of ["ALPHA-DESC", "BETA-DESC", "GAMMA-DESC"]) assert.ok(listed.includes(marker), `${marker} 가 memory list에 없다`);
+  for (const marker of ["ALPHA-DESC", "BETA-DESC", "GAMMA-DESC", "DELTA-DESC"]) assert.ok(listed.includes(marker), `${marker} 가 memory list에 없다`);
   const found = runPace(["brain", "search", BRAIN_TERM], { home, cwd: root });
   assert.equal(found.status, 0, found.stderr);
   assert.match(found.stdout, /표본 개념 페이지/);

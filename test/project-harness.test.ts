@@ -322,9 +322,11 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
 
   // main과 worktree가 함께 메모리를 바꿔 목차가 충돌하게 한다
   assert.equal(runPace(["memory", "add", "--project", "--type", "note", "--name", "메인 메모", "--description", "main에서"], { home, cwd: main }).status, 0);
+  assert.equal(runPace(["memory", "status", "--project", "--body", "허브의 새 진행 상황"], { home, cwd: main }).status, 0);
   git(main, "add", "-A");
   git(main, "commit", "-q", "-m", "chore: main 메모");
   assert.equal(runPace(["memory", "add", "--project", "--type", "note", "--name", "작업 메모", "--description", "worktree에서"], { home, cwd: wt }).status, 0);
+  assert.equal(runPace(["memory", "status", "--project", "--body", "작업본의 새 진행 상황"], { home, cwd: wt }).status, 0);
   git(wt, "add", "-A");
   git(wt, "commit", "-q", "-m", "chore: 작업 메모");
 
@@ -401,6 +403,8 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   const index = readFileSync(join(wt, ".pace", "memory", "INDEX.md"), "utf8");
   assert.match(index, /메인 메모/);
   assert.match(index, /작업 메모/);
+  assert.match(git(wt, "show", "HEAD:.pace/memory/status.md"), /허브의 새 진행 상황/);
+  assert.match(git(wt, "show", "HEAD:.pace/memory/worktrees/P001/status.md"), /작업본의 새 진행 상황/);
 
   const generatedClose = readFileSync(join(proj, "PROJECT-CLOSE.md"), "utf8");
   assert.equal((generatedClose.match(/^## 지표$/gm) ?? []).length, 1);
@@ -565,15 +569,18 @@ test("check: 템플릿 주석이 남아도 통과하고, 빠진 기준·판정 �
   const proj = projectDir(wt);
   const taskDir = join(proj, "tasks", readdirSync(join(proj, "tasks"))[0]!);
   writeFileSync(join(taskDir, "TASK.md"), readFileSync(join(taskDir, "TASK.md"), "utf8").replace(/\| T-1 \| <!--.*?--> \|/, "| T-1 | 하나 |\n| T-2 | 둘 |"));
-  // 템플릿을 채워 쓴다 — 안내 주석(evidence/… 포함)은 그대로 둔다
-  const filled = readFileSync(join(templatesDir, "project", "TASK-CLOSE.md"), "utf8").replaceAll("\r\n", "\n")
-    .replace("{{taskId}} {{taskName}}", "T01 하나")
-    .replace("판정: <!-- 통과 | 막힘 -->", "판정: 통과")
-    .replace(/\| T-1 \| <!--.*?--> \| <!--.*?--> \|/, "| T-1 | 통과 | S-1 |")
-    .replace(/(## 단위 테스트\n\n<!--[\s\S]*?-->)/, "$1\n통과 2")
-    .replace(/(## E2E\n\n<!--[\s\S]*?-->)/, "$1\n해당 없음")
-    .replace(/(## 리뷰\n\n<!--[\s\S]*?-->)/, "$1\nblocking 0")
-    .replace(/(## 남긴 것\n\n<!--[\s\S]*?-->)/, "$1\n없음");
+  // Check still reads previously committed reports with sections and guidance comments.
+  const filled = [
+    "# T01 하나 — 마감",
+    "- 태스크: [TASK.md](TASK.md) · 판정: 통과",
+    "## 기준 대조",
+    "| # | 결과 | 증거 |\n|---|---|---|\n| T-1 | 통과 | S-1 |",
+    "<!-- 예시 근거: evidence/comment-only.md -->",
+    "## 단위 테스트\n\n통과 2",
+    "## E2E\n\n해당 없음",
+    "## 리뷰\n\nblocking 0",
+    "## 남긴 것\n\n없음",
+  ].join("\n\n");
   writeFileSync(join(taskDir, "TASK-CLOSE.md"), filled);
   const missing = runCli(home, wt, "check", "P001", "T01");
   assert.equal(missing.status, 0, "빠진 기준은 알림이다");
@@ -1997,27 +2004,46 @@ test("브레인 활용: new는 관련 페이지 후보를 재료에 넣고, fini
   assert.deepEqual(checkBrainRow(plain, [], none), []);
 });
 
-test("정본 반영 표: 템플릿 브레인 행만 남은 표는 비었다고 본다, main 직접 프로젝트도 브레인 행을 확인한다", () => {
-  const { home, main } = repoFixture();
-  assert.equal(runCli(home, main, "new", "직접").status, 0);
-  const dir = join(main, "projects", readdirSync(join(main, "projects")).find((n) => n.startsWith("P001_"))!);
-  writeFileSync(join(dir, "PROJECT.md"), readFileSync(join(dir, "PROJECT.md"), "utf8").replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 된다 | 기록 |").replace(/## 태스크[\s\S]*?(?=## 결정)/, ""));
+test("정본 반영 표: 구판 브레인 자리표시자와 신판 브레인 행 누락을 main 직접 마감에서 알린다", () => {
   const close = readFileSync(join(templatesDir, "project", "PROJECT-CLOSE.md"), "utf8")
     .replace("{{projectId}} {{projectName}}", "P001 직접").replace("{{date}}", "2026-10-24")
-    .replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 통과 | 기록 |")
+    .replace("| P-1 | | |", "| P-1 | 통과 | 기록 |")
     .replace(/(## 보안\n\n<!--[\s\S]*?-->)/, "$1\n보안 검사 통과")
     .replace("## 지표", "## 지표\n\n시간과 리뷰를 확인했다.");
-  writeFileSync(join(dir, "PROJECT-CLOSE.md"), close);
-  // 브레인이 있으면 main 직접 프로젝트도 브레인 행을 본다
-  assert.equal(runPace(["brain", "init"], { home, cwd: main }).status, 0);
-  git(main, "add", "-A");
-  git(main, "commit", "-q", "-m", "main 직접");
-  // 정본 반영·브레인 행 지적은 마감을 막지 않고 알린다
-  const noticed = runCli(home, main, "finish", "P001");
-  assert.equal(noticed.status, 0, noticed.stdout + noticed.stderr);
-  assert.match(noticed.stdout, /알림[\s\S]*정본 반영 표가 비었다/);
-  assert.match(noticed.stdout, /브레인 행의 반영 칸은/);
-  assert.match(readFileSync(join(dir, "PROJECT.md"), "utf8"), /^- 상태: 완료$/m);
+  const legacyCanonTable = [
+    "## 정본 반영",
+    "",
+    "| 정본 | 반영 | 비고 |",
+    "|---|---|---|",
+    "| 브레인(`.pace/brain/`) | <!-- 반영(pace brain add·update) · 해당 없음 --> | <!-- 남긴 결정·함정, 또는 해당 없음의 이유 --> |",
+    "| | <!-- 반영 · 해당 없음 --> | |",
+    "",
+    "",
+  ].join("\n");
+  const legacyClose = close.replace("## 남은 일", legacyCanonTable + "## 남은 일");
+
+  for (const [closeDoc, brainNotice] of [
+    [legacyClose, /브레인 행의 반영 칸은/],
+    [close, /정본 반영: 브레인 행이 없다/],
+  ] as const) {
+    const { home, main } = repoFixture();
+    assert.equal(runCli(home, main, "new", "직접").status, 0);
+    const dir = projectDir(main);
+    writeFileSync(join(dir, "PROJECT.md"), readFileSync(join(dir, "PROJECT.md"), "utf8").replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 된다 | 기록 |").replace(/## 태스크[\s\S]*?(?=## 결정)/, ""));
+    writeFileSync(join(dir, "PROJECT-CLOSE.md"), closeDoc);
+    assert.equal(runPace(["brain", "init"], { home, cwd: main }).status, 0);
+    git(main, "add", "-A");
+    git(main, "commit", "-q", "-m", "main 직접");
+
+    // 정본 반영·브레인 행 지적은 마감을 막지 않고 알린다.
+    const noticed = runCli(home, main, "finish", "P001");
+    assert.equal(noticed.status, 0, noticed.stdout + noticed.stderr);
+    if (closeDoc === legacyClose) {
+      assert.match(noticed.stdout, /알림[\s\S]*정본 반영 표가 비었다/);
+    }
+    assert.match(noticed.stdout, brainNotice);
+    assert.match(readFileSync(join(dir, "PROJECT.md"), "utf8"), /^- 상태: 완료$/m);
+  }
 });
 
 
@@ -3076,7 +3102,7 @@ test('start 자동 커밋 자료는 작업본에서만 삭제된 인덱스 문�
   assert.doesNotMatch(git(main, 'diff', '--cached', '--name-only'), /backlogs\/BL_EXISTING\/BACKLOG\.md/);
 });
 
-test('신규 태스크 사전 검토 지적은 check와 done에 알림으로 보이고, 기록 경로가 안전하지 않으면 막는다', async () => {
+test('기존 사전 검토 표지가 있는 태스크는 check와 done에서 알림을 받고, 안전하지 않은 기록 경로는 막는다', async () => {
   const { reviewHash } = await import('../src/project/pre-review.ts');
   const { home, main } = repoFixture();
   assert.equal(runCli(home, main, 'new', '검토 게이트').status, 0);
@@ -3086,10 +3112,10 @@ test('신규 태스크 사전 검토 지적은 check와 done에 알림으로 보
   assert.equal(created.status, 0);
   const dir = join(projectDir(wt), 'tasks', 'T01_검토');
   const generated = readFileSync(join(dir, 'TASK.md'), 'utf8');
-  assert.equal(generated.match(/^- TASK 형식: v2$/gm)?.length, 1);
-  assert.ok(generated.includes('## 증명 범위'));
-  assert.ok(generated.indexOf('## 증명 범위') < generated.indexOf('## 기준'));
-  writeFileSync(join(dir, 'TASK.md'), generated.replace(/- 판정 주체: [^\n]*/, '- 판정 주체: 자동 테스트').replace(/- 구현 후 reviewer: [^\n]*/, '- 구현 후 reviewer: 필요 — 시험 고정본'));
+  assert.doesNotMatch(generated, /^- (?:사전 검토|TASK 형식):/m);
+  const marked = generated.replace('- 상태: 진행\n', '- 상태: 진행\n- 사전 검토: v1\n- TASK 형식: v2\n')
+    .replace('## 기준', '## 증명 범위\n\n- 판정 주체: 자동 테스트\n- 구현 후 reviewer: 필요 — 시험 고정본\n\n## 기준');
+  writeFileSync(join(dir, 'TASK.md'), marked);
   passTask(dir);
   const task = readFileSync(join(dir, 'TASK.md'), 'utf8');
   assert.match(task, /사전 검토: v1/);
@@ -3189,7 +3215,9 @@ test('P017 T01 S-3: check와 done은 구현 후 reviewer 줄 형식 문제를 �
   assert.equal(runPace(['project', 'task', 'P001', '줄'], { home, cwd: wt, timeout: 60_000 }).status, 0);
   const dir = join(projectDir(wt), 'tasks', 'T01_줄');
   const generated = readFileSync(join(dir, 'TASK.md'), 'utf8');
-  const valid = generated.replace(/- 판정 주체: [^\n]*/, '- 판정 주체: 자동 테스트').replace(/- 구현 후 reviewer: [^\n]*/, '- 구현 후 reviewer: 생략 — 문구만 바뀐다');
+  // Exercise the compatibility path with an explicit previously committed v2 contract.
+  const valid = generated.replace('- 상태: 진행\n', '- 상태: 진행\n- 사전 검토: v1\n- TASK 형식: v2\n')
+    .replace('## 기준', '## 증명 범위\n\n- 판정 주체: 자동 테스트\n- 구현 후 reviewer: 생략 — 문구만 바뀐다\n\n## 기준');
   const missing = valid.replace(/- 구현 후 reviewer: [^\n]*\n/, '');
   writeFileSync(join(dir, 'TASK.md'), missing);
   passTask(dir);

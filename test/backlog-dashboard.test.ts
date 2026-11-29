@@ -31,6 +31,13 @@ test('dashboard snapshot collects allowed documents, skips symlinks and sensitiv
     await writeFile(join(root, 'projects/P1/.private/a.md'), '감춰진 내용');
     await writeFile(join(root, 'projects/P1/node_modules/a.md'), '감춰진 내용');
     await symlink(join(root, 'projects/P1/secret.md'), join(root, 'backlogs/BL1/link.md'));
+    await mkdir(join(root, 'backlogs/memory/nested'), { recursive: true });
+    await mkdir(join(root, 'backlogs/memory-notes'));
+    await writeFile(join(root, 'backlogs/memory/record.md'), 'MEMORY_FIXTURE');
+    await writeFile(join(root, 'backlogs/memory/nested/image.png'), Buffer.from([1]));
+    await writeFile(join(root, 'backlogs/memory-notes/public.md'), 'PUBLIC_FIXTURE');
+    assert.equal(spawnSync('git', ['-C', root, 'add', '--', 'backlogs/memory', 'backlogs/memory-notes']).status, 0);
+    await writeFile(join(root, 'backlogs/memory/nested/draft.md'), 'MEMORY_FIXTURE');
     assert.ok(generateDashboard(root));
     const output = await readFile(join(root, 'backlogs/dashboard/data.js'), 'utf8');
     assert.ok(output.includes('backlogs/BL1/BACKLOG.md'));
@@ -44,6 +51,13 @@ test('dashboard snapshot collects allowed documents, skips symlinks and sensitiv
     const snapshot = vm.runInNewContext(output + ';window.PACE_DATA', { window: {} }) as { files: Record<string, string>; assets: Record<string, string> };
     assert.match(snapshot.files['backlogs/BL1/report.html']!, /보고서/);
     assert.match(snapshot.assets['backlogs/BL1/image.png']!, /^data:image\/png;base64,/);
+    assert.ok(generateDashboard(root, true));
+    const indexedOutput = await readFile(join(root, 'backlogs/dashboard/data.js'), 'utf8');
+    for (const snapshotText of [output, indexedOutput]) {
+      assert.equal(snapshotText.includes('backlogs/memory/'), false);
+      assert.equal(snapshotText.includes('MEMORY_FIXTURE'), false);
+      assert.ok(snapshotText.includes('PUBLIC_FIXTURE'));
+    }
   }
 });
 

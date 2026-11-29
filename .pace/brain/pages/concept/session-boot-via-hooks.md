@@ -6,10 +6,9 @@ tags: [boot, hooks, platform]
 sources: [code:src/boot.ts, code:src/setup/install.ts, 대화:2026-10-22, url:https://github.com/anthropics/claude-code/blob/v2.1.316/CHANGELOG.md, url:https://learn.chatgpt.com/docs/hooks, url:https://cursor.com/docs/hooks, url:https://antigravity.google/docs/hooks, url:https://antigravity.google/docs/rules/, code:scripts/benchmark-boot.ts, code:src/project/harness.ts, code:src/project/workspace-registry.ts, test:test/boot.test.ts, doc:templates/RULES.md]
 related: [platform-hook-behavior, llm-cannot-speak-first, situational-boot-greeting]
 created: 2026-10-22
-updated: 2026-11-29
+updated: 2026-11-30
 status: active
 ---
-
 
 ## 결정
 
@@ -91,3 +90,7 @@ P013의 check/done/finish 변경은 태스크의 사전 검토와 후보 증거�
 ## 0.1.6 근거 대조 (2026-11-29)
 
 src/boot.ts의 변경은 정의 없는 프로젝트의 첫 응답 안내에서 정의서 이름을 PROJECT.md에서 docs/README.md 정의서로 바꾼 한 줄이다. 훅으로 부트를 올리는 방식과 훅 출력 형식에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.
+
+## P020 프로젝트 메모리 범위
+
+프로젝트 메모리의 첫 절에 보안·데이터 손실 이슈를 둔다. 이어서 규칙·사용자 사실·현재 체크아웃 진행 상황·할 일을 보여 준다. 일반 이슈와 아이디어 원문은 백로그에서 조회한다. 프로젝트 메모리 경로가 열리지 않아도 남은 부트 출력 형식과 다른 읽을 수 있는 메모리는 유지한다.

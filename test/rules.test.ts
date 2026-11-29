@@ -15,8 +15,8 @@ test("RULES는 1,700자 이하이고 핵심(메모리·쓰기 원칙·브레인 
     // 메모리 즉시 기록·종류별 범위
     "생각나면 바로 `pace memory add [--project]`",
     "`rule` 교정·교훈(개인 습관=프로필, 이 프로젝트만=`--project`)",
-    "`user`", "`todo`", "`issue`", "`note`", "`idea`", "이 셋은 `--project`",
-    "`user` 사용자 사실(프로필)",
+    "`user`", "`todo`", "`issue`", "`note`", "`idea`", "`backlogs/memory/`에 쓴다.",
+    "`user` 사용자 사실(프로필·프로젝트)",
     "`todo` 할 일(개인=프로필, 프로젝트=`--project`)",
     "status --project",
     // 메모리 쓰기 원칙(P-7)
