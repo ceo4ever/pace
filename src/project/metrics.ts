@@ -78,11 +78,11 @@ function unionTime(intervals: WaitInterval[], start: number): number {
   for (const [a, b] of sorted) { sum += Math.max(0, b - Math.max(a, finish)); finish = Math.max(finish, b); }
   return sum;
 }
-/** Only a paired answer establishes an observed end. Unanswered intervals show the possible additional wait. */
-export function questionWait(events: ProjectEvent[], start: number, end: number, task?: string): { answered: number; pending: number } {
+/** An answered interval carries its observed end. An open one carries null. */
+export function questionIntervals(events: ProjectEvent[], end: number, task?: string): { start: number; end: number | null }[] {
   const linked = new Map<string, number | null>();
   const legacy = new Map<string, number[]>();
-  const answered: WaitInterval[] = [];
+  const intervals: { start: number; end: number | null }[] = [];
   const rows = events.filter((event) => (!task || event.t === task) && (opensRequest(event) || event.type === "answer"))
     .map((event) => ({ event, ts: Date.parse(event.ts) })).filter(({ ts }) => ts <= end);
   for (const { event, ts } of rows.filter(({ event }) => event.requestId).sort((a, b) => a.ts - b.ts)) {
@@ -92,7 +92,7 @@ export function questionWait(events: ProjectEvent[], start: number, end: number,
     } else {
       const opened = linked.get(key);
       if (typeof opened !== "number") continue;
-      answered.push([Math.max(start, opened), ts]);
+      intervals.push({ start: opened, end: ts });
       linked.set(key, null);
     }
   }
@@ -105,11 +105,22 @@ export function questionWait(events: ProjectEvent[], start: number, end: number,
       legacy.set(scope, queue);
     } else {
       const opened = legacy.get(scope)?.shift();
-      if (opened !== undefined) answered.push([Math.max(start, opened), ts]);
+      if (opened !== undefined) intervals.push({ start: opened, end: ts });
     }
   }
   const pending = [...linked.values(), ...[...legacy.values()].map(([ts]) => ts)];
-  const open = pending.flatMap((ts): WaitInterval[] => typeof ts === "number" ? [[Math.max(start, ts), end]] : []);
+  for (const ts of pending) if (typeof ts === "number") intervals.push({ start: ts, end: null });
+  return intervals;
+}
+
+/** Only a paired answer establishes an observed end. Unanswered intervals show the possible additional wait. */
+export function questionWait(events: ProjectEvent[], start: number, end: number, task?: string): { answered: number; pending: number } {
+  const answered: WaitInterval[] = [];
+  const open: WaitInterval[] = [];
+  for (const interval of questionIntervals(events, end, task)) {
+    if (interval.end === null) open.push([Math.max(start, interval.start), end]);
+    else answered.push([Math.max(start, interval.start), interval.end]);
+  }
   const observed = unionTime(answered, start);
   return { answered: observed, pending: unionTime([...answered, ...open], start) - observed };
 }

@@ -1,0 +1,191 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
+import { recordEvent } from "../src/project/event-log.ts";
+import { findProject, openRepo, statsRepo } from "../src/project/harness.ts";
+import { collectDashboard } from "../src/project/metrics-report.ts";
+import { collectProjectDashboard } from "../src/project/project-dashboard.ts";
+import { runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
+
+const active = "projects/P002_260101_진행";
+const finished = "projects/P001_260101_완료";
+const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
+type Snapshot = ReturnType<typeof collectProjectDashboard>;
+
+function write(file: string, text: string): void {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+}
+
+function fixture() {
+  const home = tempDir(), root = tempDir(), worktree = join(tempDir(), "작업 사본");
+  const env: NodeJS.ProcessEnv = { ...sessionFreeEnv(), HOME: home, USERPROFILE: home };
+  const git = (cwd: string, ...args: string[]) => {
+    const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", env });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const pace = (cwd: string, ...args: string[]) => runPace(args, { cwd, home, env: { PATH: join(home, "bin") + (process.platform === "win32" ? ";" : ":") + env.PATH } });
+  git(root, "init", "-q", "-b", "main");
+  git(root, "config", "user.name", "Fixture");
+  git(root, "config", "user.email", "fixture@example.test");
+  write(join(root, "backlogs", "README.html"), "<p>기존 현황판</p>\n");
+  write(join(root, "backlogs", "dashboard", "data.js"), "");
+  write(join(root, finished, "PROJECT.md"), "# P001\n- 상태: 완료\n");
+  write(join(root, active, "PROJECT.md"), "# P002\n\n- 상태: 정의\n\n## 태스크\n\n| T | 이름 | 상태 | 커밋 |\n|---|---|---|---|\n| T01 | 관측 | 대기 | |\n| T02 | 후속 | 대기 | |\n");
+  git(root, "add", ".");
+  git(root, "commit", "-qm", "fixture");
+  git(root, "worktree", "add", "-qb", "project/P002", worktree);
+  const dir = join(worktree, active), contract = join(dir, "PROJECT.md");
+  write(contract, readFileSync(contract, "utf8").replace("상태: 정의", `상태: 진행\n- worktree: \`${relative(root, worktree)}\``));
+  const event = (time: number, type: Parameters<typeof recordEvent>[1]["type"], fields: Partial<Parameters<typeof recordEvent>[1]> = {}) => {
+    assert.ok(recordEvent(dir, { p: "P002", ts: at(time), type, by: "cli", msg: type, ...fields }));
+  };
+  event(0, "start", { ok: true });
+  event(1, "task_start", { t: "T01", ok: true });
+  event(2, "question", { t: "T01", requestId: "one", by: "agent" });
+  event(3, "gate", { t: "T01", msg: "check: contract", ok: false, data: { check: 1, notices: 2, notice_contract: 2 } });
+  event(4, "answer", { t: "T01", requestId: "one", by: "coordinator" });
+  event(5, "gate", { t: "T01", msg: "check", ok: true, data: { check: 1 } });
+  event(6, "task_done", { t: "T01", ok: true });
+  event(7, "note", { t: "T01", by: "agent", msg: "<script>document.title='예제'</script>" });
+  const cache = join(root, ".git", "pace", "project-dashboard");
+  const raw = () => readFileSync(join(cache, "data.js"), "utf8");
+  const snapshot = (): Snapshot => JSON.parse(raw().slice("window.PACE_PROJECT_DASHBOARD = ".length, -2));
+  return { home, root, worktree, pace, git, dir, contract, event, cache, raw, snapshot };
+}
+
+test("project dashboard reads the owning worktree and uses stats and the recorded task sequence", () => {
+  const f = fixture();
+  const repo = openRepo(f.root), ref = findProject(repo, "P002"), now = at(9);
+  const dashboard = collectProjectDashboard(repo, now, false);
+  assert.deepEqual(dashboard.projects.map(({ id, state }) => [id, state]), [["P001", "완료"], ["P002", "진행"]]);
+  const project = dashboard.projects[1]!;
+  const stats = collectDashboard(statsRepo(repo, ref), ref, { now, includeMainCalls: true, sessionTokens: false });
+  assert.deepEqual(project.metrics, {
+    project: stats.project, tasks: stats.tasks, eventCounts: stats.eventCounts,
+    reviews: stats.reviews, reviewLedger: stats.reviewLedger, gateNotices: stats.gateNotices,
+  });
+  assert.equal(project.tokens, null);
+  assert.deepEqual(project.flow.map(({ id, state }) => [id, state]), [["T01", "done"], ["T02", "waiting"]]);
+  assert.deepEqual(project.flow[0]!.periods, [
+    { state: "running", start: at(1), end: at(3) },
+    { state: "blocked", start: at(3), end: at(5) },
+    { state: "review", start: at(5), end: at(6) },
+    { state: "question", start: at(2), end: at(4) },
+  ]);
+  assert.equal(project.events.at(-1)?.type, "note");
+  assert.equal(project.metrics.gateNotices.total, 2);
+});
+
+test("project dashboard CLI publishes outside Git, opens on demand, freezes tokens and isolates publication failure", { skip: process.platform === "win32" }, () => {
+  const f = fixture();
+  const refresh = () => f.pace(f.root, "backlog", "refresh");
+  const state = () => [f.git(f.root, "status", "--porcelain"), f.git(f.worktree, "status", "--porcelain")];
+  const prime = refresh();
+  assert.equal(prime.status, 0, prime.stderr);
+  assert.doesNotMatch(prime.stderr, /프로젝트 대시보드 갱신 실패/);
+  assert.equal(f.snapshot().projects[1]!.tokens, null);
+  assert.ok(f.raw().includes("\\u003cscript>"));
+  assert.ok(!f.raw().includes("<script>"));
+
+  const opener = join(f.home, "bin", process.platform === "darwin" ? "open" : "xdg-open");
+  mkdirSync(dirname(opener));
+  writeFileSync(opener, '#!/bin/sh\nprintf "%s\\n" "$1" > "$HOME/opened"\n', { mode: 0o700 });
+  const history = join(f.home, ".codex", "sessions", "test.jsonl");
+  const setTokens = (value: number) => write(history, [
+    { type: "session_meta", payload: { id: "test", cwd: f.worktree } },
+    { type: "event_msg", timestamp: at(9), payload: { type: "token_count", info: { total_token_usage: { input_tokens: value, output_tokens: value } } } },
+  ].map((row) => JSON.stringify(row)).join("\n") + "\n");
+  setTokens(7);
+  writeFileSync(f.contract, readFileSync(f.contract, "utf8").replace("| T02 | 후속 |", "| T02 | 직접 편집 |"));
+  const before = state();
+  const manual = () => f.pace(f.worktree, "backlog", "refresh", "--project-dashboard");
+  const first = manual();
+  assert.equal(first.status, 0, first.stderr);
+  const entry = join(f.cache, "index.html");
+  assert.equal(readFileSync(join(f.home, "opened"), "utf8").trim(), pathToFileURL(entry).href);
+  assert.equal(readFileSync(entry, "utf8"), readFileSync(new URL("../src/dashboard/project/page.html", import.meta.url), "utf8").replaceAll("\r\n", "\n"));
+  assert.deepEqual(state(), before);
+  const tokens = f.snapshot().projects[1]!.tokens;
+  assert.equal(f.snapshot().projects[1]!.flow[1]?.name, "직접 편집");
+  assert.equal(tokens?.tokens.find(({ tool }) => tool === "Codex")?.usage.output, 7);
+  setTokens(19);
+  f.event(8, "note", { msg: "자동 갱신 관측", by: "agent" });
+  const auto = refresh();
+  assert.equal(auto.status, 0, auto.stderr);
+  assert.deepEqual(f.snapshot().projects[1]!.tokens, tokens);
+  assert.equal(f.snapshot().projects[1]!.events.at(-1)?.msg, "자동 갱신 관측");
+  const second = manual();
+  assert.equal(second.status, 0, second.stderr);
+  assert.equal(f.snapshot().projects[1]!.tokens?.tokens.find(({ tool }) => tool === "Codex")?.usage.output, 19);
+
+  const beforeFailure = state();
+  const log = readFileSync(join(f.dir, "log.jsonl"), "utf8");
+  const head = f.git(f.root, "rev-parse", "HEAD");
+  const data = join(f.cache, "data.js");
+  const original = f.raw();
+  renameSync(data, data + ".previous");
+  mkdirSync(data);
+  const failed = refresh();
+  assert.equal(failed.status, auto.status);
+  assert.equal(failed.stdout, auto.stdout);
+  assert.match(failed.stderr, /프로젝트 대시보드 갱신 실패/);
+  assert.equal(f.git(f.root, "rev-parse", "HEAD"), head);
+  assert.equal(readFileSync(join(f.dir, "log.jsonl"), "utf8"), log);
+  assert.deepEqual(state(), beforeFailure);
+  assert.ok(existsSync(data));
+  assert.equal(readFileSync(data + ".previous", "utf8"), original);
+});
+
+test("project dashboard CLI recovers a dead owner's lock after a killed publisher", { skip: process.platform === "win32" }, () => {
+  const f = fixture();
+  assert.equal(f.pace(f.root, "backlog", "refresh").status, 0);
+  const before = f.snapshot().generated;
+  const hook = join(f.home, "kill-publisher.mjs");
+  write(hook, `
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const rename = fs.renameSync;
+fs.renameSync = function (from, to) {
+  if (to.endsWith("/pace/project-dashboard/data.js")) process.kill(process.pid, "SIGKILL");
+  return rename(from, to);
+};
+syncBuiltinESMExports();
+`);
+  const killed = runPace(["backlog", "refresh"], { cwd: f.worktree, home: f.home, env: { NODE_OPTIONS: `--import=${pathToFileURL(hook)}` } });
+  assert.equal(killed.signal, "SIGKILL", killed.stderr);
+  assert.equal(f.snapshot().generated, before);
+  const lock = join(f.cache, ".write-lock");
+  assert.match(readFileSync(lock, "utf8"), /^pace-project-dashboard \d+\n$/);
+  const recovered = f.pace(f.root, "backlog", "refresh");
+  assert.equal(recovered.status, 0, recovered.stderr);
+  assert.doesNotMatch(recovered.stderr, /프로젝트 대시보드 갱신 실패/);
+  assert.ok(f.snapshot().generated > before);
+  assert.ok(!existsSync(lock));
+  assert.ok(!existsSync(join(f.cache, ".recover-lock")));
+  const opener = join(f.home, "bin", process.platform === "darwin" ? "open" : "xdg-open");
+  mkdirSync(dirname(opener));
+  writeFileSync(opener, '#!/bin/sh\nprintf "%s\\n" "$1" > "$HOME/opened"\n', { mode: 0o700 });
+  const manual = f.pace(f.worktree, "backlog", "refresh", "--project-dashboard");
+  assert.equal(manual.status, 0, manual.stderr);
+  assert.equal(readFileSync(join(f.home, "opened"), "utf8").trim(), pathToFileURL(join(f.cache, "index.html")).href);
+});
+
+test("project dashboard rejects a special project file without delaying the triggering command", { skip: process.platform === "win32" }, () => {
+  const f = fixture();
+  const prime = f.pace(f.root, "backlog", "refresh");
+  assert.equal(prime.status, 0, prime.stderr);
+  const old = f.raw();
+  const project = join(f.root, "projects", "P003_260101_예외");
+  mkdirSync(project);
+  assert.equal(spawnSync("mkfifo", [join(project, "PROJECT.md")]).status, 0);
+  const result = f.pace(f.root, "backlog", "refresh");
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /프로젝트 대시보드 갱신 실패/);
+  assert.equal(result.stdout, prime.stdout);
+  assert.equal(f.raw(), old);
+});

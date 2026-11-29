@@ -19,6 +19,7 @@ interface Sample { tool: TokenTool; ts: number; usage: TokenUsage; }
 interface CodexSession { samples: { ts: number; usage: TokenUsage }[]; }
 export interface TokenOptions {
   home?: string; env?: NodeJS.ProcessEnv; now?: string; finishing?: boolean; inputTrace?: InputTrace;
+  sessionTokens?: boolean;
   /** For the team lead's call row. The ordinary project totals include child usage. */
   leadOnly?: boolean;
 }
@@ -380,12 +381,14 @@ function aggregate(samples: Sample[], codex: CodexSession[], range: TimeStats, n
   });
 }
 export function collectProjectStats(repo: Repo, ref: ProjectRef, options: TokenOptions = {}): FullStats {
-  const home = options.home ?? homedir(); const env = options.env ?? process.env; const now = options.now ?? new Date().toISOString();
+  const now = options.now ?? new Date().toISOString();
   const stats = collectStats(repo, ref, now, options.finishing, options.inputTrace);
   if (options.finishing) {
     stats.project.finish = now;
     stats.project.durationMs = stats.project.start ? Math.max(0, Date.parse(now) - Date.parse(stats.project.start)) : null;
   }
+  if (options.sessionTokens === false) return { ...stats, coordinatorTokens: [], tokens: [], taskTokens: [] };
+  const home = options.home ?? homedir(); const env = options.env ?? process.env;
   const codex = codexHomes(home, env);
   const leadOnly = options.leadOnly ?? false;
   const savedSessions = join(env.PACE_HOME || join(home, ".pace"), "agent-sessions");

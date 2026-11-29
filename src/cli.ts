@@ -2,6 +2,7 @@ import { HandoffError, regularBytes, strictJson, utf8 } from "./project/handoff-
 import { executeTest } from "./test-runner/runner.ts";
 import { dashboardState as dashboardPresence } from './project/dashboard-layout.ts';
 import { generateDashboard, refreshDashboard } from "./project/dashboard.ts";
+import { openProjectDashboard, publishProjectDashboard, refreshProjectDashboard } from "./project/project-dashboard.ts";
 import { initDashboard, isProtectedInitTarget } from "./project/dashboard-init.ts";
 import { readWorkerSettings, resolveWorkerSettings, setWorkerSettings } from "./core/worker-settings.ts";
 import { setWorkerTier, teamTierTable } from "./core/worker-tiers.ts";
@@ -143,7 +144,7 @@ const HELP = `pace — LLM CLI 세션에 올라오는 개인 비서 에이전트
   pace brain lint [--fix] · index · init · log --op --summary · ingest-scan [--source docs|skills|backlogs]
   pace backlog new "<이름>" · brief <BL> "<이름>"   백로그·브리프 생성 (main)
   pace backlog init                               현재 대상 폴더 대시보드 최초 생성
-  pace backlog refresh                            설치된 대시보드 자료 수동 갱신
+  pace backlog refresh [--project-dashboard]      백로그 자료 갱신 / 프로젝트 자료·토큰 재집계 및 열기
   pace scout new "<주제>" [--out <폴더>]   기회 탐색 실행 폴더 (main이면 backlogs/, 아니면 $PACE_HOME/scout/)
   pace scout fetch <폴더> <URL>… [--kind article|blog|video] [--allow-local]   출처를 sources/S{n}.md로 (유튜브는 자막 먼저, 못 받으면 설명란과 다음 경로 안내)
   pace scout add <폴더> --url --title [--author --published --kind --method web-read|browser|pasted --replace S#] [--body <글>|-]   웹 읽기·붙여넣은 본문 저장
@@ -736,6 +737,7 @@ function projectCommand(args: string[]): number {
         const ref = newProject(repo(), positionals.join(" "), { from: values.from });
         refreshDashboard(repo().root);
         out(`프로젝트 생성: projects/${ref.dir}/PROJECT.md\n목적·재료·기준을 채우고 출처를 착수 결정으로 바로 실행: pace project start ${ref.id}`);
+        refreshProjectDashboard(cwd, values.base);
         return 0;
       }
       case "start": {
@@ -743,6 +745,7 @@ function projectCommand(args: string[]): number {
         const r = startProject(repo(), positionals[0]!, { launch: !values["no-launch"], relaunch: values.launch, agent: values.agent, role: values.role, model: values.model, effort: values.effort });
         if (!r.created && r.launch === null) {
           out(`이미 있음 — 이어서: ${r.ref.worktree} (작업자 세션을 다시 띄우려면 --launch)`);
+          refreshProjectDashboard(cwd, values.base);
           return 0;
         }
         out(r.created ? `worktree: ${r.ref.worktree} (브랜치 ${r.ref.branch})${r.setup ? `\n준비 명령: ${r.setup}` : ""}` : `이미 있음: ${r.ref.worktree}`);
@@ -762,12 +765,14 @@ function projectCommand(args: string[]): number {
         } else {
           out(`작업자 세션: ${launch.detail}\n직접 열기: ${launch.manual}`);
         }
+        refreshProjectDashboard(cwd, values.base);
         return 0;
       }
       case "task": {
         need(2, 'pace project task <P###> "<이름>"');
         const r = addTask(repo(), positionals[0]!, positionals.slice(1).join(" "));
         out(`${r.ref.id} ${r.taskId}: ${r.path}`);
+        refreshProjectDashboard(cwd, values.base);
         return 0;
       }
       case "check": {
@@ -780,6 +785,7 @@ function projectCommand(args: string[]): number {
         need(2, "pace project done <P###> <T##>");
         const report = doneTask(repo(), positionals[0]!, positionals[1]!);
         out(formatReport(report));
+        if (report.ok) refreshProjectDashboard(cwd, values.base);
         return report.ok ? 0 : 1;
       }
       case "finish": {
@@ -1240,6 +1246,16 @@ function backlogCommand(args: string[]): number {
         throw error;
       }
     }
+    if (sub === "refresh" && rest.length === 1 && rest[0] === "--project-dashboard") {
+      try {
+        const entry = publishProjectDashboard(openRepo(current), true);
+        openProjectDashboard(entry);
+        process.stdout.write(`프로젝트 대시보드: ${entry}\n`);
+        return 0;
+      } catch (error) {
+        throw new BacklogError((error as Error).message);
+      }
+    }
     if (sub === "refresh" && rest.length === 0) {
       const root = backlogRoot(current);
       if (root === null) {
@@ -1255,15 +1271,17 @@ function backlogCommand(args: string[]): number {
       const refreshed = generateDashboard(root, false);
       if (refreshed === null) process.stdout.write("백로그 대시보드가 없어 갱신을 건너뛰었습니다. 최초 생성은 opi 마무리 또는 `pace backlog init`으로 실행하세요.\n");
       else process.stdout.write(`${refreshed}\n`);
+      if (refreshed !== null) refreshProjectDashboard(root);
       return 0;
     }
     const repo = openRepo(process.cwd());
     let path: string;
     if (sub === "new" && rest.length > 0) path = newBacklog(repo, rest.join(" "));
     else if (sub === "brief" && rest.length > 1) path = newBrief(repo, rest[0]!, rest.slice(1).join(" "));
-    else throw new UsageError('pace backlog new "<이름>" | brief <BL> "<이름>" | init | refresh');
+    else throw new UsageError('pace backlog new "<이름>" | brief <BL> "<이름>" | init | refresh [--project-dashboard]');
     refreshDashboard(repo.root);
     process.stdout.write(`${path}\n`);
+    refreshProjectDashboard(repo.root);
     return 0;
   } catch (error) {
     if (!(error instanceof BacklogError) && !(error instanceof HarnessError)) throw error;
