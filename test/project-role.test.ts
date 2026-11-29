@@ -521,7 +521,7 @@ const withLead = ({ run }: { run: (...args: string[]) => ReturnType<typeof runPa
 };
 
 test("P018 T01 S-1: one committed lead fills the new PROJECT role and start selects it", fillsOnly, () => {
-  const f = leadRepo((t) => { withLead(t); writeFileSync(join(t.root, ".pace/team/resources.md"), "# 자원\n"); });
+  const f = leadRepo(withLead);
   assert.equal(f.created.status, 0, f.created.stderr);
   assert.match(roleLine(f.root), /^- 작업자 역할: pm <!-- 팀 구성원 이름 하나\..*-->$/);
   const r = f.run("project", "start", "P001", "--agent", "codex", "--no-launch"); assert.equal(r.status, 0, r.stderr);

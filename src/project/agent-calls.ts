@@ -217,7 +217,7 @@ function underCallLock<T>(path: string, operation: () => T): T {
   } finally { releaseCallLock(path, fd, owned); }
 }
 
-export function recordAgentCall(target: CallTarget, value: unknown, options?: { nativeObservation?: boolean; claimReview?: boolean; applyDefinition?: boolean }): AgentCall {
+export function recordAgentCall(target: CallTarget, value: unknown, options?: { nativeObservation?: boolean; applyDefinition?: boolean }): AgentCall {
   const call = parseAgentCall(value);
   if (target.task !== call.task) throw new AgentCallError("호출 행과 기록 대상의 태스크가 다르다");
   if (options?.nativeObservation && call.route !== "native") throw new AgentCallError("호스트 훅에는 native 호출이 필요하다");
@@ -233,13 +233,8 @@ export function recordAgentCall(target: CallTarget, value: unknown, options?: { 
     const rows = readAgentCalls(target) ?? [];
     const index = rows.findIndex(({ id }) => id === call.id);
     const previous = rows[index];
-    if (options?.claimReview && (!previous || !call.review_claim || previous.ref !== null ||
-        (previous.status !== "completed" && previous.status !== "unknown") ||
-        rows.some((row) => row.id !== call.id && row.review_claim === call.review_claim))) {
-      throw new AgentCallError("실행된 미연계 시도만 외부 검토로 예약할 수 있다");
-    }
-    if (!options?.claimReview && call.review_claim !== undefined && call.review_claim !== previous?.review_claim) {
-      throw new AgentCallError("외부 검토 예약은 검토 명령이 만든 값만 보존한다");
+    if (call.review_claim !== undefined && call.review_claim !== previous?.review_claim) {
+      throw new AgentCallError("기존 외부 검토 예약은 보존만 할 수 있다");
     }
     // Only the command that loaded the definition may state it; other writers can repeat the recorded value, never add or change it.
     if (!options?.applyDefinition && call.definition !== undefined && call.definition !== previous?.definition) {

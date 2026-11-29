@@ -5,7 +5,7 @@ import { matchesPermissionBasis } from "../project/review-permission.ts";
 import { AgentError, errorPayload } from "./contract.ts";
 import { reviewBudgetScope } from "./review-budget.ts";
 import { matchingCriteria } from "./review-criteria.ts";
-import { assertManagedFile, lockReviewScope, reviewIdentity, reviewInput, reviewTarget } from "./review-hand.ts";
+import { assertManagedFile, lockReviewScope, reviewIdentity, reviewInput, reviewTarget } from "./review-files.ts";
 import { LedgerError, legacyBlockingCount, readLedger, textHash, type LedgerEntry, type ReviewEntry } from "./review-log.ts";
 import { assessStructuredReview, effectiveBlocking } from "./structured-review.ts";
 import { recoverBudgetOrphans, writeOrLedgerError } from "./verify-cli.ts";

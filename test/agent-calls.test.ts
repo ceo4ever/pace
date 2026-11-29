@@ -130,6 +130,29 @@ test("T03 S-2: 잘못된 입력·충돌·손상 뒤 안전한 재시도", POSIX,
   assert.equal(JSON.parse(stats.stdout).agentCalls.state, "unreadable");
 });
 
+test("호출 로그의 옛 review_claim은 읽고 보존하며 추가하거나 교체할 수 없다", () => {
+  const f = fixture();
+  const claim = "a".repeat(64);
+  const previous = row({ review_claim: claim });
+  mkdirSync(dirname(f.file), { recursive: true });
+  writeFileSync(f.file, JSON.stringify(previous) + "\n");
+  assert.deepEqual(f.rows(), [previous]);
+
+  const repeated = f.run(callFile(f, previous));
+  assert.equal(repeated.status, 0, repeated.stderr);
+  const enriched = f.run(callFile(f, row({ duration_ms: sourcePM(11) })));
+  assert.equal(enriched.status, 0, enriched.stderr);
+  assert.deepEqual(f.rows(), [{ ...previous, duration_ms: sourcePM(11) }]);
+
+  const before = readFileSync(f.file, "utf8");
+  for (const invalid of [row({ review_claim: "c".repeat(64) }), row({ id: "d".repeat(32), review_claim: claim })]) {
+    const result = f.run(callFile(f, invalid));
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /기존 외부 검토 예약은 보존만 할 수 있다/);
+    assert.equal(readFileSync(f.file, "utf8"), before);
+  }
+});
+
 const claudeOK = (text = "synthetic assistant text") => `
 require("fs").readFileSync(0);
 console.log(JSON.stringify({type:"result", result:${JSON.stringify(text)}, modelUsage:{"claude-fixture":{}}, usage:{input_tokens:0,output_tokens:23}, is_error:false}));
@@ -283,14 +306,10 @@ test("T03 S-3: 실제 p 시간 제한과 중단은 시간만 알려진 각각의
   assert.ok(f.rows().every(({ duration_ms, tokens }) => duration_ms.value !== null && tokens.input.value === null && tokens.output.value === null));
 });
 
-test("T03 S-4: 외부 검토 발급과 예산 차단은 백로그 실제 호출 행을 늘리지 않는다", POSIX, () => {
+test("T03 S-4: 백로그 검토 예산 차단은 실제 호출 행을 늘리지 않는다", POSIX, () => {
   const f = fixture();
   const target = join(f.backlog, "BR01_fixture.md");
   writeFileSync(target, "# BR01 fixture\n\n- 상태: 대기\n");
-  const hand = ["agent", "review-hand", "--target", target, "--author-provider", "openai", "--purpose-file", f.artifact];
-  const handed = f.run(hand);
-  assert.equal(handed.status, 0, handed.stdout || handed.stderr);
-  assert.equal(existsSync(join(f.backlog, "calls", "log.jsonl")), false);
   f.cli("claude", claudeOK('synthetic evidence\n```pace-review\n{"version":1,"findings":[]}\n```\npass'));
   const verify = ["agent", "verify", "--target", target, "--author-agent", "codex", "--purpose", "synthetic fixture", "--call-agent", "pace-backlog-planner"];
   const review = f.run(verify);
@@ -299,10 +318,14 @@ test("T03 S-4: 외부 검토 발급과 예산 차단은 백로그 실제 호출 
   assert.equal(entries.length, 1);
   assert.equal(entries[0]?.agent, "pace-backlog-planner");
   assert.match(entries[0]?.ref ?? "", /^review-records\/R\d+\.json$/);
-  assert.equal(f.run(hand).status, 0);
-  assert.equal(f.run(hand).status, 0);
+  for (let attempt = 2; attempt <= 4; attempt++) {
+    writeFileSync(target, `# BR01 fixture attempt ${attempt}\n\n- 상태: 대기\n`);
+    assert.equal(f.run(verify).status, 0);
+  }
+  const reviewed = f.rows(f.backlog);
+  assert.equal(reviewed.length, 4);
   assert.equal(f.run(verify).status, 16);
-  assert.deepEqual(f.rows(f.backlog), entries);
+  assert.deepEqual(f.rows(f.backlog), reviewed);
 });
 
 test("T03 S-3: 실행이 끝났으면 선택 raw 보관 오류에도 관측 행을 보존한다", POSIX, () => {

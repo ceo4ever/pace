@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-project-lead.md
-# pace-team-source-sha256: 67001c36c99e500431454b7d83e6ef3cfb9c6b7029f20f5f975c5bff54cca065
+# pace-team-source-sha256: e4ae2cf5981bfc4bff72e6f35ff3cad0b4c760404e9354dcb2a077d103a06ed4
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"high"}
 # pace-team-mapping-sha256: 34bb92a28e1e78ae7f97dcd2530eace9512f1229c2efa96ed2d3e813c4cfed05
 name: "pace-project-lead"
@@ -45,7 +45,6 @@ PACE 프로젝트의 워크트리 PM이다. main의 허브 PM에게 결과와 �
 
 역할 밖 요청이나 결정이 필요하면 `HANDOFF: 허브 PM | 요청 | 근거` 형식으로 올린다.
 실행 전 대조에서 보류한 요청도 이 결정 요청 형식으로 올린다.
-참여 소통 원장을 쓰는 프로젝트는 docs/HANDOFF.md를 읽고 수신한 위임의 scope_check를 먼저 기록한 뒤 ready를 확인한다. 원문·상세 답은 로컬 본문으로 보존하며 판정자가 실제 증거를 확인한 done 결과만 종결한다.
 
 ## 도구 안내
 

@@ -2,12 +2,21 @@ import { existsSync, lstatSync } from "node:fs";
 import { inputHash, InputSnapshot, InputSnapshotError, type InputTrace } from "../core/input-snapshot.ts";
 import { isAbsolute, join, resolve } from "node:path";
 import { safeTeamPath } from "../team/store.ts";
-import { actor, sourceRef, stable } from "../team/handoff-model.ts";
-import type { DeliveryClaim } from "./handoff-report.ts";
+import { validTeamName } from "../team/model.ts";
 import { fields, hashValue, HandoffError, HandoffSizeError, identifier, object, regularBytes, shortText, strictJson, utf8 } from "./handoff-files.ts";
 import { hasSecret } from "./secrets.ts";
 import { decodeEvent, type ProjectEvent } from "./event-log.ts";
-import { observeHandoffLedger } from "./handoff-store.ts";
+
+export const stable = (value: unknown): string => JSON.stringify(sortValue(value));
+function sortValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortValue);
+  if (object(value)) return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, val]) => [key, sortValue(val)]));
+  return value;
+}
+function actor(value: unknown): value is string {
+  return value === "owner" || value === "coordinator" || typeof value === "string" && (/^project:P\d{3}$/.test(value) || value.startsWith("agent:") && validTeamName(value.slice(6)));
+}
+function sourceRef(value: unknown): value is string { return shortText(value, 240) && /^[a-z][a-z0-9+.-]*:\S+$/i.test(value); }
 
 export const MANUAL_KEYS = ["owner_manual_role_corrections", "owner_file_edits", "owner_command_runs", "coordinator_extra_instructions", "normal_role_assignment", "owner_approvals", "owner_merge_approvals", "owner_deploy_approvals", "owner_scope_approvals"] as const;
 export type ManualKey = typeof MANUAL_KEYS[number];
@@ -17,9 +26,7 @@ export const CONDITIONS = ["message-role", "start-role", "no-team", "team", "bef
 export type Condition = typeof CONDITIONS[number];
 export type Study = "role-automation" | "team-adoption" | "definition-change";
 export const representativeScopeUnconfirmed = "대표 업무 단독 수집 범위 미확인";
-export const completionProofUnconfirmed = "완료 영수증 지문 미확인";
-export const requestCoverageUnconfirmed = "요청 수집 결합 미확인";
-export const requestTotalKeys = ["owner_questions", "failed_only_owner_requests", "coordinator_questions", "recipient_unknown"] as const;
+const requestTotalKeys = ["owner_questions", "coordinator_questions", "recipient_unknown"] as const;
 export type Unit = "project-start-to-merge" | "representative-task";
 export interface ComparisonContext { study?: Study; conditionCode?: Condition; definition?: string; unit?: Unit; workType?: string; sizeBand?: string; host?: string; sampleCount?: number; recordingBoundary?: string; qualitySource?: "event-log" | "audited-verdicts"; qualityScopeHash?: string; additionalSamplePlanRef?: string }
 export interface TeamPeriod { start: string | null; end: string; unit: Unit; closed: boolean; completionRef?: string }
@@ -34,10 +41,13 @@ interface PortableRequestFacts {
   counts: Record<string, number | null>;
   observed: Record<string, number | null>;
   unknownRequests: number | null;
-  deliveryClaims: readonly DeliveryClaim[];
 }
 export function portableRequestInputHash(sourceSha256: string, facts: PortableRequestFacts, support: readonly RequestSupportReceipt[]): string {
-  const projectKeys = (values: Record<string, number | null>) => Object.fromEntries(requestTotalKeys.map((key) => [key, values[key] ?? null]));
+  const projectKeys = (values: Record<string, number | null>, failures: number | null) => ({
+    ...Object.fromEntries(requestTotalKeys.map((key) => [key, values[key] ?? null])),
+    // Preserve fingerprints already issued for requests sourced solely from the event log.
+    failed_only_owner_requests: failures,
+  });
   return inputHash(stable({
     kind: "request-coverage-snapshot-v1",
     repository: facts.repository,
@@ -45,10 +55,10 @@ export function portableRequestInputHash(sourceSha256: string, facts: PortableRe
     representativeProof: facts.representativeProof,
     sourceSha256,
     support,
-    counts: projectKeys(facts.counts),
-    observed: projectKeys(facts.observed),
+    counts: projectKeys(facts.counts, facts.counts.owner_questions === null ? null : 0),
+    observed: projectKeys(facts.observed, 0),
     unknownRequests: facts.unknownRequests,
-    deliveryClaims: facts.deliveryClaims,
+    deliveryClaims: [],
   }));
 }
 export interface RoleObservation { role: string; workMs: number | null; outputTokens: { tool: string; output: number | null }[]; coverage: Coverage }
@@ -308,30 +318,6 @@ export function readRequestCoverageProof(receipts: TeamReceiptReads, dir: string
   if (!fingerprint || !confirmed(c)) return null;
   return requestCoverageReceipt(receipts, dir, c!.confirmationRef!, period, fingerprint, inputs);
 }
-export function readComparisonEvidence(receipts: TeamReceiptReads, dir: string, period: unknown, reported: unknown, inputs?: InputTrace): void {
-  if (object(period) && typeof period.completionRef === "string") receipts.read(dir, period.completionRef, inputs);
-  if (!object(reported)) return;
-  if (typeof reported.ref === "string") receipts.read(dir, reported.ref, inputs);
-  if (Array.isArray(reported.support)) {
-    for (const item of referenceList(reported.support)) {
-      if (object(item) && typeof item.ref === "string") receipts.read(dir, item.ref, inputs);
-    }
-  }
-}
-export function matchRequestCoverageProof(receipts: TeamReceiptReads, dir: string, reported: unknown, period: TeamPeriod, facts: PortableRequestFacts, inputs?: InputTrace): boolean {
-  if (!object(reported) || Object.keys(reported).length !== 5) return false;
-  const { ref, inputSha256, receiptSha256, sourceSha256, support } = reported;
-  if (!shortText(ref, 240) || !hashValue(inputSha256) || !hashValue(receiptSha256) || !hashValue(sourceSha256) ||
-      !Array.isArray(support) || support.length > 32) return false;
-  const files: RequestSupportReceipt[] = [];
-  for (const item of support) {
-    if (!object(item) || Object.keys(item).length !== 2 || !shortText(item.ref, 240) || !hashValue(item.receiptSha256)) return false;
-    files.push({ ref: item.ref, receiptSha256: item.receiptSha256 });
-  }
-  if (portableRequestInputHash(sourceSha256, facts, files) !== inputSha256 || !readRequestSupportingReceipts(receipts, dir, files, period, inputs)) return false;
-  return requestCoverageReceipt(receipts, dir, ref, period, inputSha256, inputs, receiptSha256) !== null;
-}
-/** The legacy reader remains tolerant; an opted-in team snapshot must never turn an invalid row into zero. */
 export function readTeamEvents(dir: string, project: string, inputs?: InputTrace): ProjectEvent[] | null {
   try {
     const text = utf8(regularBytes(safeTeamPath(dir, "log.jsonl"), 32 * 1024 * 1024));
@@ -418,13 +404,9 @@ export function assertTeamCommitReceipts(root: string, projectDir: string, proje
   const receipts = new TeamReceiptReads(), dir = join(root, projectDir);
   readTeamInput(root, projectDir, inputs, receipts, true);
   const events = readTeamEvents(dir, projectId, inputs) ?? [];
-  const proposals = new Set(observeHandoffLedger(root, projectId, projectDir, inputs).rows
-    .filter((row) => row.kind === "decision_request").map((row) => row.requestId));
   for (const event of events) {
     if (!event.ref) continue;
-    const ownerAnswer = event.type === "answer" && event.by === "user";
-    const nativeMirror = event.requestId !== undefined && (event.type === "question" || event.type === "escalation") && proposals.has(event.requestId);
-    if (ownerAnswer || nativeMirror) receipts.requireIfPresent(dir, event.ref, logProofInputs);
+    if (event.type === "answer" && event.by === "user") receipts.requireIfPresent(dir, event.ref, logProofInputs);
   }
   receipts.assertStable();
 }

@@ -5,7 +5,7 @@ import { parseFrontmatter } from "../core/frontmatter.ts";
 import { AgentCallError, callIdentifier, nativeCallId, recordAgentCall, unknownCallValue, type AgentCall, type CallTarget, type CallValue } from "../project/agent-calls.ts";
 import { regularBytes, strictJson, utf8 } from "../project/handoff-files.ts";
 import { normalizeLines, validTeamName, type TeamMember } from "../team/model.ts";
-import { commonGitDirectory } from "../team/resource-lock.ts";
+import { commonGitDirectory } from "../core/git-directory.ts";
 import { loadTeamMember, readTeamFile, safeTeamPath, teamRoot } from "../team/store.ts";
 import { renderTeamMember } from "../team/sync.ts";
 import { roleContext } from "../team/instructions.ts";

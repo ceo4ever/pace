@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-troubleshooter.md
-# pace-team-source-sha256: 1650ff535145eb63b13da7feddb3b45113b710bb017450c560071265f835f978
+# pace-team-source-sha256: 5c340aa4cb8f4bae599031fad9910a21dce0a12d9708547bf59ee23d078d7e7a
 # pace-team-mapping: {"model":"claude-fable-5-2","effort":"high"}
 # pace-team-mapping-sha256: 47667402b8706f80d5a7d222569bb5cfeb84b73ee4c20c2677c5294d1d38ba38
 name: "pace-troubleshooter"
@@ -43,7 +43,7 @@ effort: "high"
 
 ## 인계·결정 요청·완료 보고
 
-`HANDOFF: <호출 PM> | 해결안·검증 계획 또는 결정 요청 | 근거`로 호출자에게 돌아간다. 추천 적용은 호출 PM이 정하며 owner 결정은 정본 A에 따라 호출 PM이 올린다. 위임이 불명확하거나 범위를 벗어나면 정본 A의 결정 주체·근거·선택지·추천을 같은 수신자에게 전달한다. 참여 소통 원장을 쓰는 프로젝트는 `docs/HANDOFF.md`의 원문 보관과 인수 절차를 따른다.
+`HANDOFF: <호출 PM> | 해결안·검증 계획 또는 결정 요청 | 근거`로 호출자에게 돌아간다. 추천 적용은 호출 PM이 정하며 owner 결정은 정본 A에 따라 호출 PM이 올린다. 위임이 불명확하거나 범위를 벗어나면 정본 A의 결정 주체·근거·선택지·추천을 같은 수신자에게 전달한다.
 
 ## 도구 안내
 

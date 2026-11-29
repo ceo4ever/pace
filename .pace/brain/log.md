@@ -195,3 +195,9 @@
 ## [2026-11-29] update | pace-intent 의도 파악 기획 구조와 함정 (.pace/brain/pages/synthesis/pace-intent-의도-파악-기획-구조와-함정.md)
 ## [2026-11-29] update | 프로젝트 지표 해석과 세션 기록 함정 (.pace/brain/pages/synthesis/프로젝트-지표-해석과-세션-기록-함정.md)
 ## [2026-11-29] lint | 0.1.6 릴리즈와 프롬프트 감사 반영 뒤 stale-source 19건(13개 페이지)을 근거 diff와 대조했다. 주장 변경은 없고 정의서 크기 실측 18,497바이트를 기록했다.
+## [2026-11-29] update | 참여 소통 원장의 증명 경계 (.pace/brain/pages/concept/참여-소통-원장의-증명-경계.md)
+## [2026-11-29] update | 작업 하네스 흐름 (.pace/brain/pages/flow/작업-하네스-흐름.md)
+## [2026-11-29] update | 참여 소통 원장의 증명 경계 (.pace/brain/pages/concept/참여-소통-원장의-증명-경계.md)
+## [2026-11-29] update | 릴리즈 간헐 실패의 호스트 관측과 포트 격리 (.pace/brain/pages/synthesis/릴리즈-간헐-실패의-호스트-관측과-포트-격리.md)
+## [2026-11-29] update | 프로젝트 지표 해석과 세션 기록 함정 (.pace/brain/pages/synthesis/프로젝트-지표-해석과-세션-기록-함정.md)
+## [2026-11-29] update | 브레인은 필요한 것만 찾아 쓴다 (.pace/brain/pages/concept/brain-pull-not-push.md)

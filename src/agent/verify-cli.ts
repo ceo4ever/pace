@@ -7,7 +7,7 @@ import { AgentError, errorCodes, errorPayload, type Executor } from "./contract.
 import { automaticCallTarget, callCancellation, observedAgentCall, resolveCallAgent, tryRecordCall } from "./call-context.ts";
 import type { AgentCall } from "../project/agent-calls.ts";
 import {
-  acquireLock, appendLedger, escalationNext, fixedReviewPath, LAYERS, LedgerError, ledgerPath, lockPath, nextRecordName, orphanRecords, parseVerdict, readLedger, RECORDS_DIR, RECOVERY_LOCK_FILE, reviewStage,
+  acquireLock, appendLedger, escalationNext, LAYERS, LedgerError, ledgerPath, lockPath, nextRecordName, orphanRecords, parseVerdict, readLedger, RECORDS_DIR, RECOVERY_LOCK_FILE, reviewStage,
   lineDiff, reviewUsage, targetName, textHash, validCrossUnavailable, validDiagnosisLink, validFollowup, type Layer, type LedgerEntry, type ReviewEntry, type StageInfo,
 } from "./review-log.ts";
 import { recordedStage, reserveReviewCall, reviewBudgetScope, type ReviewBudgetScope } from "./review-budget.ts";
@@ -201,9 +201,7 @@ function recoverOrphans(target: string, name: string, kindFor: (owner: string) =
         evidenceFormat?.permission_basis && typeof rec.review?.snapshot === "string" ? rec.review.snapshot.split("\n").length : undefined) : null;
     const external = rec.source === "external" || rec.review?.stale === true ||
       ledger.some((row) => row.type === "call" && row.call_id === rec.review?.call_id && row.frozen_digest);
-    const rebind = !external || fixedRecordMatches(target, ledger, owner, rec.review);
-    const stale = external && rebind && rec.review?.stale === true;
-    const permission = !stale && assessment?.verdict === "pass" && assessment.permission && evidenceFormat?.permission_basis
+    const permission = assessment?.verdict === "pass" && assessment.permission && evidenceFormat?.permission_basis
       ? { ...assessment.permission, ...evidenceFormat.permission_basis } : undefined;
     const storedPermission = parseGrantedPermission(rec.review?.permission);
     const computed = (permission ? !!storedPermission && samePermission(permission, storedPermission) : rec.review?.permission === undefined)
@@ -216,11 +214,11 @@ function recoverOrphans(target: string, name: string, kindFor: (owner: string) =
     };
     let entry: ReviewEntry;
     // 기록 안의 판정을 그대로 믿지 않는다 — 원문의 판정·스냅숏 해시와 맞을 때만 그 판정으로, 아니면 fail(중단)으로 복구한다(위조·손상 기록으로 차단을 풀지 못하게)
-    const consistent = rebind && rec.pending !== true && typeof text === "string" && typeof rec.review?.snapshot === "string" && (verdict === "pass" || verdict === "fail" || verdict === "unknown")
+    const consistent = !external && rec.pending !== true && typeof text === "string" && typeof rec.review?.snapshot === "string" && (verdict === "pass" || verdict === "fail" || verdict === "unknown")
       && (!structured
         ? (parseVerdict(text) === verdict || (verdict === "unknown" && recordedCall.followup?.type === "confirmation" &&
           (rec.review.confirmation_issue === "target_changed" || rec.review.confirmation_issue === "blocking_with_pass")))
-        : computed === verdict || (stale && verdict === "unknown" && computed !== null && computed !== undefined))
+        : computed === verdict)
       && hash !== "" && reviewHash(rec.review.snapshot) === hash;
     if (consistent && typeof text === "string" && (verdict === "pass" || verdict === "fail" || verdict === "unknown")) {
       const duration = rec.result?.duration_ms;
@@ -234,7 +232,6 @@ function recoverOrphans(target: string, name: string, kindFor: (owner: string) =
         ...(evidenceFormat ? { required_criteria: evidenceFormat.required_criteria } : {}),
         ...(evidenceFormat?.permission_basis ? { permission_basis: evidenceFormat.permission_basis } : {}),
         ...(permission ? { permission } : {}),
-        ...(stale ? { stale: true } : {}),
       };
       notes.push(`${rel}(${owner}): 기록의 판정(${verdict})으로 원장에 복구했다`);
     } else {
@@ -244,30 +241,6 @@ function recoverOrphans(target: string, name: string, kindFor: (owner: string) =
     try { appendLedger(target, entry); } catch (error) { throw new LedgerError(`원장 복구에 실패했다: ${(error as Error).message}`); }
   }
   return notes;
-}
-
-function fixedRecordMatches(target: string, ledger: LedgerEntry[], owner: string, review?: {
-  call_id?: unknown; hash?: unknown; snapshot?: unknown; kind?: unknown; structured_stage?: unknown; rereview_of?: unknown;
-  required_criteria?: unknown; permission_basis?: unknown; after_diagnosis?: unknown;
-}) {
-  if (!review || typeof review.call_id !== "string") return false;
-  const id = review.call_id;
-  const call = ledger.find((row) => row.type === "call" && row.call_id === id && row.target === owner);
-  if (call?.type !== "call" || !call.frozen_digest) return false;
-  try {
-    const path = fixedReviewPath(target, id);
-    if (!lstatSync(dirname(path)).isDirectory() || !lstatSync(path).isFile()) return false;
-    const stored = readFileSync(path, "utf8");
-    if (textHash(stored) !== call.frozen_digest) return false;
-    const fixed = JSON.parse(stored);
-    return fixed.version === 1 && fixed.target === owner && fixed.hash === review.hash && fixed.snapshot === review.snapshot &&
-      fixed.kind === review.kind && fixed.stage === review.structured_stage && fixed.rereview_of === review.rereview_of &&
-      matchingCriteria(fixed.required_criteria, review.required_criteria) &&
-      matchesPermissionBasis(fixed.permission_basis, review.permission_basis) &&
-      JSON.stringify(fixed.after_diagnosis) === JSON.stringify(review.after_diagnosis);
-  } catch {
-    return false;
-  }
 }
 
 export function recoverBudgetOrphans(scope: ReviewBudgetScope, now: () => Date): string[] {

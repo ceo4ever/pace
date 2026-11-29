@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-backlog-planner.md
-# pace-team-source-sha256: 5e5e23c374b8673c6ed0ec2210d0eb1fe16fa056c1a900654db013b0c8d02ac5
+# pace-team-source-sha256: 81e9ed7ee758d4304a68151dc22bdbe3fb38b22bb61ef563652ab42799bea721
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"medium"}
 # pace-team-mapping-sha256: 1cfe652b19a777b6442e985808fa394e575010ba7526ae9148b5ee6006d05a5f
 name: "pace-backlog-planner"
@@ -46,7 +46,7 @@ effort: "medium"
 
 근거가 불명확하면 먼저 조사한다. 조사 뒤에도 위임의 근거와 범위를 대조할 수 없으면 그 실행을 보류하고 역할 정의의 HANDOFF 수신자에게 결정 요청을 보낸다. 해결안을 반환하는 역할은 호출자가 수신자다. 결정 주체는 `skills/pace-project-dev/references/decision-rights.md`의 A로 판정한다. 워크트리 작업자의 푸시·배포·삭제·외부 전송 금지와 병합 인계는 정본의 실행 전 승인 확인을 따른다. 답을 기다리는 동안 독립 작업은 계속한다.
 
-**BP-12** 현재 main과 합의 기록을 먼저 확인한다. 참여 소통 원장을 쓰는 프로젝트의 scope_check, ready, 실제 증거 연결은 docs/HANDOFF.md를 따른다.
+**BP-12** 현재 main과 합의 기록을 먼저 확인한다.
 
 ## 인계·결정 요청·완료 보고
 

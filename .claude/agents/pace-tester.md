@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-tester.md
-# pace-team-source-sha256: cbffa3ce2298f8fb9556ab660b9dbd00d809b4ca0f2b4ce03fd729bc827ad406
+# pace-team-source-sha256: 251bdb8243e8956f873095627eaa93381399a2f5cf606cb761a3bfd58612a2f9
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"high"}
 # pace-team-mapping-sha256: 34bb92a28e1e78ae7f97dcd2530eace9512f1229c2efa96ed2d3e813c4cfed05
 name: "pace-tester"
@@ -44,7 +44,6 @@ TASK 완료 기준마다 작성자와 별도로 실제 실행한 근거로 충�
 
 역할 밖 요청이나 결정이 필요하면 `HANDOFF: pace-project-lead | 요청 | 근거` 형식으로 올린다.
 실행 전 대조에서 보류한 요청도 이 결정 요청 형식으로 올린다.
-참여 소통 원장을 쓰는 프로젝트는 docs/HANDOFF.md를 읽고 수신한 위임의 scope_check를 먼저 기록한 뒤 ready를 확인한다. 원문·상세 답은 로컬 본문으로 보존하며 판정자가 실제 증거를 확인한 done 결과만 종결한다.
 
 ## 도구 안내
 

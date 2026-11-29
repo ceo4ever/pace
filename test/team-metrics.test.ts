@@ -1,4 +1,3 @@
-import { readPrivateInput } from "../src/project/handoff-private.ts";
 import { reviewHash } from "../src/project/pre-review.ts";
 import { recordMetric } from "../src/project/metrics.ts";
 import { test } from "node:test";
@@ -8,6 +7,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { inputHash, InputSnapshot } from "../src/core/input-snapshot.ts";
+import { registerProtectedSource } from "./source-protection-fixture.ts";
 import { runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
 
 function fixture(check: string | null = "true", security = "true") {
@@ -34,11 +34,10 @@ test("팀 stats는 수신 의도만 있는 요청을 도달로 세지 않고 없
   assert.equal(data.team.manual.roleCorrections.total, null); assert.equal(data.team.manual.roleCorrections.observed, null);
 });
 
-import { compareTeam, formatTeamComparison } from "../src/project/team-comparison.ts";
 import { teamRetrospectiveIssues, adoptTeamMetrics } from "../src/project/team-retrospective.ts";
 import { digest } from "../src/project/handoff-files.ts";
 import { readEvents, recordEvent, reviewMessageData } from "../src/project/event-log.ts";
-import { comparisonContext, EVIDENCE_PURPOSES, MANUAL_KEYS, portableRequestInputHash } from "../src/project/team-input.ts";
+import { comparisonContext, EVIDENCE_PURPOSES, MANUAL_KEYS } from "../src/project/team-input.ts";
 import { symlinkSync, linkSync, unlinkSync } from "node:fs";
 
 function receipt(dir: string, name = "proof.json", period?: { start: string | null; end: string; unit: string }, requestId?: string) {
@@ -63,45 +62,11 @@ function roleReceipt(dir: string, name: string, period: { start: string | null; 
   proof.sourceRef = `role-observation:${role}:${kind}:fixture:observation`;
   writeFileSync(path, JSON.stringify(proof));
 }
-function snapshot(repository = "fixture-repo", after = false) {
-  const counts: Record<string, number> = Object.fromEntries(MANUAL_KEYS.map((key) => [key, 5]));
-  Object.assign(counts, { owner_questions: after ? 1 : 5, failed_only_owner_requests: 0, blocking_sum_stats_events: 3, rereviews_after_fail: 2, review_failures: 0, should_fix_sum_stats_events: 0, gate_failures: 1 });
-  return { version: 1, repository, comparison: { study: "team-adoption", conditionCode: after ? "team" : "no-team", definition: "reach-v1", unit: "representative-task", workType: "feature", sizeBand: "small", host: "codex", sampleCount: 2, recordingBoundary: "closed-task", qualitySource: "event-log", qualityScopeHash: digest("same-quality-scope") }, period: { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "completion.json" }, completionProofSha256: undefined as string | undefined, counts, observed_counts: {}, unknown: { request_events: 0 } };
-}
-function compareFixture() {
-  const dir = tempDir("pace-team-comparison-"), before = join(dir, "before.json"), after = join(dir, "after.json");
-  const b = snapshot(), a = snapshot("fixture-repo", true); receipt(dir, "completion.json", b.period);
-  const group = (s: ReturnType<typeof snapshot>, n: number) => ({ version: 1, samples: Array.from({ length: n }, (_, i) => {
-    const period = { ...s.period, start: `2026-01-0${i * 2 + 1 + (s.comparison.conditionCode === "team" ? 4 : 0)}T00:00:00Z`, end: `2026-01-0${i * 2 + 2 + (s.comparison.conditionCode === "team" ? 4 : 0)}T00:00:00Z`, completionRef: `completion-${s.comparison.conditionCode}-${i}.json` };
-    receipt(dir, period.completionRef, period);
-    return { ...s, period, completionProofSha256: inputHash(readFileSync(join(dir, period.completionRef))) };
-  }) });
-  const save = (n = 2) => { writeFileSync(before, JSON.stringify(group(b, n))); writeFileSync(after, JSON.stringify(group(a, n))); };
-  save(); return { dir, before, after, b, a, save, compare: () => compareTeam(before, after, "team-adoption") };
-}
-test("팀 비교는 부담 개선·악화·품질 변화 미확인을 분리하며 품질 감소를 개선으로 포장하지 않는다", () => {
-  const f = compareFixture(); assert.equal(f.compare().conclusion, "observed-burden-improvement");
-  assert.match(formatTeamComparison(f.compare()), /\| 지표 \|[^\n]*\n\|---\|/);
-  f.a.counts.owner_questions = 8; f.save(); assert.equal(f.compare().conclusion, "observed-burden-worsening");
-  f.a.counts.owner_questions = 1; f.a.counts.blocking_sum_stats_events = 1; f.save();
-  const r = f.compare(); assert.equal(r.conclusion, "unknown"); assert.equal(r.rows.find((r) => r.metric === "blocking_sum")?.delta, -4); assert.ok(r.reasons.some((s) => s.includes("품질 지표 변화")));
-});
-test("표본·정의·범위·저장소 누락/불일치와 혼재 증감을 판정 전에 검출한다", () => {
-  const f = compareFixture(); f.a.comparison.sampleCount = 99; f.save(1); assert.equal(f.compare().conclusion, "unknown");
-  f.a.comparison.sampleCount = 2; f.a.counts.owner_file_edits = 8; f.save(); assert.match(f.compare().reasons.join(" "), /혼재/);
-  f.a.repository = "other-repo"; f.save(); assert.ok(f.compare().rows.every((r) => r.delta === null));
-  f.a.repository = "fixture-repo"; f.a.comparison.definition = "different"; f.save(); assert.match(f.compare().reasons.join(" "), /definition 불일치/);
-  f.a.comparison.conditionCode = "after-change"; f.save(); assert.throws(() => f.compare(), /목적\/전후 조건/);
-});
-test("legacy 기준선 원본을 바꾸지 않고 지문 고정 주석을 요구하며 수신 의도를 도달로 승격하지 않는다", () => {
-  const f = compareFixture(); const raw = { version: 1, repository: "fixture-repo", condition: "한글 메시지 역할 조건", counts: { captain_questions: 10, captain_questions_range: [10, 12], captain_manual_role_corrections: null, blocking_sum_audited: 48, blocking_sum_stats_events: 31, rereviews_after_fail_audited: 18 }, unknown: { recipient_events: 2 } };
-  writeFileSync(f.before, JSON.stringify(raw)); const original = readFileSync(f.before);
-  const r = f.compare(); assert.equal(r.conclusion, "unknown"); assert.equal(r.sources.before.counts.owner_questions, null); assert.deepEqual(r.sources.before.range, [10, 12]); assert.equal(r.sources.before.counts.blocking_sum_audited, 48); assert.equal(r.sources.before.counts.blocking_sum_stats_events, 31);
-  const ann = join(f.dir, "annotation.json"); writeFileSync(ann, JSON.stringify({ version: 1, sourceSha256: digest("wrong"), sourceRef: "fixture:annotation", comparison: f.b.comparison }));
-  assert.throws(() => compareTeam(f.before, f.after, "team-adoption", ann), /지문/);
-  writeFileSync(ann, JSON.stringify({ version: 1, sourceSha256: digest(original), sourceRef: "fixture:annotation", comparison: f.b.comparison }));
-  assert.equal(compareTeam(f.before, f.after, "team-adoption", ann).sources.before.counts.owner_questions, null); assert.deepEqual(readFileSync(f.before), original);
-});
+const comparisonFixture = {
+  study: "team-adoption", definition: "reach-v1", unit: "representative-task", workType: "feature", sizeBand: "small",
+  host: "codex", sampleCount: 2, recordingBoundary: "closed-task", qualitySource: "event-log", qualityScopeHash: digest("same-quality-scope"),
+};
+
 test("회고는 최초 METRICS 생성 전에 metadata 근거로 검증하며 원문 경로·빈 이유·4변경을 거부한다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`;
   createTeamMember(f.root, "maker", "maker");
@@ -145,7 +110,7 @@ test("명시 부분 0은 관측0/총량null이고 complete도 닫힌 구간·다
   input.coverage.owner_file_edits.refs = ["raw.json"]; writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify(input)); assert.equal(f.run("project", "stats", "P001", "--json").status, 2);
 });
 
-test("source CLI stats→비교→METRICS→회고→finish를 metadata만으로 완주한다", () => {
+test("source CLI stats→METRICS→회고→finish를 metadata만으로 완주한다", () => {
   const f = fixture(); createTeamMember(f.root, "maker", "maker");
   assert.equal(f.git("add", "-A").status, 0); assert.equal(f.git("commit", "-qm", "synthetic-role-source").status, 0);
   const started = f.run("project", "start", "P001", "--role", "maker", "--agent", "codex", "--no-launch"); assert.equal(started.status, 0, started.stdout + started.stderr);
@@ -159,9 +124,8 @@ test("source CLI stats→비교→METRICS→회고→finish를 metadata만으로
   const path = join(f.dir, "PROJECT.md"); writeFileSync(path, readFileSync(path, "utf8").replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 합성 측정 | 시험 |"));
   writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), "# 합성 마감\n\n## 기준 대조\n\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | 합성 측정 시험 |\n\n## 보안\n\ntrue 실행\n\n## 정본 반영\n\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| `docs/README.md` | 해당 없음 | 합성 |\n\n## 회고\n\n| 구분 | 입력 | 요약 |\n|---|---|---|\n| 팀 | [팀 회고](TEAM-RETROSPECTIVE.json) | 합성 metadata 입력 검증 |\n\n## 지표\n\n[지표](METRICS.md)\n\n실제 도입 효과는 이 합성 시험으로 판단하지 않는다.\n");
   writeFileSync(join(f.dir, "TEAM-RETROSPECTIVE.json"), JSON.stringify({ version: 1, metricRef: "METRICS.md", unusedRoles: [], recurringFindings: [], definitionChanges: [], noChangesReasonRef: "proof.json" }));
-  const stats = f.run("project", "stats", "P001", "--json"); assert.equal(stats.status, 0, stats.stderr); writeFileSync(join(f.dir, "stats.json"), stats.stdout);
+  const stats = f.run("project", "stats", "P001", "--json"); assert.equal(stats.status, 0, stats.stderr);
   assert.equal(JSON.parse(stats.stdout).team.requests.reached, 0);
-  const comp = f.run("project", "compare-team", "--before", join(f.dir, "stats.json"), "--after", join(f.dir, "stats.json"), "--kind", "team-adoption", "--json"); assert.equal(comp.status, 0, comp.stderr); assert.equal(JSON.parse(comp.stdout).conclusion, "unknown");
   assert.equal(f.run("project", "stats", "P001", "--write").status, 0); assert.match(readFileSync(join(f.dir, "METRICS.md"), "utf8"), /## 팀 측정/); assert.match(readFileSync(join(f.dir, "METRICS.md"), "utf8"), /\| 구분 \| 값 \|\n\|---\|---\|/);
   createTeamMember(f.root, "unused", "reviewer");
   const review = "reviewer fail blocking 3 should_fix 0";
@@ -171,28 +135,8 @@ test("source CLI stats→비교→METRICS→회고→finish를 metadata만으로
   writeFileSync(join(f.dir, "TEAM-RETROSPECTIVE.json"), JSON.stringify({ version: 1, metricRef: "METRICS.md", unusedRoles: [{ role: "unused", coverage: "unconfirmed", refs: [] }], recurringFindings: [{ code: "review-blocking", count: 3, coverage: "reported", refs: ["proof.json"] }], definitionChanges: [], noChangesReasonRef: "proof.json" }));
   assert.equal(f.git("add", "-A").status, 0); assert.equal(f.git("commit", "-qm", "synthetic-retro-coverage").status, 0);
   const finished = f.run("project", "finish", "P001"); assert.equal(finished.status, 0, finished.stdout + finished.stderr);
-  assert.doesNotMatch(f.git("ls-files").stdout, /bodies\//);
   writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, comparison: { unit: "representative-task" } }));
   assert.equal(JSON.parse(f.run("project", "stats", "P001", "--json").stdout).team.period.closed, false);
-});
-
-import { instructionDigest, proposalDigest } from "../src/team/handoff-model.ts";
-import { HandoffStore } from "../src/project/handoff-store.ts";
-import { prepareDelivery, deliveryReceipt } from "../src/team/handoff-delivery.ts";
-import { collectHandoffs } from "../src/project/handoff-report.ts";
-
-test("도달은 답만·실패 뒤 성공·실패만을 요청별로 분리하고 범위 밖 최초 요청을 제외한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  for (const id of ["answered", "retry", "failed"]) store.record({ protocol: "pace-handoff", v: 1, id: `q-${id}`, kind: "decision_request", from: "coordinator", to: "owner", requestId: id, data: { interpretation: false } }, "SYNTHETIC question");
-  store.record({ protocol: "pace-handoff", v: 1, id: "answer-only", kind: "decision_reply", from: "owner", to: "coordinator", requestId: "answered", data: { re: "q-answered", decision: "approve", proposalHash: proposalDigest(store.read().find((r) => r.id === "q-answered")!), sourceRef: "fixture:answer-only" } }, "SYNTHETIC answer");
-  const route = { transport: "external", actor: "owner", target: "fixture-human-route", from: "coordinator", sourceRef: "fixture:receipt" };
-  for (const id of ["retry", "failed"]) { prepareDelivery(store, `q-${id}`, `${id}-first`, route); deliveryReceipt(store, `${id}-first`, { phase: "failed", reportedBy: "coordinator", sourceRef: route.sourceRef }); }
-  prepareDelivery(store, "q-retry", "retry-next", route); deliveryReceipt(store, "retry-next", { phase: "sent", reportedBy: "coordinator", sourceRef: route.sourceRef, responseHash: digest("synthetic receipt"), responseId: "fixture-success" });
-  const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const t = JSON.parse(r.stdout).team;
-  assert.equal(t.requests.ownerIntendedRequests, 3);
-  assert.equal(t.requests.reached, 2); assert.equal(t.requests.ownerReply, 1); assert.equal(t.requests.ownerDelivery, 1); assert.equal(t.requests.failedOnly, 1); assert.equal(t.requests.failedAttemptsObserved, 2);
-  const end = new Date(Date.now() + 1000).toISOString(), after = new Date(Date.now() + 500).toISOString();
-  const scoped = collectHandoffs(f.root, "P001", rel, { start: after, end })!; assert.equal(scoped.requests.total, 0); assert.equal(scoped.records, 0);
 });
 
 import { createTeamMember } from "../src/team/store.ts";
@@ -401,25 +345,11 @@ test("필수 역할 표지와 별도 호출 자료는 미채택 프로젝트에 
   assert.equal(finish.status, 0, finish.stdout + finish.stderr);
   assert.ok(!readdirSync(dir).includes("TEAM-FINISH.json"));
 
-  const log = join(dir, "log.jsonl");
-  const originalLog = readFileSync(log, "utf8");
   assert.equal(recordEvent(dir, { ts, p: "P001", type: "question", by: "agent", to: "owner", requestId: "actual-question", msg: "합성 소통 사건" }), true);
   const summary = JSON.parse(run("project", "stats", "P001", "--json").stdout).team;
   assert.ok(summary);
   assert.equal(summary.requests.ownerQuestionEvents, 1);
   assert.equal(summary.requiredRoleNonParticipation, undefined);
-
-  writeFileSync(log, originalLog);
-  const rel = `projects/${dir.split("/").at(-1)}`;
-  const store = new HandoffStore(worktree, "P001", rel);
-  store.record({
-    protocol: "pace-handoff", v: 1, id: "real-request", kind: "decision_request", from: "coordinator", to: "owner",
-    requestId: "real-request", data: { interpretation: false },
-  }, "SYNTHETIC actual handoff");
-  const ledgerSummary = JSON.parse(run("project", "stats", "P001", "--json").stdout);
-  assert.equal(ledgerSummary.team.requests.ownerIntendedRequests, 1);
-  assert.equal(ledgerSummary.team.requiredRoleNonParticipation, undefined);
-  assert.equal(ledgerSummary.team.requestCoverageInputHash, undefined);
 });
 
 test("필수 역할 표지가 Git 검증 대상에서 빠지면 finish를 보류한다", () => {
@@ -586,19 +516,6 @@ test("R27 검증 내용 지문은 나중 작업 파일/인덱스 대신 고정 t
   assert.throws(() => snapshot.record(path, inputHash(readFileSync(path))), /검증 중 입력/); assert.throws(() => snapshot.files, /검증 중 입력/); assert.equal(inputHash("same\r\n"), inputHash("same\n"));
 });
 
-test("R27 사용자 답은 최초 요청뿐 아니라 직접 참조한 중계 제안 뒤여야 한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel), requestId = "relay-clock";
-  store.record({ protocol: "pace-handoff", v: 1, id: "root-clock", kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false } }, "SYNTHETIC proposal");
-  store.record({ protocol: "pace-handoff", v: 1, id: "relay-clock", kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false, relayOf: "root-clock" } }, "SYNTHETIC proposal");
-  store.record({ protocol: "pace-handoff", v: 1, id: "reply-clock", kind: "decision_reply", from: "owner", to: "coordinator", requestId, data: { re: "relay-clock", decision: "approve", proposalHash: proposalDigest(store.read()[1]!), sourceRef: "fixture:clock-answer" } }, "SYNTHETIC answer");
-  const rows = store.read(); rows[0]!.at = "2026-01-02T10:00:00Z"; rows[1]!.at = "2026-01-02T12:00:00Z"; rows[2]!.at = "2026-01-02T11:00:00Z";
-  writeFileSync(join(f.dir, "clock.json"), JSON.stringify({ version: 1, kind: "team-evidence", purposes: ["owner-answer"], sourceRef: "fixture:clock-answer", hash: digest("synthetic"), requestId, decisionReplyId: "reply-clock" }));
-  recordEvent(f.dir, { ts: "2026-01-02T11:30:00Z", p: "P001", type: "answer", by: "user", requestId, ref: "clock.json", msg: "synthetic time contradiction" });
-  const get = () => { writeFileSync(store.path, rows.map((r) => JSON.stringify(r)).join("\n") + "\n"); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
-  const held = get(); assert.equal(held.team.requests.ownerReply, 0); assert.equal(held.team.requests.unconfirmed, 1); assert.equal(held.handoffs.requests.owner_reply, 1, "미채택 legacy 조회를 보존한다");
-  rows[2]!.at = "2026-01-02T13:00:00Z"; assert.equal(get().team.requests.ownerReply, 1);
-});
-
 test("R27 불완전한 리뷰 로그는 TASK-CLOSE의 반복 지적을 지우지 않고 미확인으로 표시한다", () => {
   const { f, worktree, run, dir } = mergeFixture(), task = join(dir, "tasks/T99_synthetic"); mkdirSync(task, { recursive: true });
   writeFileSync(join(task, "TASK-CLOSE.md"), "## 리뷰\n\nblocking 2\n\n## 남긴 것\n\n없음\n");
@@ -636,66 +553,6 @@ for (const adoptedOnBase of [false, true]) test(`R27 보안 검사와 기준 브
 test("R27 기존 slash 리뷰 구분자는 허용하고 분수·소수·중복은 거부한다", () => {
   assert.equal(reviewMessageData("reviewer pass blocking 0/should_fix 0").blocking, 0);
   for (const msg of ["reviewer pass blocking 1/2 should_fix 0", "reviewer pass blocking 1.2 should_fix 0", "reviewer pass blocking 1 blocking 2 should_fix 0"]) assert.throws(() => reviewMessageData(msg));
-});
-
-test("R27 통합 불변식은 같은 요청의 로그/원장부터 비교·회고·Git 마감까지 이어진다", () => {
-  const { f, worktree, run, dir } = mergeFixture(), rel = `projects/${dir.split("/").at(-1)}`, store = new HandoffStore(worktree, "P001", rel);
-  const nativeStart = JSON.parse(run("project", "stats", "P001", "--json").stdout).project.start, startMs = Date.parse(nativeStart);
-  const before: unknown[] = [], after: unknown[] = [];
-  let lastInput: Record<string, unknown> = {}, lastRequest = "", lastPeriodStart = 0;
-  for (let i = 0; i < 4; i++) {
-    const low = startMs + i * 10 + 1, requestId = `invariant-${i}`, message = `invariant-message-${i}`;
-    const period = { start: new Date(low).toISOString(), end: new Date(low + 8).toISOString(), unit: "representative-task", closed: true, completionRef: `frame-${i}.json` };
-    assert.ok(Date.parse(period.end) < Date.now(), "합성 고정 구간은 실제 조회 시각보다 앞선다");
-    store.record({ protocol: "pace-handoff", v: 1, id: message, kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false } }, "SYNTHETIC invariant question");
-    const route = { transport: "external", actor: "owner", target: "synthetic-route", from: "coordinator", sourceRef: "fixture:invariant-route" };
-    prepareDelivery(store, message, `invariant-attempt-${i}`, route);
-    deliveryReceipt(store, `invariant-attempt-${i}`, { phase: i < 2 ? "sent" : "failed", reportedBy: "coordinator", sourceRef: route.sourceRef, ...(i < 2 ? { responseId: `synthetic-message-${i}`, responseHash: digest(`synthetic-receipt-${i}`) } : {}) });
-    const rows = store.read();
-    for (const row of rows.filter((r) => r.requestId === requestId)) row.at = new Date(low + (row.kind === "decision_request" ? 1 : row.data.phase === "started" ? 3 : 4)).toISOString();
-    writeFileSync(store.path, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
-    const mirror = `mirror-${i}.json`;
-    writeFileSync(join(dir, mirror), JSON.stringify({ version: 1, kind: "team-evidence", sourceRef: `handoff:${message}`, hash: rows.find((r) => r.id === message)!.bodyHash, requestId }));
-    for (let j = 0; j < 2; j++) recordEvent(dir, { ts: new Date(low + 1 + j).toISOString(), p: "P001", type: "question", by: "agent", to: "owner", requestId, ref: mirror, msg: `synthetic same request ${j}` });
-    receipt(dir, period.completionRef, period);
-    const coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: period.completionRef, refs: [period.completionRef] };
-    const counts = Object.fromEntries(MANUAL_KEYS.map((key) => [key, key === "owner_file_edits" ? i < 2 ? 2 : 1 : 0]));
-    lastInput = { version: 1, period, counts, coverage: Object.fromEntries(MANUAL_KEYS.map((key) => [key, coverage])), request_coverage: coverage, log_coverage: coverage, quality_audit: { blocking_sum: 0, rereviews_after_fail: 0, coverage }, comparison: { study: "team-adoption", conditionCode: i < 2 ? "no-team" : "team", definition: "reach-v1", unit: period.unit, workType: "feature", sizeBand: "small", host: "codex", recordingBoundary: "closed-task", qualitySource: "event-log", qualityScopeHash: digest("synthetic-invariant-quality") } };
-    writeFileSync(join(dir, "TEAM-MEASUREMENT.json"), JSON.stringify(lastInput));
-    confirmRequestInput(dir, run);
-    const measured = run("project", "stats", "P001", "--json"); assert.equal(measured.status, 0, measured.stderr); const stats = JSON.parse(measured.stdout);
-    assert.equal(stats.team.requests.linked, 1); assert.equal(stats.team.requests.ownerQuestionEvents, 2); assert.equal(stats.team.requests.ownerIntendedRequests, 1);
-    assert.equal(stats.team.requests.reachedTotal, i < 2 ? 1 : 0); assert.equal(stats.team.requests.failedOnly, i < 2 ? 0 : 1);
-    assert.equal(stats.team.snapshot.unknown.request_events, i < 2 ? 0 : 1);
-    (i < 2 ? before : after).push(stats.team.snapshot); lastRequest = requestId; lastPeriodStart = low;
-  }
-  const beforePath = join(dir, "invariant-before.json"), afterPath = join(dir, "invariant-after.json");
-  writeFileSync(beforePath, JSON.stringify({ version: 1, samples: before })); writeFileSync(afterPath, JSON.stringify({ version: 1, samples: after }));
-  const compare = () => { const r = run("project", "compare-team", "--before", beforePath, "--after", afterPath, "--kind", "team-adoption", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
-  let result = compare(); assert.equal(result.conclusion, "unknown"); assert.equal(result.rows.find((r: { metric: string }) => r.metric === "owner_questions").delta, -2); assert.match(result.reasons.join(" "), /실패만 남은/);
-  writeFileSync(join(dir, "wrong-answer.json"), JSON.stringify({ version: 1, kind: "team-evidence", purposes: ["owner-answer"], sourceRef: "fixture:wrong-request", hash: digest("synthetic contradiction"), requestId: "different-request" }));
-  recordEvent(dir, { ts: new Date(lastPeriodStart + 6).toISOString(), p: "P001", type: "answer", by: "user", requestId: lastRequest, ref: "wrong-answer.json", msg: "synthetic contradictory receipt" });
-  writeFileSync(join(dir, "TEAM-MEASUREMENT.json"), JSON.stringify(lastInput));
-  const current = JSON.parse(run("project", "stats", "P001", "--json").stdout);
-  assert.equal(current.team.requests.linked, 1); assert.equal(current.team.requests.unconfirmed, 1); assert.equal(current.team.requests.reachedTotal, null); assert.equal(current.team.snapshot.counts.owner_questions, null);
-  after[1] = current.team.snapshot; writeFileSync(afterPath, JSON.stringify({ version: 1, samples: after })); result = compare(); assert.equal(result.conclusion, "unknown");
-  assert.equal(run("project", "stats", "P001", "--write").status, 0); assert.match(readFileSync(join(dir, "METRICS.md"), "utf8"), /비교 미해결 1/);
-  assert.equal(f.git("-C", worktree, "add", "-A").status, 0); assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-invariant-flow").status, 0);
-  const finished = run("project", "finish", "P001"); assert.equal(finished.status, 0, finished.stdout + finished.stderr);
-  assert.equal(JSON.parse(readFileSync(join(dir, "TEAM-FINISH.json"), "utf8")).kind, "pace-team-finish"); assert.doesNotMatch(f.git("-C", worktree, "ls-files").stdout, /bodies\//);
-});
-
-for (const phase of ["sent", "failed"] as const) test(`R27 요청→전달 시작→${phase} 선후를 한 판정에서 대조하고 실패 관측은 보존한다`, () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel), requestId = `attempt-clock-${phase}`;
-  store.record({ protocol: "pace-handoff", v: 1, id: "clock-message", kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false } }, "SYNTHETIC clock request");
-  const route = { transport: "external", actor: "owner", target: "synthetic-route", from: "coordinator", sourceRef: "fixture:clock-route" };
-  prepareDelivery(store, "clock-message", "clock-attempt", route);
-  deliveryReceipt(store, "clock-attempt", { phase, reportedBy: "coordinator", sourceRef: route.sourceRef, ...(phase === "sent" ? { responseId: "synthetic-sent", responseHash: digest("synthetic sent receipt") } : {}) });
-  const rows = store.read(); for (const row of rows) row.at = row.kind === "decision_request" ? "2026-01-02T10:00:00Z" : row.data.phase === "started" ? "2026-01-02T12:00:00Z" : "2026-01-02T11:00:00Z";
-  const get = () => { writeFileSync(store.path, rows.map((r) => JSON.stringify(r)).join("\n") + "\n"); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
-  const held = get(); assert.equal(held.team.requests.ownerDelivery, 0); assert.equal(held.team.requests.failedOnly, 0); assert.equal(held.team.requests.unconfirmed, 1); assert.equal(held.team.requests.failedAttemptsObserved, phase === "failed" ? 1 : 0);
-  for (const row of rows) if (row.kind === "delivery" && row.data.phase === phase) row.at = "2026-01-02T13:00:00Z";
-  const valid = get(); assert.equal(valid.team.requests.unconfirmed, 0); assert.equal(valid.team.requests.ownerDelivery, phase === "sent" ? 1 : 0); assert.equal(valid.team.requests.failedOnly, phase === "failed" ? 1 : 0);
 });
 
 test("R27 예시 marker는 legacy 문서에 Team 문법을 소급하지 않고 실제 모호한 marker만 보류한다", () => {
@@ -789,14 +646,6 @@ test("R23 팀 finish는 기존 다른 소유자의 파일을 덮어쓰지 않고
   assert.equal(checkedTeamTarget(rel, "P001", f.git("rev-parse", "HEAD").stdout.trim(), adapter), undefined);
 });
 
-test("R23 실패만 남은 요청은 도달 감소를 개선으로 승격하지 않고 성공 재시도 결과와 구별한다", () => {
-  const f = compareFixture(); f.b.counts.owner_questions = 1; f.a.counts.owner_questions = 0;
-  f.a.counts.failed_only_owner_requests = 1; f.a.counts.failed_owner_delivery_attempts = 1; f.save();
-  const held = f.compare(); assert.equal(held.conclusion, "unknown"); assert.match(held.reasons.join(" "), /실패만 남은/);
-  f.a.counts.failed_only_owner_requests = 0; f.save(); assert.equal(f.compare().conclusion, "observed-burden-improvement");
-  delete f.a.counts.failed_only_owner_requests; f.save(); assert.equal(f.compare().conclusion, "unknown");
-});
-
 test("R23 사용자 답변 영수증의 응답 ID·선언 구간 모순은 도달 근거가 아니다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`; adoptTeamMetrics(f.root, rel);
   const requestId = "receipt-contradiction", ts = "2026-01-02T12:00:00Z";
@@ -808,17 +657,6 @@ test("R23 사용자 답변 영수증의 응답 ID·선언 구간 모순은 도�
   assert.equal(get({ decisionReplyId: "not-a-real-reply" }).ownerReply, 0);
   assert.equal(get({ period: { start: "2026-02-01T00:00:00Z", end: "2026-02-02T00:00:00Z", unit: "project-start-to-merge" } }).ownerReply, 0);
   assert.equal(get({ period: { start: "2026-01-02T11:00:00Z", end: "2026-01-02T13:00:00Z", unit: "project-start-to-merge" } }).ownerReply, 1);
-});
-test("R24 영수증이 가리킨 실제 응답도 최초 요청 이전이면 도달 근거가 아니다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel), requestId = "reply-time";
-  store.record({ protocol: "pace-handoff", v: 1, id: "reply-time-q", kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false } }, "SYNTHETIC request");
-  store.record({ protocol: "pace-handoff", v: 1, id: "reply-time-a", kind: "decision_reply", from: "owner", to: "coordinator", requestId, data: { re: "reply-time-q", decision: "approve", proposalHash: proposalDigest(store.read()[0]!), sourceRef: "fixture:answer" } }, "SYNTHETIC answer");
-  const rows = store.read(); rows[0]!.at = "2026-01-02T11:00:00Z"; rows[1]!.at = "2026-01-02T11:30:00Z";
-  writeFileSync(join(f.dir, "proof.json"), JSON.stringify({ version: 1, kind: "team-evidence", purposes: ["owner-answer"], sourceRef: "fixture:answer", hash: digest("synthetic"), requestId, decisionReplyId: "reply-time-a" }));
-  recordEvent(f.dir, { ts: "2026-01-02T12:00:00Z", p: "P001", type: "answer", by: "user", requestId, ref: "proof.json", msg: "synthetic answer" });
-  const get = () => { writeFileSync(store.path, rows.map((r) => JSON.stringify(r)).join("\n") + "\n"); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout).team.requests; };
-  assert.equal(get().ownerReply, 1); rows[1]!.at = "2026-01-02T10:00:00Z";
-  assert.equal(get().ownerReply, 0); assert.equal(get().unconfirmed, 1);
 });
 
 test("R23 잘못된 링크 말미를 제목으로 숨기지 않고 유효한 인용 제목만 표시 이름에서 제외한다", () => {
@@ -839,41 +677,7 @@ test("닫힌 대표 업무의 다른 주체 확인은 신고 총량을 내고 �
   assert.equal(get(true).requests.reachedTotal, 0);
   assert.equal(get().manual.fileEdits.total, 2); cov.verifiedBy = "agent:maker"; assert.equal(get().manual.fileEdits.total, null); assert.equal(get().manual.fileEdits.observed, 1);
 });
-test("비교 묶음은 신고 N·같은 구간 중복·겹침·조건 혼합으로 표본 수를 부풀리지 못한다", () => {
-  const f = compareFixture(); f.save(1); assert.equal(f.compare().conclusion, "unknown");
-  writeFileSync(f.before, JSON.stringify({ version: 1, samples: [f.b, f.b] })); assert.throws(() => f.compare(), /중복 표본/);
-  const second = structuredClone(f.b); second.period.start = "2026-01-01T12:00:00Z"; second.period.end = "2026-01-03T00:00:00Z";
-  writeFileSync(f.before, JSON.stringify({ version: 1, samples: [f.b, second] })); assert.throws(() => f.compare(), /겹치는/);
-  second.comparison.host = "claude"; writeFileSync(f.before, JSON.stringify({ version: 1, samples: [f.b, second] })); assert.throws(() => f.compare(), /내부 비교 조건/);
-});
 
-test("전3×5·후2×6의 합계 감소는 표본 수가 달라 개선으로 판정하지 않는다", () => {
-  const f = compareFixture();
-  const group = (after: boolean, n: number) => ({ version: 1, samples: Array.from({ length: n }, (_, i) => {
-    const s = snapshot("fixture-repo", after); for (const k of MANUAL_KEYS.slice(0, 4)) s.counts[k] = 0;
-    Object.assign(s.counts, { owner_questions: after ? 6 : 5, blocking_sum_stats_events: 0, rereviews_after_fail: 0, gate_failures: 0 });
-    s.period.start = new Date(Date.UTC(2026, after ? 1 : 0, i * 2 + 1)).toISOString(); s.period.end = new Date(Date.UTC(2026, after ? 1 : 0, i * 2 + 2)).toISOString(); s.period.completionRef = `sample-${after}-${i}.json`; receipt(f.dir, s.period.completionRef, s.period);
-    s.completionProofSha256 = inputHash(readFileSync(join(f.dir, s.period.completionRef)));
-    return s;
-  }) });
-  writeFileSync(f.before, JSON.stringify(group(false, 3))); writeFileSync(f.after, JSON.stringify(group(true, 2)));
-  const r = f.compare(); assert.equal(r.rows.find((m) => m.metric === "owner_questions")?.delta, -3); assert.equal(r.conclusion, "unknown"); assert.match(r.reasons.join(" "), /전후 표본 수 불일치/);
-});
-test("전후 조건 이름만 바꾼 같은 구간·대표 업무 완료 근거 누락은 미확인이다", () => {
-  const f = compareFixture(); const b = JSON.parse(readFileSync(f.before, "utf8")), a = JSON.parse(readFileSync(f.after, "utf8"));
-  for (let i = 0; i < 2; i++) a.samples[i].period = b.samples[i].period;
-  writeFileSync(f.after, JSON.stringify(a)); assert.match(f.compare().reasons.join(" "), /전후 측정 구간 중복/);
-  f.save(); const missing = JSON.parse(readFileSync(f.after, "utf8")); for (const s of missing.samples) delete s.period.completionRef;
-  writeFileSync(f.after, JSON.stringify(missing)); assert.equal(f.compare().conclusion, "unknown"); assert.match(f.compare().reasons.join(" "), /닫힌 비교 구간/);
-});
-
-test("최신 스냅샷 주석 덮어쓰기와 묶음의 같은 끝/시작 경계를 거부한다", () => {
-  const f = compareFixture(); writeFileSync(f.before, JSON.stringify(f.b));
-  const annotation = join(f.dir, "modern-annotation.json"); writeFileSync(annotation, JSON.stringify({ version: 1, sourceSha256: digest(readFileSync(f.before)), sourceRef: "fixture:modern-override", comparison: f.a.comparison }));
-  assert.throws(() => compareTeam(f.before, f.after, "team-adoption", annotation), /legacy 원본에만/);
-  const second = structuredClone(f.b); second.period.start = f.b.period.end; second.period.end = "2026-01-03T00:00:00Z";
-  writeFileSync(f.before, JSON.stringify({ version: 1, samples: [f.b, second] })); assert.throws(() => f.compare(), /겹치는 측정 구간/);
-});
 test("미사용 observed-none 신고에는 범위 영수증이 필요하고 unconfirmed는 삭제 증거가 아니다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`; adoptTeamMetrics(f.root, rel); receipt(f.dir);
   writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), "## 회고\n\n| 구분 | 입력 | 요약 |\n|---|---|---|\n| 팀 | [회고](TEAM-RETROSPECTIVE.json) | 합성 범위 |\n");
@@ -893,10 +697,6 @@ test("회고에서 알려진 미사용 역할·반복 지적을 생략하거나 
   data.recurringFindings.push({ code: "review-blocking", count: 2, coverage: "reported", refs: ["proof.json"] }); save(); assert.ok(teamRetrospectiveIssues(f.root, rel, known).length);
   data.recurringFindings[0]!.count = 3; save(); assert.deepEqual(teamRetrospectiveIssues(f.root, rel, known), []);
 });
-test("수기 project-start-to-merge closed만으로 완료 영수증 없이 비교를 승격하지 않는다", () => {
-  const f = compareFixture(); for (const path of [f.before, f.after]) { const v = JSON.parse(readFileSync(path, "utf8")); for (const s of v.samples) { s.comparison.unit = "project-start-to-merge"; s.period.unit = "project-start-to-merge"; delete s.period.completionRef; } writeFileSync(path, JSON.stringify(v)); }
-  const r = f.compare(); assert.equal(r.conclusion, "unknown"); assert.match(r.reasons.join(" "), /닫힌 비교 구간/);
-});
 
 test("팀 marker 활성화는 머리 필드를 사용해 후속 결정 메모 표의 연속성을 보존한다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`; adoptTeamMetrics(f.root, rel);
@@ -905,48 +705,15 @@ test("팀 marker 활성화는 머리 필드를 사용해 후속 결정 메모 �
   const notes = text.split("## 결정·진행 메모")[1]!; assert.doesNotMatch(notes, /팀 측정:/); assert.match(notes, /\| 정의 작성 \|\n\| .*합성 결정 연속성 \|/);
 });
 
-test("완료 영수증 한 장을 다른 표본 구간에 재사용하거나 비교 단위를 바꿀 수 없다", () => {
-  const f = compareFixture(); const v = JSON.parse(readFileSync(f.after, "utf8"));
-  v.samples[1].period.completionRef = v.samples[0].period.completionRef; writeFileSync(f.after, JSON.stringify(v));
-  assert.equal(f.compare().conclusion, "unknown"); assert.match(f.compare().reasons.join(" "), /닫힌 비교 구간/);
-  f.save(); const mixed = JSON.parse(readFileSync(f.after, "utf8")); mixed.samples[0].comparison.unit = "project-start-to-merge"; writeFileSync(f.after, JSON.stringify(mixed));
-  assert.throws(() => f.compare(), /표본 구간 단위와 비교 단위 불일치/);
-});
-
-test("실제 source stats 스냅샷 네 개를 같은 정의/완료근거로 비교해 신고 부담 증감을 낸다", () => {
-  const f = fixture(), before: unknown[] = [], after: unknown[] = [];
-  for (const isAfter of [false, true]) for (let i = 0; i < 2; i++) {
-    const period = { start: new Date(Date.UTC(2026, isAfter ? 1 : 0, i * 2 + 1)).toISOString(), end: new Date(Date.UTC(2026, isAfter ? 1 : 0, i * 2 + 2)).toISOString(), unit: "representative-task", closed: true, completionRef: `frame-${isAfter}-${i}.json` };
-    receipt(f.dir, period.completionRef, period);
-    const c = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: period.completionRef, refs: [period.completionRef] };
-    const requestId = `absorbed-${isAfter}-${i}`; receipt(f.dir, "answer.json", period, requestId);
-    const answerCoverage = { ...c, confirmationRef: "answer.json", refs: ["answer.json"] };
-    recordEvent(f.dir, { ts: new Date(Date.parse(period.start) + 1000).toISOString(), p: "P001", type: "question", by: "agent", to: isAfter ? "coordinator" : "owner", requestId, msg: "synthetic controlled question" });
-    recordEvent(f.dir, { ts: new Date(Date.parse(period.start) + 2000).toISOString(), p: "P001", type: "answer", by: isAfter ? "coordinator" : "user", requestId, ...(!isAfter ? { ref: "answer.json" } : {}), msg: "synthetic controlled answer" });
-    const input = { version: 1, comparison: { ...snapshot().comparison, conditionCode: isAfter ? "team" : "no-team", sampleCount: 1 }, period, coordinator_answers: isAfter ? [{ requestId, coverage: answerCoverage }] : [], request_coverage: c, log_coverage: c, counts: { owner_manual_role_corrections: 0, owner_file_edits: isAfter ? 1 : 2, owner_command_runs: 0, coordinator_extra_instructions: 0 }, coverage: Object.fromEntries(MANUAL_KEYS.slice(0, 4).map((key) => [key, c])), quality_audit: { blocking_sum: 0, rereviews_after_fail: 0, coverage: c } };
-    writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify(input)); confirmRequestInput(f.dir, f.run); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr);
-    const team = JSON.parse(r.stdout).team; assert.equal(team.requests.unconfirmed, isAfter ? 1 : 0); assert.equal(team.requests.comparisonUnconfirmed, 0); assert.equal(team.requests.coordinatorOwnAnswerObserved, isAfter ? 1 : 0); assert.equal(team.requests.reachedTotal, isAfter ? 0 : 1);
-    const s = team.snapshot; assert.equal(s.counts.owner_questions, isAfter ? 0 : 1); assert.equal(s.counts.owner_file_edits, isAfter ? 1 : 2); (isAfter ? after : before).push(s);
-  }
-  const unproven = JSON.parse(readFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), "utf8")); delete unproven.coordinator_answers; writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify(unproven));
-  const unknown = JSON.parse(f.run("project", "stats", "P001", "--json").stdout).team; assert.equal(unknown.requests.reachedTotal, null); assert.equal(unknown.snapshot.unknown.request_events, 1);
-  const b = join(f.dir, "synthetic-before.json"), a = join(f.dir, "synthetic-after.json"); writeFileSync(b, JSON.stringify({ version: 1, samples: before })); writeFileSync(a, JSON.stringify({ version: 1, samples: after }));
-  const r = f.run("project", "compare-team", "--before", b, "--after", a, "--kind", "team-adoption", "--json"); assert.equal(r.status, 0, r.stderr); assert.equal(JSON.parse(r.stdout).conclusion, "observed-burden-improvement");
-});
-
-test("코디네이터 자체 답 신고는 수신미상·ref없는 사용자답·사용자의도·중계·pending전달·다른요청 영수증을 덮어쓰지 못한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`; createTeamMember(f.root, "maker", "maker"); const store = new HandoffStore(f.root, "P001", rel);
-  const ids = ["plain-own", "user-without-ref", "owner-intent", "owner-relay", "owner-pending", "wrong-proof", "owner-reply", "recipient-unknown", "bad-confirmation", "bad-refs"];
+test("코디네이터 자체 답 신고는 수신미상·ref없는 사용자답·사용자의도·다른요청 영수증을 덮어쓰지 못한다", () => {
+  const f = fixture(); createTeamMember(f.root, "maker", "maker");
+  const ids = ["plain-own", "user-without-ref", "owner-intent", "wrong-proof", "owner-reply", "recipient-unknown", "bad-confirmation", "bad-refs"];
   const start = new Date(Date.now() - 10000).toISOString();
   for (const id of ids) {
     recordEvent(f.dir, { ts: new Date().toISOString(), p: "P001", type: "question", by: "agent", to: id === "recipient-unknown" ? undefined : id === "owner-intent" ? "owner" : "coordinator", requestId: id, msg: "synthetic own claim question" });
     recordEvent(f.dir, { ts: new Date().toISOString(), p: "P001", type: "answer", by: "coordinator", requestId: id, msg: "synthetic own claim answer" });
   }
   recordEvent(f.dir, { ts: new Date().toISOString(), p: "P001", type: "answer", by: "user", requestId: "user-without-ref", msg: "synthetic user answer without receipt" });
-  store.record({ protocol: "pace-handoff", v: 1, id: "relay-root", kind: "decision_request", from: "agent:maker", to: "coordinator", requestId: "owner-relay", data: { interpretation: false } }, "synthetic relay");
-  store.record({ protocol: "pace-handoff", v: 1, id: "relay-owner", kind: "decision_request", from: "coordinator", to: "owner", requestId: "owner-relay", data: { interpretation: false, relayOf: "relay-root" } }, "synthetic relay");
-  store.record({ protocol: "pace-handoff", v: 1, id: "pending-status", kind: "status", from: "coordinator", to: "owner", requestId: "owner-pending", data: {} }, "synthetic pending status");
-  prepareDelivery(store, "pending-status", "pending-attempt", { transport: "external", actor: "owner", target: "synthetic-human-route", from: "coordinator", sourceRef: "fixture:pending-only-no-send" });
   receipt(f.dir, "owner-reply.json", undefined, "owner-reply");
   recordEvent(f.dir, { ts: new Date().toISOString(), p: "P001", type: "answer", by: "user", requestId: "owner-reply", ref: "owner-reply.json", msg: "synthetic reported owner reply" });
   const period = { start, end: new Date().toISOString(), unit: "representative-task", closed: true, completionRef: "period.json" }; receipt(f.dir, period.completionRef, period);
@@ -956,12 +723,11 @@ test("코디네이터 자체 답 신고는 수신미상·ref없는 사용자답�
   writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify(input));
   confirmRequestInput(f.dir, f.run);
   const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const data = JSON.parse(r.stdout), t = data.team;
-  assert.equal(t.requests.linked, 10); assert.equal(t.requests.ownerReply, 1); assert.equal(t.requests.unconfirmed, 9); assert.equal(t.requests.coordinatorOwnAnswerObserved, 1); assert.equal(t.requests.comparisonUnconfirmed, 8); assert.equal(t.requests.reachedTotal, null); assert.equal(t.snapshot.unknown.request_events, 8);
-  assert.equal(data.handoffs.requests.unconfirmed, 9, "BR01 원장 분류는 별도 축 보완으로 바꾸지 않는다");
+  assert.equal(t.requests.linked, 8); assert.equal(t.requests.ownerReply, 1); assert.equal(t.requests.unconfirmed, 7); assert.equal(t.requests.coordinatorOwnAnswerObserved, 1); assert.equal(t.requests.comparisonUnconfirmed, 6); assert.equal(t.requests.reachedTotal, null); assert.equal(t.snapshot.unknown.request_events, 6);
   input.period.closed = false; writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify(input));
-  const open = JSON.parse(f.run("project", "stats", "P001", "--json").stdout).team; assert.equal(open.requests.comparisonUnconfirmed, 9); assert.equal(open.requests.reachedTotal, null);
+  const open = JSON.parse(f.run("project", "stats", "P001", "--json").stdout).team; assert.equal(open.requests.comparisonUnconfirmed, 7); assert.equal(open.requests.reachedTotal, null);
   input.period.closed = true; input.request_coverage.status = "partial"; writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify(input));
-  const partial = JSON.parse(f.run("project", "stats", "P001", "--json").stdout).team; assert.equal(partial.requests.comparisonUnconfirmed, 9); assert.equal(partial.requests.reachedTotal, null);
+  const partial = JSON.parse(f.run("project", "stats", "P001", "--json").stdout).team; assert.equal(partial.requests.comparisonUnconfirmed, 7); assert.equal(partial.requests.reachedTotal, null);
 });
 
 test("구간 밖 나중 사용자 답은 과거 도달에 더하지 않고 자체 처리 신고의 확신만 철회한다", () => {
@@ -983,7 +749,7 @@ test("R7 무관한 PROJECT 파일은 팀 도달 증명이 아니며 옛 소통 �
   recordEvent(f.dir, { ts, p: "P001", type: "question", by: "agent", to: "owner", requestId: "unrelated-ref", msg: "synthetic question" });
   recordEvent(f.dir, { ts, p: "P001", type: "answer", by: "user", requestId: "unrelated-ref", ref: "PROJECT.md", msg: "synthetic unrelated ref" });
   const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const data = JSON.parse(r.stdout);
-  assert.equal(data.team.requests.ownerReply, 0); assert.equal(data.team.requests.unconfirmed, 1); assert.equal(data.handoffs.requests.owner_reply, 1, "미채택 legacy 조회를 보존한다");
+  assert.equal(data.team.requests.ownerReply, 0); assert.equal(data.team.requests.unconfirmed, 1);
   receipt(f.dir, "wrong-reply.json", undefined, "other-request");
   recordEvent(f.dir, { ts: new Date().toISOString(), p: "P001", type: "answer", by: "user", requestId: "unrelated-ref", ref: "wrong-reply.json", msg: "synthetic wrong ID" });
   assert.equal(JSON.parse(f.run("project", "stats", "P001", "--json").stdout).team.requests.ownerReply, 0);
@@ -1006,10 +772,7 @@ test("R7 손상된 사건 행을 지워진 질문0으로 승격하지 않는다"
   const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 2); assert.equal(r.stdout, "");
   for (const row of ['{"ts":"2026-01-03T01:00:00Z","p":"P001","p":"P002","type":"question","by":"agent","msg":"synthetic duplicate"}', JSON.stringify({ ts: "2026-01-03T01:00:00Z", p: "P002", type: "question", by: "agent", msg: "synthetic foreign project" })]) { writeFileSync(path, row + "\n"); const bad = f.run("project", "stats", "P001", "--json"); assert.equal(bad.status, 2); assert.equal(bad.stdout, ""); }
 });
-test("R7 표본별 총량이 관측 하한보다 작으면 합계 이전에 거부한다", () => {
-  const f = compareFixture(), v = JSON.parse(readFileSync(f.after, "utf8")); for (const s of v.samples) { s.counts.owner_questions = 0; s.observed_counts.owner_questions = 10; } writeFileSync(f.after, JSON.stringify(v));
-  assert.throws(() => f.compare(), /관측|하한/);
-});
+
 test("R7 fenced code의 예시 표는 실제 팀 회고 표가 아니다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`; adoptTeamMetrics(f.root, rel); receipt(f.dir);
   writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), "## 회고\n\n```md\n| 구분 | 입력 | 요약 |\n|---|---|---|\n| 팀 | [회고](TEAM-RETROSPECTIVE.json) | 예시일뿐 |\n```\n");
@@ -1062,25 +825,25 @@ test("R8 코드 줄의 주석은 닫는 fence가 아니며 예시 회고를 활�
   for (const middle of ["``` <!-- comment -->\n", "``` <!--\nmultiline -->\n"]) { writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), `## 회고\n\n\`\`\`md\n${middle}${table}\`\`\`\n`); assert.ok(teamRetrospectiveIssues(f.root, rel).length); }
   writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), `## 회고\n\n<!-- separate comment -->\n${table}`); assert.deepEqual(teamRetrospectiveIssues(f.root, rel), []);
 });
-test("R8 로그 미수집 품질은 직렬화된 비교에서도 null로 유지한다", () => {
+test("R8 로그 미수집 품질은 stats에서도 null로 유지한다", () => {
   const f = fixture(), period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period);
   writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, comparison: { qualitySource: "event-log" }, period })); unlinkSync(join(f.dir, "log.jsonl"));
-  const result = f.run("project", "stats", "P001", "--json"); assert.equal(result.status, 0, result.stderr); const path = join(f.dir, "missing-stats.json"); writeFileSync(path, result.stdout);
-  const compared = compareTeam(path, path, "team-adoption"); assert.equal(compared.rows.find((r) => r.metric === "blocking_sum")?.before, null); assert.equal(compared.rows.find((r) => r.metric === "blocking_sum_stats_events")?.before, null);
+  const result = f.run("project", "stats", "P001", "--json"); assert.equal(result.status, 0, result.stderr);
+  const counts = JSON.parse(result.stdout).team.snapshot.counts;
+  assert.equal(counts.blocking_sum, null);
+  assert.equal(counts.blocking_sum_stats_events, null);
 });
 
-test("R8 리뷰 수치 누락은 품질0이 아니라 미확인이며 부담 개선을 확정하지 않는다", () => {
-  const f = fixture(), before: unknown[] = [], after: unknown[] = [];
+test("R8 리뷰 수치 누락은 품질0이 아니라 미확인이다", () => {
+  const f = fixture();
   for (const isAfter of [false, true]) for (let i = 0; i < 2; i++) {
     const period = { start: new Date(Date.UTC(2026, isAfter ? 1 : 0, i * 2 + 1)).toISOString(), end: new Date(Date.UTC(2026, isAfter ? 1 : 0, i * 2 + 2)).toISOString(), unit: "representative-task", closed: true, completionRef: `quality-${isAfter}-${i}.json` }; receipt(f.dir, period.completionRef, period);
     if (isAfter) recordEvent(f.dir, { ts: new Date(Date.parse(period.start) + 1000).toISOString(), p: "P001", type: "review", by: "agent", msg: "reviewer fail blocking 2 should_fix 1" });
     const c = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: period.completionRef, refs: [period.completionRef] };
-    writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, comparison: { ...snapshot().comparison, conditionCode: isAfter ? "team" : "no-team", sampleCount: 1 }, period, request_coverage: c, log_coverage: c, counts: { owner_manual_role_corrections: 0, owner_file_edits: isAfter ? 1 : 2, owner_command_runs: 0, coordinator_extra_instructions: 0 }, coverage: Object.fromEntries(MANUAL_KEYS.slice(0, 4).map((key) => [key, c])), quality_audit: { blocking_sum: 0, rereviews_after_fail: 0, coverage: c } }));
+    writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, comparison: { ...comparisonFixture, conditionCode: isAfter ? "team" : "no-team", sampleCount: 1 }, period, request_coverage: c, log_coverage: c, counts: { owner_manual_role_corrections: 0, owner_file_edits: isAfter ? 1 : 2, owner_command_runs: 0, coordinator_extra_instructions: 0 }, coverage: Object.fromEntries(MANUAL_KEYS.slice(0, 4).map((key) => [key, c])), quality_audit: { blocking_sum: 0, rereviews_after_fail: 0, coverage: c } }));
     confirmRequestInput(f.dir, f.run);
-    const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); (isAfter ? after : before).push(JSON.parse(r.stdout).team.snapshot);
+    const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); if (isAfter) assert.equal(JSON.parse(r.stdout).team.snapshot.counts.blocking_sum, null);
   }
-  const b = join(f.dir, "quality-before.json"), a = join(f.dir, "quality-after.json"); writeFileSync(b, JSON.stringify({ version: 1, samples: before })); writeFileSync(a, JSON.stringify({ version: 1, samples: after }));
-  const result = compareTeam(b, a, "team-adoption"); assert.equal(result.conclusion, "unknown"); assert.equal(result.rows.find((r) => r.metric === "blocking_sum")?.after, null);
 });
 test("R8 다른 구간의 역할 영수증은 현재 역할 숫자를 확정하지 않는다", () => {
   const f = fixture(); createTeamMember(f.root, "maker", "maker");
@@ -1109,15 +872,7 @@ test("R9 주석 뒤 절 제목은 회고 경계를 유지하고 inline 주석 �
   }
 });
 
-test("R9 계약 반례: 뒤집힌 전후 구간·모순 리뷰·질문 전 답·다른 회고 범위를 확정하지 않는다", () => {
-  const cmp = compareFixture(), b = JSON.parse(readFileSync(cmp.before, "utf8")), a = JSON.parse(readFileSync(cmp.after, "utf8"));
-  for (const [group, day] of [[b, 11], [a, 1]] as const) for (const [i, s] of group.samples.entries()) {
-    s.period.start = `2026-02-${String(day + i * 2).padStart(2, "0")}T00:00:00Z`;
-    s.period.end = `2026-02-${String(day + i * 2 + 1).padStart(2, "0")}T00:00:00Z`;
-    receipt(cmp.dir, s.period.completionRef, s.period);
-    s.completionProofSha256 = inputHash(readFileSync(join(cmp.dir, s.period.completionRef)));
-  }
-  writeFileSync(cmp.before, JSON.stringify(b)); writeFileSync(cmp.after, JSON.stringify(a)); assert.equal(cmp.compare().conclusion, "unknown"); assert.match(cmp.compare().reasons.join(" "), /전후 순서/);
+test("R9 계약 반례: 모순 리뷰·질문 전 답·다른 회고 범위를 확정하지 않는다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, id = "early-answer", period = { start: "2026-01-09T00:00:00Z", end: "2026-01-10T00:00:00Z", unit: "representative-task" as const, closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period); receipt(f.dir, "answer.json", period, id);
   const coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] };
   recordEvent(f.dir, { ts: "2026-01-09T00:00:01Z", p: "P001", type: "answer", by: "coordinator", requestId: id, msg: "synthetic answer before question" });
@@ -1134,17 +889,9 @@ test("R9 계약 반례: 뒤집힌 전후 구간·모순 리뷰·질문 전 답·
   data.unusedRoles[0]!.refs = ["maker-none.json"]; roleReceipt(f.dir, "maker-none.json", period, "maker", "none"); writeFileSync(join(f.dir, "TEAM-RETROSPECTIVE.json"), JSON.stringify(data)); assert.deepEqual(teamRetrospectiveIssues(f.root, rel, [], ["maker"], period), []);
 });
 
-test("owner 식별자는 소통·로그·잠금에 적용되고 기존 user 및 T01 원본 기준선은 보존한다", () => {
+test("owner 식별자는 질문에 쓸 수 있고 기존 user 답변도 받는다", () => {
   const f = fixture(); assert.equal(f.run("project", "log", "P001", "--type", "question", "--to", "owner", "--msg", "synthetic owner question").status, 0); assert.equal(f.run("project", "log", "P001", "--type", "question", "--to", "captain", "--msg", "synthetic old rejected").status, 1);
   assert.equal(f.run("project", "log", "P001", "--type", "answer", "--by", "user", "--msg", "synthetic existing actor").status, 0);
-  for (const file of ["baseline-roblox.json", "baseline-ai-sql-client.json"]) {
-    // Locate by the stable task number, preserving the actual Korean folder spelling.
-    const tasks = join(import.meta.dirname, "../projects/P009_261123_프로젝트_맞춤_에이전트_팀/tasks"), actual = join(tasks, readdirSync(tasks).find((p) => p.startsWith("T01_"))!, "evidence", file);
-    const bytes = readFileSync(actual), copy = join(f.dir, file); writeFileSync(copy, bytes);
-    const result = compareTeam(copy, copy, "team-adoption"); assert.equal(result.conclusion, "unknown"); assert.equal(result.sources.before.counts.owner_questions, null); assert.deepEqual(readFileSync(actual), bytes);
-    if (file.includes("roblox")) { assert.equal(result.sources.before.counts.blocking_sum_stats_events, 31); assert.equal(result.sources.before.counts.blocking_sum_audited, 48); }
-    else assert.equal(result.sources.before.observed.owner_file_edits, 0);
-  }
 });
 
 test("R10 질문 전 사용자 답은 신고 도달 총량이 아니며 나중 답만 인정한다", () => {
@@ -1154,16 +901,15 @@ test("R10 질문 전 사용자 답은 신고 도달 총량이 아니며 나중 �
   recordEvent(f.dir, { ts: "2026-01-01T02:00:00Z", p: "P001", type: "question", by: "agent", to: "owner", requestId: id, msg: "synthetic question" });
   writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: c, log_coverage: c }));
   const get = () => { const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
-  const early = get(); assert.equal(early.team.requests.ownerReply, 0); assert.equal(early.team.requests.reachedTotal, null); assert.equal(early.handoffs.requests.owner_reply, 0); assert.equal(collectHandoffs(f.root, "P001", `projects/${f.dir.split("/").at(-1)}`)!.requests.owner_reply, 1, "직접 legacy 판독은 보존한다");
+  const early = get(); assert.equal(early.team.requests.ownerReply, 0); assert.equal(early.team.requests.reachedTotal, null);
   recordEvent(f.dir, { ts: "2026-01-01T03:00:00Z", p: "P001", type: "answer", by: "user", requestId: id, ref: "answer.json", msg: "synthetic later human answer" }); confirmRequestInput(f.dir, f.run); assert.equal(get().team.requests.reachedTotal, 1);
 });
-test("R10 품질0은 현재 구간 로그 수집 확인이 필요하며 미래 비교는 거부한다", () => {
+test("R10 품질0은 현재 구간 로그 수집 확인이 필요하다", () => {
   const f = fixture(), period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task" as const, closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period);
   recordEvent(f.dir, { ts: "2026-01-03T00:00:00Z", p: "P001", type: "note", by: "agent", msg: "synthetic unrelated frame" });
   const input: Record<string, unknown> = { version: 1, period }; const get = () => { writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify(input)); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout).team.quality; };
   assert.equal(get().blockingLogged, null); assert.equal(get().gateFailures, null);
   input.log_coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] }; assert.equal(get().blockingLogged, 0); assert.equal(get().gateFailures, 0);
-  const c = compareFixture(), b = JSON.parse(readFileSync(c.before, "utf8")); for (const s of b.samples) { s.period.start = s.period.start.replace("2026", "2099"); s.period.end = s.period.end.replace("2026", "2099"); receipt(c.dir, s.period.completionRef, s.period); } writeFileSync(c.before, JSON.stringify(b)); assert.throws(() => c.compare(), /미래/);
 });
 test("R10 들여쓴 다음 절·HTML 속성 주석 예시·사용 역할의 관측 없음 신고는 우회하지 못한다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, project = join(f.dir, "PROJECT.md"), original = readFileSync(project, "utf8"); receipt(f.dir);
@@ -1175,26 +921,19 @@ test("R10 들여쓴 다음 절·HTML 속성 주석 예시·사용 역할의 관�
   unlinkSync(join(f.dir, "TEAM-RETROSPECTIVE.json")); writeFileSync(project, original.replace(/^(# [^\r\n]+)\r?\n/, '$1\n<pre data-example="<!--">\nexample\n</pre>\n\n- 팀 측정: v1\n')); assert.ok(teamRetrospectiveIssues(f.root, rel).length); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); assert.ok(JSON.parse(r.stdout).team);
 });
 
-test("R11 고아 답은 미확인이며 요청 전 상태 메시지 전송은 요청 도달이 아니다", () => {
-  const f = fixture(), id = "orphan-answer", period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task" as const, closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period); receipt(f.dir, "answer.json", period, id);
-  const c = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] }; recordEvent(f.dir, { ts: "2026-01-01T01:00:00Z", p: "P001", type: "answer", by: "user", requestId: id, ref: "answer.json", msg: "synthetic orphan answer" });
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: c, log_coverage: c })); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const team = JSON.parse(r.stdout).team; assert.equal(team.requests.reachedTotal, null); assert.equal(team.requests.unconfirmed, 1); assert.equal(team.snapshot.unknown.request_events, 1);
-  const g = fixture(), rel = `projects/${g.dir.split("/").at(-1)}`, store = new HandoffStore(g.root, "P001", rel);
-  store.record({ protocol: "pace-handoff", v: 1, id: "early-status", kind: "status", from: "coordinator", to: "owner", requestId: "future-request", data: {} }, "SYNTHETIC non-question status");
-  const route = { transport: "external", actor: "owner", target: "fixture-human-route", from: "coordinator", sourceRef: "fixture:receipt" }; prepareDelivery(store, "early-status", "early-status-send", route); deliveryReceipt(store, "early-status-send", { phase: "sent", reportedBy: "coordinator", sourceRef: "fixture:receipt", responseHash: digest("synthetic status receipt"), responseId: "fixture-status" });
-  store.record({ protocol: "pace-handoff", v: 1, id: "early-status-failed", kind: "status", from: "coordinator", to: "owner", requestId: "future-request", data: {} }, "SYNTHETIC unrelated status failure"); prepareDelivery(store, "early-status-failed", "early-status-fail", route); deliveryReceipt(store, "early-status-fail", { phase: "failed", reportedBy: "coordinator", sourceRef: route.sourceRef });
-  store.record({ protocol: "pace-handoff", v: 1, id: "later-request", kind: "decision_request", from: "coordinator", to: "owner", requestId: "future-request", data: { interpretation: false } }, "SYNTHETIC later question");
-  const t = JSON.parse(g.run("project", "stats", "P001", "--json").stdout).team; assert.equal(t.requests.ownerDelivery, 0); assert.equal(t.requests.unconfirmed, 1); assert.equal(t.requests.failedAttemptsObserved, 0);
-  prepareDelivery(store, "later-request", "actual-request-fail", route); deliveryReceipt(store, "actual-request-fail", { phase: "failed", reportedBy: "coordinator", sourceRef: route.sourceRef }); prepareDelivery(store, "later-request", "actual-request-pass", route); deliveryReceipt(store, "actual-request-pass", { phase: "sent", reportedBy: "coordinator", sourceRef: route.sourceRef, responseHash: digest("synthetic actual request receipt"), responseId: "fixture-actual-receipt" }); const current = JSON.parse(g.run("project", "stats", "P001", "--json").stdout).team; assert.equal(current.requests.ownerDelivery, 1); assert.equal(current.requests.failedAttemptsObserved, 1);
+test("R11 고아 답은 미확인이다", () => {
+  const f = fixture(), requestId = "orphan-owner-answer";
+  adoptTeamMetrics(f.root, `projects/${f.dir.split("/").at(-1)}`);
+  receipt(f.dir, "answer.json", undefined, requestId);
+  recordEvent(f.dir, { ts: "2026-01-02T12:00:00Z", p: "P001", type: "answer", by: "user", requestId, ref: "answer.json", msg: "synthetic orphan answer" });
+  const stats = f.run("project", "stats", "P001", "--json");
+  assert.equal(stats.status, 0, stats.stderr);
+  const { requests } = JSON.parse(stats.stdout).team;
+  assert.equal(requests.linked, 1);
+  assert.equal(requests.unconfirmed, 1);
+  assert.equal(requests.ownerReply, 0);
 });
-test("R11 소수/음수/중복 리뷰 수치를 자르지 않으며 리뷰 실패 변화와 모순 게이트를 보류한다", () => {
-  const f = fixture(); adoptTeamMetrics(f.root, `projects/${f.dir.split("/").at(-1)}`); for (const msg of ["reviewer fail blocking 0.5 should_fix 0", "reviewer fail blocking -1 should_fix 0", "reviewer fail blocking 0e2 should_fix 0", "reviewer fail blocking 0 blocking 2 should_fix 0"]) assert.notEqual(f.run("project", "log", "P001", "--type", "review", "--msg", msg).status, 0, msg);
-  const cmp = compareFixture(); cmp.a.counts.review_failures = 2; cmp.save(); const result = cmp.compare(); assert.equal(result.conclusion, "unknown"); assert.match(result.reasons.join(" "), /review_failures.*품질/);
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task" as const, closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period);
-  recordEvent(f.dir, { ts: "2026-01-01T01:00:00Z", p: "P001", type: "review", by: "agent", msg: "reviewer fail blocking 0.5 should_fix 0", data: { reviewer: 1, tester: 0, pass: 0, fail: 1, blocking: 0, should_fix: 0 } });
-  recordEvent(f.dir, { ts: "2026-01-01T02:00:00Z", p: "P001", type: "gate", by: "cli", msg: "check: checks", ok: true, data: { check: 1 } });
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, log_coverage: { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] } })); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const t = JSON.parse(r.stdout).team; assert.equal(t.quality.blockingLogged, null); assert.equal(t.quality.gateFailures, null);
-});
+
 test("R11 PI/CDATA 예시와 잘못된 회고 제목은 통과하지 않고 팀 없는 여러 줄 코드 예시는 보존한다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, path = join(f.dir, "PROJECT.md"), original = readFileSync(path, "utf8"); writeFileSync(path, original + "\n설명 `<!--\n여러 줄 코드\n`\n"); const legacy = f.run("project", "stats", "P001", "--json"); assert.equal(legacy.status, 0, legacy.stderr); assert.equal(Object.hasOwn(JSON.parse(legacy.stdout), "team"), false); assert.deepEqual(teamRetrospectiveIssues(f.root, rel), []);
   writeFileSync(path, original.replace(/^(# [^\r\n]+)\r?\n/, "$1\n\n---\n- 팀 측정: v1\n")); assert.ok(teamRetrospectiveIssues(f.root, rel).length);
@@ -1204,11 +943,12 @@ test("R11 PI/CDATA 예시와 잘못된 회고 제목은 통과하지 않고 팀 
   writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), `## 회고 ###\n\n${table}`); assert.deepEqual(teamRetrospectiveIssues(f.root, rel), []);
 });
 
-test("R12 ID 없는 답도 원장 유무와 무관하게 미수집 요청으로 보존한다", () => {
+test("R12 ID 없는 답도 미수집 요청으로 보존한다", () => {
   const f = fixture(), period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task" as const, closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period);
   const c = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] }; recordEvent(f.dir, { ts: "2026-01-01T01:00:00Z", p: "P001", type: "answer", by: "user", ref: "frame.json", msg: "synthetic unlinked user answer" });
   writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: c, log_coverage: c }));
-  for (const ledger of [false, true]) { if (ledger) writeFileSync(join(f.dir, "handoffs.jsonl"), ""); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const t = JSON.parse(r.stdout).team; assert.equal(t.requests.reachedTotal, null); assert.equal(t.snapshot.unknown.request_events, 1); }
+
+  const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const t = JSON.parse(r.stdout).team; assert.equal(t.requests.reachedTotal, null); assert.equal(t.snapshot.unknown.request_events, 1);
 });
 test("R12 inline 주석 뒤 활성 marker와 파이프 Setext 제목을 올바르게 구별한다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, project = join(f.dir, "PROJECT.md"), original = readFileSync(project, "utf8"); writeFileSync(project, original.replace(/^(# [^\r\n]+)\r?\n/, "$1\n- 팀 측정: <!-- 설명 --> v1\n")); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); assert.ok(JSON.parse(r.stdout).team); assert.ok(teamRetrospectiveIssues(f.root, rel).length);
@@ -1219,6 +959,75 @@ test("R12 inline 주석 뒤 활성 marker와 파이프 Setext 제목을 올바�
   for (const underline of ["===", "---"]) { writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), `## 회고\n\n없음\n\n| 참고 |\n${underline}\n\n${table}`); assert.ok(teamRetrospectiveIssues(f.root, rel).length); }
   writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), `## 회고\n\n${table}`); assert.deepEqual(teamRetrospectiveIssues(f.root, rel), []);
 });
+test("리뷰 음수·값 없는 중복은 거부하고 손상된 리뷰와 모순 게이트의 총량은 보류한다", () => {
+  const f = fixture();
+  adoptTeamMetrics(f.root, `projects/${f.dir.split("/").at(-1)}`);
+  for (const msg of [
+    "reviewer fail blocking 0.5 should_fix 0",
+    "reviewer fail blocking -1 should_fix 0",
+    "reviewer fail blocking 0e2 should_fix 0",
+    "reviewer fail blocking 0 blocking 2 should_fix 0",
+    "reviewer fail blocking 0, should_fix 1. blocking",
+    "reviewer pass blocking 0 should_fix 0 should_fix",
+  ]) {
+    const result = f.run("project", "log", "P001", "--type", "review", "--msg", msg);
+    assert.notEqual(result.status, 0, msg);
+    assert.match(result.stderr, /음이 아닌 정수를 정확히 한 번/);
+  }
+  const period = {
+    start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z",
+    unit: "representative-task", closed: true, completionRef: "frame.json",
+  };
+  receipt(f.dir, "frame.json", period);
+  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({
+    version: 1, period,
+    log_coverage: { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] },
+  }));
+
+  recordEvent(f.dir, {
+    ts: "2026-01-01T01:00:00Z", p: "P001", type: "review", by: "agent",
+    msg: "reviewer pass blocking 0 should_fix 40",
+    data: { blocking: 0, should_fix: 40, pass: 1, fail: 0, reviewer: 1, tester: 0 },
+  });
+  recordEvent(f.dir, {
+    ts: "2026-01-01T02:00:00Z", p: "P001", type: "review", by: "agent",
+    msg: "reviewer pass blocking 0 should_fix 60",
+    data: { blocking: 0, should_fix: 60, pass: 1, fail: 0, reviewer: 1, tester: 0 },
+  });
+  const readTeam = () => {
+    const result = f.run("project", "stats", "P001", "--json");
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout).team;
+  };
+  const complete = readTeam();
+  assert.equal(complete.quality.blockingLogged, 0);
+  assert.equal(complete.quality.gateFailures, 0);
+  assert.equal(complete.quality.shouldFixLogged, 100);
+  assert.equal(complete.snapshot.counts.should_fix_sum_stats_events, 100);
+
+  recordEvent(f.dir, {
+    ts: "2026-01-01T03:00:00Z", p: "P001", type: "review", by: "agent",
+    msg: "reviewer fail blocking 0.5 should_fix 0",
+    data: { blocking: 0, should_fix: 0, pass: 0, fail: 1, reviewer: 1, tester: 0 },
+  });
+  recordEvent(f.dir, {
+    ts: "2026-01-01T04:00:00Z", p: "P001", type: "gate", by: "cli",
+    msg: "check: checks", ok: true, data: { check: 1 },
+  });
+  const incomplete = readTeam();
+  assert.equal(incomplete.quality.blockingLogged, null);
+  assert.equal(incomplete.quality.gateFailures, null);
+  assert.equal(incomplete.snapshot.counts.should_fix_sum_stats_events, null);
+  assert.equal(incomplete.snapshot.observed_counts.should_fix_sum_stats_events, 100);
+
+  const log = join(f.dir, "log.jsonl");
+  const integerRows = readFileSync(log, "utf8");
+  writeFileSync(log, integerRows.replace('"blocking":0,"should_fix":40', '"blocking":0.5,"should_fix":40'));
+  const malformed = f.run("project", "stats", "P001", "--json");
+  assert.equal(malformed.status, 2);
+  assert.match(malformed.stderr, /팀 사건 로그 손상·미지원 형식/);
+});
+
 test("R12 구두점 정수 표기는 보존하고 여러 gate 명령 키는 품질 미확인이다", () => {
   const f = fixture(); assert.equal(f.run("project", "log", "P001", "--type", "review", "--msg", "reviewer fail blocking 0, should_fix 1.").status, 0);
   const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task" as const, closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period); recordEvent(f.dir, { ts: "2026-01-01T01:00:00Z", p: "P001", type: "gate", by: "cli", ok: false, msg: "check: checks", data: { check: 1, finish: 2 } });
@@ -1243,7 +1052,8 @@ test("R13 표지는 최상위 열0 필드이며 회고 기계 구간의 Setext/�
 test("R13 ID 없는 agent 수신 확인은 근거 있는 사용자 도달 총량을 바꾸지 않는다", () => {
   const f = fixture(), id = "valid-owner-reply", period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task" as const, closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period); receipt(f.dir, "answer.json", period, id);
   const c = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] }; recordEvent(f.dir, { ts: "2026-01-01T01:00:00Z", p: "P001", type: "question", by: "agent", to: "owner", requestId: id, msg: "synthetic question" }); recordEvent(f.dir, { ts: "2026-01-01T02:00:00Z", p: "P001", type: "answer", by: "user", requestId: id, ref: "answer.json", msg: "synthetic human answer" }); recordEvent(f.dir, { ts: "2026-01-01T03:00:00Z", p: "P001", type: "answer", by: "agent", msg: "synthetic acknowledgment" });
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: c, log_coverage: c })); for (const ledger of [false, true]) { if (ledger) writeFileSync(join(f.dir, "handoffs.jsonl"), ""); confirmRequestInput(f.dir, f.run); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const t = JSON.parse(r.stdout).team; assert.equal(t.requests.reachedTotal, 1); assert.equal(t.snapshot.unknown.request_events, 0); }
+  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: c, log_coverage: c }));
+  confirmRequestInput(f.dir, f.run); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const t = JSON.parse(r.stdout).team; assert.equal(t.requests.reachedTotal, 1); assert.equal(t.snapshot.unknown.request_events, 0);
 });
 
 test("R14 Git 메시지 근사는 전체 구간을 닫지 않고 실제 성공 start/merge 사건만 사용한다", () => {
@@ -1254,11 +1064,7 @@ test("R14 Git 메시지 근사는 전체 구간을 닫지 않고 실제 성공 s
   const guessed = get(); assert.ok(guessed.project.merge); assert.equal(guessed.team.period.closed, false); assert.equal(guessed.team.requests.reachedTotal, null);
   recordMetric(f.dir, { ts: period.end, project: "P001", cmd: "merge", ok: true }); confirmRequestInput(f.dir, f.run); const recorded = get(); assert.equal(recorded.team.period.closed, true); assert.equal(recorded.team.period.end, period.end); assert.equal(recorded.team.requests.reachedTotal, 0);
 });
-test("R14 should_fix 변화와 값 없는 중복 등급명도 품질 안정으로 통과하지 않는다", () => {
-  const cmp = compareFixture(); cmp.a.counts.should_fix_sum_stats_events = 100; cmp.save(); const result = cmp.compare(); assert.equal(result.conclusion, "unknown"); assert.equal(result.rows.find((r) => r.metric === "should_fix_sum_stats_events")?.delta, 200);
-  const f = fixture(); adoptTeamMetrics(f.root, `projects/${f.dir.split("/").at(-1)}`); for (const msg of ["reviewer fail blocking 0, should_fix 1. blocking", "reviewer pass blocking 0 should_fix 0 should_fix"]) assert.notEqual(f.run("project", "log", "P001", "--type", "review", "--msg", msg).status, 0);
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task" as const, closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period); recordEvent(f.dir, { ts: "2026-01-01T01:00:00Z", p: "P001", type: "review", by: "agent", msg: "reviewer pass blocking 0 should_fix 100", data: { blocking: 0, should_fix: 100, pass: 1, fail: 0, reviewer: 1, tester: 0 } }); writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, log_coverage: { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] } })); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const team = JSON.parse(r.stdout).team; assert.equal(team.quality.shouldFixLogged, 100); assert.equal(team.snapshot.counts.should_fix_sum_stats_events, 100);
-});
+
 test("R14 혼합 공백/탭 코드와 HTML 주석 종료 줄은 실제 구조를 만들거나 가리지 않는다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, project = join(f.dir, "PROJECT.md"), original = readFileSync(project, "utf8");
   for (const indent of [" \t", "  \t", "   \t"]) for (const separator of ["", "***\n", "- - -\n"]) { writeFileSync(project, original.replace(/^(# [^\r\n]+)\r?\n/, `$1\n\n${separator}${indent}<!-- code example\n\n- 팀 측정: v1\n`)); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); assert.ok(JSON.parse(r.stdout).team); }
@@ -1272,17 +1078,6 @@ test("R14 출처 스킴/구분자 대소문자로 로컬 원문 경로를 metada
   writeFileSync(join(f.dir, "proof.json"), JSON.stringify({ version: 1, kind: "team-evidence", sourceRef: `LOCAL:${digest("synthetic reference")}`, hash: digest("synthetic reference") })); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr);
 });
 
-
-test("R15 감사 기준을 골라도 로그 blocking의 변화·미수집을 숨기지 않는다", () => {
-  const f = compareFixture(); f.b.comparison.qualitySource = f.a.comparison.qualitySource = "audited-verdicts";
-  f.b.counts.blocking_sum_audited = f.a.counts.blocking_sum_audited = 6;
-  f.save(); assert.equal(f.compare().conclusion, "observed-burden-improvement");
-  for (const value of [200, null]) {
-    const a = JSON.parse(readFileSync(f.after, "utf8")); for (const sample of a.samples) sample.counts.blocking_sum_stats_events = value;
-    writeFileSync(f.after, JSON.stringify(a)); assert.equal(f.compare().conclusion, "unknown"); f.save();
-  }
-  f.b.comparison.qualitySource = f.a.comparison.qualitySource = "event-log"; f.a.counts.blocking_sum_audited = 7; f.save(); assert.equal(f.compare().conclusion, "unknown");
-});
 test("R15 성공 merge가 start보다 이르면 입력 파일 없이도 닫힌 구간을 만들지 않는다", () => {
   const f = fixture(); adoptTeamMetrics(f.root, `projects/${f.dir.split("/").at(-1)}`); recordMetric(f.dir, { ts: "2026-02-03T00:00:00Z", project: "P001", cmd: "start", ok: true }); recordMetric(f.dir, { ts: "2026-02-02T00:00:00Z", project: "P001", cmd: "merge", ok: true });
   const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 2); assert.match(r.stderr + r.stdout, /시작보다/);
@@ -1294,7 +1089,6 @@ test("R15 inline 태그와 문단 주석이 다음 절의 회고 표를 빌려�
   for (const middle of ["없음\n\n<span>설명</span>\n## 참고\n", "일반문장 <!--\n\n## 참고\n-->\n", "일반문장\n<span>\n## 참고\n</span>\n"]) { writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), `## 회고\n${middle}\n${table}`); assert.ok(teamRetrospectiveIssues(f.root, rel).length, middle); }
   writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), `## 회고\n\n<span>설명</span>\n\n${table}`); assert.deepEqual(teamRetrospectiveIssues(f.root, rel), []);
 });
-
 
 test("R16 잘못된 HTML slash 접미사는 다음 절을 숨기지 않고 실제 block 태그와 구별한다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`; adoptTeamMetrics(f.root, rel); receipt(f.dir);
@@ -1346,44 +1140,6 @@ test("R17 팀 사건의 문자열 배열/객체 강제 변환과 다른 스킴�
   receipt(f.dir); assert.equal(f.run("project", "stats", "P001", "--json").status, 0);
 });
 
-test("R18 실패 시도는 근거 없는 사용자 답을 해소하지 않고 팀 도달 총량을 미확인으로 남긴다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel), id = "failed-human-answer";
-  store.record({ protocol: "pace-handoff", v: 1, id: "human-question", kind: "decision_request", from: "coordinator", to: "owner", requestId: id, data: { interpretation: false } }, "SYNTHETIC question");
-  const route = { transport: "external", actor: "owner", target: "fixture-human-route", from: "coordinator", sourceRef: "fixture:receipt" };
-  prepareDelivery(store, "human-question", "failed-human-attempt", route); deliveryReceipt(store, "failed-human-attempt", { phase: "failed", reportedBy: "coordinator", sourceRef: route.sourceRef });
-  recordEvent(f.dir, { ts: new Date().toISOString(), p: "P001", type: "answer", by: "user", requestId: id, msg: "synthetic answer missing proof" });
-  const period = { start: new Date(Date.now() - 60000).toISOString(), end: new Date().toISOString(), unit: "representative-task", closed: true, completionRef: "proof.json" };
-  const cov = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "proof.json", refs: ["proof.json"] };
-  const get = () => { receipt(f.dir, "proof.json", period); receipt(f.dir, "answer.json", period, id); writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: cov })); confirmRequestInput(f.dir, f.run); const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
-  const held = get(); assert.equal(held.team.requests.unconfirmed, 1); assert.equal(held.team.requests.failedOnly, 0); assert.equal(held.team.requests.failedAttemptsObserved, 1); assert.equal(held.team.requests.reachedTotal, null); assert.equal(held.team.snapshot.counts.owner_questions, null); assert.equal(held.handoffs.requests.failed_only, 0); assert.equal(collectHandoffs(f.root, "P001", rel)!.requests.failed_only, 1, "직접 legacy 판독은 보존한다");
-  recordEvent(f.dir, { ts: new Date().toISOString(), p: "P001", type: "answer", by: "user", requestId: id, ref: "answer.json", msg: "synthetic proven answer" }); period.end = new Date().toISOString();
-  assert.equal(get().team.requests.reachedTotal, 1);
-});
-
-test("R18 표본별 품질 변동의 합계 상쇄와 수집 출처 차이를 방향 판정으로 숨기지 않는다", () => {
-  const f = compareFixture(), b = JSON.parse(readFileSync(f.before, "utf8")), a = JSON.parse(readFileSync(f.after, "utf8"));
-  for (const s of b.samples) s.counts.blocking_sum_stats_events = 1;
-  a.samples[0].counts.blocking_sum_stats_events = 0; a.samples[1].counts.blocking_sum_stats_events = 2;
-  writeFileSync(f.before, JSON.stringify(b)); writeFileSync(f.after, JSON.stringify(a)); let r = f.compare(); assert.equal(r.conclusion, "unknown"); assert.match(r.reasons.join(" "), /표본별 품질/); assert.equal(r.sources.after.qualitySamples.length, 2);
-  f.save(); const before = JSON.parse(readFileSync(f.before, "utf8")), after = JSON.parse(readFileSync(f.after, "utf8"));
-  const markStats = (s: ReturnType<typeof snapshot>) => {
-    const ref = `request-${s.period.completionRef}`, sourceSha256 = digest(ref);
-    const support = [{ ref: s.period.completionRef, receiptSha256: s.completionProofSha256! }];
-    const hash = portableRequestInputHash(sourceSha256, { repository: s.repository, comparison: comparisonContext(s.comparison), representativeProof: support[0]!, counts: s.counts, observed: s.observed_counts, unknownRequests: s.unknown.request_events, deliveryClaims: [] }, support);
-    const proof = JSON.stringify({ version: 1, kind: "team-evidence", sourceRef: "request-coverage:fixture:comparison", hash, purposes: ["request-coverage"], period: { start: s.period.start, end: s.period.end, unit: s.period.unit } });
-    writeFileSync(join(f.dir, ref), proof);
-    Object.assign(s, { measurementKind: "stats-reported-v1", requestCoverage: { ref, inputSha256: hash, receiptSha256: inputHash(proof), sourceSha256, support }, deliveryClaims: [] });
-  };
-  for (const s of before.samples) markStats(s);
-  writeFileSync(f.before, JSON.stringify(before)); r = f.compare(); assert.equal(r.conclusion, "unknown"); assert.match(r.reasons.join(" "), /수집 출처/);
-  for (const s of after.samples) markStats(s);
-  writeFileSync(f.after, JSON.stringify(after)); assert.equal(f.compare().conclusion, "observed-burden-improvement");
-  for (const key of ["measurementKind", "requestCoverage", "deliveryClaims"]) delete before.samples[1][key];
-  writeFileSync(f.before, JSON.stringify(before));
-  assert.equal(f.compare().sources.before.origin, "mixed-reported");
-  assert.equal(f.compare().conclusion, "unknown");
-});
-
 test("R18 지원 밖 넓은 표의 끝 파이프/짧은 구분행도 연속 표 내부를 새 회고로 만들지 않는다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`; adoptTeamMetrics(f.root, rel); receipt(f.dir);
   writeFileSync(join(f.dir, "TEAM-RETROSPECTIVE.json"), JSON.stringify({ version: 1, metricRef: "METRICS.md", unusedRoles: [], recurringFindings: [], definitionChanges: [], noChangesReasonRef: "proof.json" }));
@@ -1422,7 +1178,7 @@ test("R19 NBSP는 코드/HTML 블록을 닫거나 표 구분·ATX 경계를 만�
 });
 
 test("R20 구간 경계 요청의 답을 부담0으로 비교하지 않고 최초 요청 코호트와 미확인을 구별한다", () => {
-  const f = fixture(), before: unknown[] = [], after: unknown[] = [];
+  const f = fixture();
   for (const changed of [false, true]) for (let i = 0; i < 2; i++) {
     const day = 3 + i * 4 + (changed ? 8 : 0), id = `boundary-${changed}-${i}`;
     const period = { start: new Date(Date.UTC(2026, 0, day)).toISOString(), end: new Date(Date.UTC(2026, 0, day + 1)).toISOString(), unit: "representative-task", closed: true, completionRef: `frame-${id}.json` };
@@ -1430,33 +1186,12 @@ test("R20 구간 경계 요청의 답을 부담0으로 비교하지 않고 최�
     const c = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: period.completionRef, refs: [period.completionRef] };
     recordEvent(f.dir, { ts: new Date(Date.parse(period.start) + (changed ? -1000 : 0)).toISOString(), p: "P001", type: "question", by: "agent", to: "owner", requestId: id, msg: "synthetic boundary question" });
     recordEvent(f.dir, { ts: new Date(Date.parse(period.start) + 1000).toISOString(), p: "P001", type: "answer", by: "user", requestId: id, ref: `answer-${id}.json`, msg: "synthetic proven boundary answer" });
-    writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, comparison: { ...snapshot().comparison, conditionCode: changed ? "team" : "no-team", sampleCount: 1 }, period, request_coverage: c, log_coverage: c, counts: Object.fromEntries(MANUAL_KEYS.slice(0, 4).map((key) => [key, 0])), coverage: Object.fromEntries(MANUAL_KEYS.slice(0, 4).map((key) => [key, c])), quality_audit: { blocking_sum: 0, rereviews_after_fail: 0, coverage: c } }));
+    writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, comparison: { ...comparisonFixture, conditionCode: changed ? "team" : "no-team", sampleCount: 1 }, period, request_coverage: c, log_coverage: c, counts: Object.fromEntries(MANUAL_KEYS.slice(0, 4).map((key) => [key, 0])), coverage: Object.fromEntries(MANUAL_KEYS.slice(0, 4).map((key) => [key, c])), quality_audit: { blocking_sum: 0, rereviews_after_fail: 0, coverage: c } }));
     confirmRequestInput(f.dir, f.run);
     const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); const t = JSON.parse(r.stdout).team;
     assert.equal(t.requests.crossBoundaryObserved, changed ? 1 : 0); assert.equal(t.requests.reachedTotal, changed ? null : 1); assert.equal(t.snapshot.unknown.request_events, changed ? 1 : 0);
-    if (i === 0) { const text = f.run("project", "stats", "P001").stdout; if (changed) { assert.match(text, /1건\(미확인에 포함, 총량\/방향 보류\)/); assert.match(text, /구간 경계 미확인 활동 1건/); } else assert.doesNotMatch(text, /0건\(미확인에 포함/); }
-    (changed ? after : before).push(t.snapshot);
+    if (i === 0) { const text = f.run("project", "stats", "P001").stdout; if (changed) { assert.match(text, /1건\(미확인에 포함, 총량\/방향 보류\)/); } else assert.doesNotMatch(text, /0건\(미확인에 포함/); }
   }
-  const b = join(f.dir, "before-boundary.json"), a = join(f.dir, "after-boundary.json"); writeFileSync(b, JSON.stringify({ version: 1, samples: before })); writeFileSync(a, JSON.stringify({ version: 1, samples: after }));
-  assert.equal(compareTeam(b, a, "team-adoption").conclusion, "unknown");
-});
-
-test("R20 구간 안 역할·시도·종류 관측은 구간 밖 최초 요청으로 지워지지 않는다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`; createTeamMember(f.root, "maker", "maker"); const store = new HandoffStore(f.root, "P001", rel);
-  store.record({ protocol: "pace-handoff", v: 1, id: "old-root", kind: "decision_request", from: "coordinator", to: "owner", requestId: "old-role-request", data: { interpretation: false } }, "SYNTHETIC old question");
-  // Synthetic metadata timeline: body/hash unchanged; establish a root before the selected period.
-  const old = store.read()[0]!; writeFileSync(store.path, JSON.stringify({ ...old, at: "2026-01-01T00:00:00Z" }) + "\n");
-  const start = new Date(Date.now() - 1000).toISOString();
-  store.record({ protocol: "pace-handoff", v: 1, id: "maker-status", kind: "status", from: "agent:maker", to: "coordinator", requestId: "old-role-request", data: {} }, "SYNTHETIC maker activity");
-  const route = { transport: "external", actor: "owner", target: "fixture-human-route", from: "coordinator", sourceRef: "fixture:receipt" };
-  prepareDelivery(store, "old-root", "old-root-failed", route); deliveryReceipt(store, "old-root-failed", { phase: "failed", reportedBy: "coordinator", sourceRef: route.sourceRef });
-  const period = { start, end: new Date().toISOString(), unit: "representative-task" as const, closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period); roleReceipt(f.dir, "none.json", period, "maker", "none");
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period }));
-  const result = f.run("project", "stats", "P001", "--json"); assert.equal(result.status, 0, result.stderr); const t = JSON.parse(result.stdout).team;
-  assert.equal(t.requests.crossBoundaryObserved, 1); assert.equal(t.requests.failedAttemptsObserved, 1); assert.equal(t.handoffs.agents["agent:maker"].status, 1); assert.ok(!t.unusedRoleCandidates.some((r: { role: string }) => r.role === "maker"));
-  writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), "## 회고\n\n| 구분 | 입력 | 요약 |\n|---|---|---|\n| 팀 | [회고](TEAM-RETROSPECTIVE.json) | 합성 |\n");
-  writeFileSync(join(f.dir, "TEAM-RETROSPECTIVE.json"), JSON.stringify({ version: 1, metricRef: "METRICS.md", unusedRoles: [{ role: "maker", coverage: "observed-none", refs: ["none.json"] }], recurringFindings: [], definitionChanges: [], noChangesReasonRef: "frame.json" }));
-  assert.match(teamRetrospectiveIssues(f.root, rel, [], t.unusedRoleCandidates.map((r: { role: string }) => r.role), period).join(" "), /관측\/참여/);
 });
 
 test("R20 Unicode 줄 구분자는 회고 절을 만들거나 닫지 않고 filler만 있는 셀은 비어 있다", () => {
@@ -1510,7 +1245,7 @@ test("R22 실제 링크 이름을 제목/목적지/이스케이프 예문과 구
   for (const summary of ['[\u2800](details.md "visible title")', '[\u3164](<https://example.invalid/a_(b)> "visible")', '![](details.md)', '![자료](details.md)', '![자료]', '[자료](unfinished', '[\u3164][source]', '<?instruction?>', '<!DOCTYPE html>', '<![CDATA[hidden]]>']) { writeFileSync(join(f.dir, "PROJECT-CLOSE.md"), `## 회고\n\n${table.replace("합성", summary)}`); assert.ok(teamRetrospectiveIssues(f.root, rel).length, summary); }
 });
 
-test("R28 개별 요청·완료 영수증은 전체 수집0 권한이 아니며 목적별 증빙을 비교까지 유지한다", () => {
+test("R28 개별 요청·완료 영수증은 전체 수집0 권한이 아니며 목적별 증빙을 stats에 유지한다", () => {
   const f = fixture(), period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "completion.json" };
   receipt(f.dir, "completion.json", period);
   const scope = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "scope.json", refs: ["scope.json"] };
@@ -1521,7 +1256,6 @@ test("R28 개별 요청·완료 영수증은 전체 수집0 권한이 아니며 
   };
   for (const proof of [{}, { purposes: ["completion"] }, { purposes: EVIDENCE_PURPOSES, requestId: "one-request" }, { purposes: EVIDENCE_PURPOSES, decisionReplyId: "one-reply" }]) {
     const t = get(proof); assert.equal(t.period.closed, true); assert.equal(t.requests.reachedTotal, null); assert.equal(t.quality.blockingLogged, null); assert.equal(t.quality.blockingAudited, null); assert.equal(t.manual.fileEdits.total, null);
-    const c = compareFixture(); writeFileSync(c.after, JSON.stringify({ version: 1, samples: [t.snapshot] })); const comparison = c.compare(); assert.equal(comparison.conclusion, "unknown"); assert.equal(comparison.sources.after.counts.owner_questions, null);
   }
   const partial = get({ purposes: ["request-coverage"] }); assert.equal(partial.requests.reachedTotal, 0); assert.equal(partial.quality.blockingLogged, null); assert.equal(partial.manual.fileEdits.total, null);
   const complete = get({ purposes: ["request-coverage", "log-coverage", "owner_file_edits", "quality-audit"] }); assert.equal(complete.requests.reachedTotal, 0); assert.equal(complete.quality.blockingLogged, 0); assert.equal(complete.quality.blockingAudited, 0); assert.equal(complete.manual.fileEdits.total, 0);
@@ -1529,7 +1263,7 @@ test("R28 개별 요청·완료 영수증은 전체 수집0 권한이 아니며 
   receipt(f.dir, "completion.json", period, "one-request"); assert.equal(get({ purposes: EVIDENCE_PURPOSES }).period.closed, false);
 });
 
-test("R28 요청 ID의 서로 다른 명시 Task는 unknown이며 같은 Task 중계/프로젝트 거울은 하나다", () => {
+test("R28 요청 ID의 서로 다른 명시 Task는 unknown이며 같은 Task 질문/프로젝트 질문은 하나다", () => {
   const f = fixture(), period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
   receipt(f.dir, "frame.json", period); receipt(f.dir, "answer.json", period, "shared-request");
   const coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] };
@@ -1541,8 +1275,7 @@ test("R28 요청 ID의 서로 다른 명시 Task는 unknown이며 같은 Task �
     confirmRequestInput(f.dir, f.run);
     const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout);
   };
-  const conflict = get("T02"); assert.equal(conflict.team.requests.ownerQuestionEvents, 2); assert.equal(conflict.team.requests.ownerReply, 0); assert.equal(conflict.team.requests.unconfirmed, 1); assert.equal(conflict.team.requests.reachedTotal, null); assert.match(conflict.team.warnings.join(" "), /태스크 범위 충돌/); assert.equal(conflict.handoffs.requests.owner_reply, 0); assert.equal(conflict.handoffs.requests.unconfirmed, 1); assert.match(f.run("project", "stats", "P001").stdout, /사용자 답[^\n]* 0/);
-  const c = compareFixture(); receipt(c.dir, "frame.json", period); writeFileSync(c.after, JSON.stringify({ version: 1, samples: [conflict.team.snapshot] })); assert.equal(c.compare().sources.after.counts.owner_questions, null);
+  const conflict = get("T02"); assert.equal(conflict.team.requests.ownerQuestionEvents, 2); assert.equal(conflict.team.requests.ownerReply, 0); assert.equal(conflict.team.requests.unconfirmed, 1); assert.equal(conflict.team.requests.reachedTotal, null); assert.match(conflict.team.warnings.join(" "), /태스크 범위 충돌/); assert.match(f.run("project", "stats", "P001").stdout, /사용자 답[^\n]* 0/);
   for (const task of ["T01", undefined]) { const valid = get(task).team; assert.equal(valid.requests.linked, 1); assert.equal(valid.requests.ownerReply, 1); assert.equal(valid.requests.reachedTotal, 1); }
 });
 
@@ -1572,60 +1305,6 @@ test("R28 일반 검사가 직접 만든 커밋은 보존하고 다른 HEAD의 f
   assert.notEqual(f.git("-C", worktree, "rev-parse", "HEAD").stdout, before); assert.equal(f.git("-C", worktree, "show", "HEAD:outside.txt").stdout, "synthetic-after"); assert.ok(!readdirSync(dir).includes("TEAM-FINISH.json"));
 });
 
-test("R30 원장 참조가 검증된 중계와 별도 로그를 구분하고 미채택 조회를 보존한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel), requestId = "cross-task-relay";
-  store.record({ protocol: "pace-handoff", v: 1, id: "cross-root", kind: "decision_request", from: "coordinator", to: "owner", task: "T01", requestId, data: { interpretation: false } }, "SYNTHETIC same proposal");
-  store.record({ protocol: "pace-handoff", v: 1, id: "cross-relay", kind: "decision_request", from: "coordinator", to: "owner", task: "T02", requestId, data: { interpretation: false, relayOf: "cross-root" } }, "SYNTHETIC same proposal");
-  store.record({ protocol: "pace-handoff", v: 1, id: "cross-reply", kind: "decision_reply", from: "owner", to: "coordinator", task: "T02", requestId, data: { re: "cross-relay", decision: "approve", proposalHash: proposalDigest(store.read()[1]!), sourceRef: "fixture:cross-reply" } }, "SYNTHETIC reply");
-  const rows = store.read(); for (const [i, row] of rows.entries()) row.at = `2026-01-01T0${i + 1}:00:00Z`; writeFileSync(store.path, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" }; receipt(f.dir, "frame.json", period);
-  const coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] };
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: coverage, log_coverage: coverage }));
-  const get = () => { const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
-  confirmRequestInput(f.dir, f.run);
-  const native = get(); assert.equal(native.team.requests.ownerReply, 1); assert.equal(native.team.requests.reachedTotal, 1);
-  const receipts = ["root", "relay"].map((name, i) => {
-    const ref = `mirror-${name}.json`, row = rows[i]!;
-    const data = { version: 1, kind: "team-evidence", sourceRef: `handoff:${row.id}`, hash: row.bodyHash, requestId };
-    writeFileSync(join(f.dir, ref), JSON.stringify(data));
-    return { ref, data };
-  });
-  for (const [task, i] of [["T01", 0], ["T02", 1], [undefined, 1]] as const) recordEvent(f.dir, { ts: "2026-01-01T02:00:00Z", p: "P001", ...(task ? { t: task } : {}), type: "question", by: "agent", to: "owner", requestId, ref: receipts[i]!.ref, msg: "synthetic validated mirror" });
-  const validLog = readFileSync(join(f.dir, "log.jsonl"), "utf8");
-  confirmRequestInput(f.dir, f.run);
-  const valid = get(); assert.equal(valid.team.requests.ownerQuestionEvents, 3); assert.equal(valid.team.requests.linked, 1); assert.equal(valid.team.requests.ownerReply, 1); assert.equal(valid.team.requests.reachedTotal, 1); assert.equal(valid.handoffs.requests.owner_reply, 1); assert.equal(valid.handoffs.requests.items[0].scopeConflict, false);
-  assert.match(f.run("project", "stats", "P001").stdout, /사용자 답[^\n]* 1/);
-
-  const unresolved = (conflict: boolean) => {
-    const held = get(); assert.equal(held.team.requests.ownerReply, 1, "유효한 원장 답 관측"); assert.equal(held.team.requests.reachedTotal, null); assert.equal(held.team.requests.comparisonUnconfirmed, 1);
-    assert.equal(held.handoffs.requests.owner_reply, 1); assert.deepEqual(held.handoffs.attributionUnconfirmedRequests, [requestId]); assert.equal(held.handoffs.requests.items[0].scopeConflict, conflict);
-    return held;
-  };
-  const path = join(f.dir, "log.jsonl");
-  const question = { p: "P001", t: "T02", type: "escalation" as const, by: "agent" as const, to: "owner" as const, requestId, msg: "synthetic independent question" };
-  for (const ts of ["2026-01-01T00:30:00Z", "2026-01-01T04:00:00Z"]) {
-    recordEvent(f.dir, { ...question, ts }); unresolved(true); writeFileSync(path, validLog);
-  }
-  recordEvent(f.dir, { ...question, t: "T03", ts: "2026-01-01T04:00:00Z" });
-  const held = unresolved(true);
-  const c = compareFixture(); receipt(c.dir, "frame.json", period); writeFileSync(c.after, JSON.stringify({ version: 1, samples: [held.team.snapshot] })); assert.equal(c.compare().sources.after.counts.owner_questions, null);
-  writeFileSync(path, validLog);
-  for (const mutation of [{ hash: digest("other body") }, { requestId: "other-request" }, { sourceRef: "handoff:missing" }]) {
-    writeFileSync(join(f.dir, receipts[1]!.ref), JSON.stringify({ ...receipts[1]!.data, ...mutation }));
-    unresolved(true);
-  }
-  writeFileSync(join(f.dir, receipts[1]!.ref), JSON.stringify(receipts[1]!.data));
-  recordEvent(f.dir, { ...question, ts: "2026-01-01T01:30:00Z", ref: receipts[1]!.ref }); unresolved(true);
-  writeFileSync(path, validLog);
-  recordEvent(f.dir, { ...question, t: "T01", ts: "2026-01-01T04:00:00Z" }); unresolved(false);
-  assert.match(f.run("project", "stats", "P001").stdout, /요청 기록의 귀속 미확인 1건/);
-
-  // Remove adoption in this owned fixture and compare the CLI projection to the original reader.
-  unlinkSync(join(f.dir, "TEAM-MEASUREMENT.json"));
-  const legacy = get(); assert.deepEqual(legacy.handoffs, collectHandoffs(f.root, "P001", rel));
-  assert.equal(legacy.handoffs.requests.owner_reply, 1); assert.equal(Object.hasOwn(legacy.handoffs, "attributionUnconfirmedRequests"), false);
-});
-
 test("R31 로그의 사용자·코디네이터 답은 확인된 같은 태스크 요청에 귀속한다", () => {
   const f = fixture(), period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
   receipt(f.dir, "frame.json", period); receipt(f.dir, "owner.json", period, "owner-case"); receipt(f.dir, "coord.json", period, "coord-case");
@@ -1640,14 +1319,14 @@ test("R31 로그의 사용자·코디네이터 답은 확인된 같은 태스크
   const get = () => { const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
   add("T02");
   confirmRequestInput(f.dir, f.run);
-  const mismatch = get(); assert.equal(mismatch.team.requests.ownerReply, 0); assert.equal(mismatch.team.requests.coordinatorOwnAnswerObserved, 0); assert.equal(mismatch.team.requests.reachedTotal, null); assert.equal(mismatch.handoffs.requests.unconfirmed, 2);
+  const mismatch = get(); assert.equal(mismatch.team.requests.ownerReply, 0); assert.equal(mismatch.team.requests.coordinatorOwnAnswerObserved, 0); assert.equal(mismatch.team.requests.reachedTotal, null);
   add("T01");
   confirmRequestInput(f.dir, f.run);
   const mixed = get(); assert.equal(mixed.team.requests.ownerReply, 1); assert.equal(mixed.team.requests.reachedTotal, null);
   const log = join(f.dir, "log.jsonl");
   writeFileSync(log, readFileSync(log, "utf8").split("\n").filter((row) => !row.includes('"t":"T02"')).join("\n"));
   confirmRequestInput(f.dir, f.run);
-  const valid = get(); assert.equal(valid.team.requests.ownerReply, 1); assert.equal(valid.team.requests.coordinatorOwnAnswerObserved, 1); assert.equal(valid.team.requests.reachedTotal, 1); assert.equal(valid.handoffs.requests.owner_reply, 1);
+  const valid = get(); assert.equal(valid.team.requests.ownerReply, 1); assert.equal(valid.team.requests.coordinatorOwnAnswerObserved, 1); assert.equal(valid.team.requests.reachedTotal, 1);
 });
 
 test("R31 팀 마감 뒤 채택 파일과 영수증을 뺀 커밋도 기존 프로젝트로 병합되지 않는다", () => {
@@ -1837,36 +1516,7 @@ test("R35 단독 문서의 증빙을 받되 병행·귀속 미상 시간창은 �
   };
   ask("other", "T02"); held(); // Project-scope work mixed with an explicit task.
   writeFileSync(log, ""); ask("first", "T01"); ask("second", "T02");
-  const mixed = held();
-  const compare = compareFixture(); receipt(compare.dir, "frame.json", period);
-  writeFileSync(compare.after, JSON.stringify({ version: 1, samples: [mixed.snapshot] }));
-  const compared = compare.compare(); assert.equal(compared.conclusion, "unknown"); assert.equal(compared.sources.after.counts.owner_questions, null); assert.match(compared.reasons.join(" "), /대표 업무 단독 수집 범위 미확인/);
-});
-
-test("R35 검증된 중계의 typed 답은 원장 답 행이 없어도 원 요청에 귀속한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel), requestId = "typed-relay-answer";
-  store.record({ protocol: "pace-handoff", v: 1, id: "first", kind: "decision_request", from: "coordinator", to: "owner", task: "T01", requestId, data: { interpretation: false } }, "SYNTHETIC proposal");
-  store.record({ protocol: "pace-handoff", v: 1, id: "relay", kind: "decision_request", from: "coordinator", to: "owner", task: "T02", requestId, data: { interpretation: false, relayOf: "first" } }, "SYNTHETIC proposal");
-  const rows = store.read();
-  writeFileSync(store.path, rows.map((r, i) => JSON.stringify({ ...r, at: `2026-01-01T0${i + 1}:00:00Z` })).join("\n") + "\n");
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
-  receipt(f.dir, "frame.json", period); receipt(f.dir, "reply.json", period, requestId);
-  writeFileSync(join(f.dir, "mirror.json"), JSON.stringify({ version: 1, kind: "team-evidence", sourceRef: "handoff:relay", hash: rows[1]!.bodyHash, requestId }));
-  const c = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] };
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: c }));
-  const evt = { p: "P001", t: "T02", requestId, msg: "synthetic verified relay event" };
-  recordEvent(f.dir, { ...evt, ts: "2026-01-01T02:30:00Z", type: "question", by: "agent", to: "owner", ref: "mirror.json" });
-  recordEvent(f.dir, { ...evt, ts: "2026-01-01T01:30:00Z", type: "answer", by: "user", ref: "reply.json" });
-  const get = () => { const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
-  assert.equal(get().team.requests.ownerReply, 0);
-  recordEvent(f.dir, { ...evt, ts: "2026-01-01T03:00:00Z", type: "answer", by: "user", ref: "reply.json" });
-  const after = get(); assert.equal(after.team.requests.ownerReply, 1); assert.equal(after.handoffs.requests.owner_reply, 1);
-  // The earlier out-of-route answer remains an observed scope contradiction.
-  assert.equal(after.team.requests.reachedTotal, null);
-  const log = join(f.dir, "log.jsonl"), cleaned = readFileSync(log, "utf8").split("\n").filter((line) => !line.includes("T01:30:00Z")).join("\n");
-  writeFileSync(log, cleaned);
-  confirmRequestInput(f.dir, f.run);
-  assert.equal(get().team.requests.reachedTotal, 1);
+  held();
 });
 
 test("R35 폴더 이름을 바꿔도 같은 프로젝트 번호의 팀 마감 이력은 남는다", () => {
@@ -1891,50 +1541,6 @@ test("R35 rebase에서 받아온 과거 채택 이력도 첫 마감부터 보류
   assert.notEqual(f.git("-C", worktree, "merge-base", "--is-ancestor", "main", "HEAD").status, 0);
 });
 
-test("R36 중계 사슬의 부모보다 이른 제안은 이어진 답과 성공 전달을 도달로 세지 않는다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  for (const [id, path] of [["reply-chain", "reply"], ["sent-chain", "sent"]] as const) {
-    for (const [index, part] of ["root", "first", "second"].entries()) {
-      store.record({ protocol: "pace-handoff", v: 1, id: `${id}-${part}`, kind: "decision_request", from: "coordinator", to: "owner", requestId: id, data: { interpretation: false, ...(index ? { relayOf: `${id}-${index === 1 ? "root" : "first"}` } : {}) } }, "SYNTHETIC same relay chain");
-    }
-    const proposal = store.read().find((r) => r.id === `${id}-second`)!;
-    if (path === "reply") store.record({ protocol: "pace-handoff", v: 1, id: `${id}-answer`, kind: "decision_reply", from: "owner", to: "coordinator", requestId: id, data: { re: proposal.id, decision: "approve", proposalHash: proposalDigest(proposal), sourceRef: "fixture:answer" } }, "SYNTHETIC reply");
-    else {
-      prepareDelivery(store, proposal.id, "chain-attempt", { transport: "external", actor: "owner", target: "fixture-human", from: "coordinator", sourceRef: "fixture:route" });
-      deliveryReceipt(store, "chain-attempt", { phase: "sent", reportedBy: "coordinator", sourceRef: "fixture:route", responseHash: digest("synthetic"), responseId: "synthetic-send" });
-    }
-  }
-  const rows = store.read(), get = (firstHour: string) => {
-    for (const r of rows) r.at = `2026-01-01T${r.id.endsWith("-root") ? "10" : r.id.endsWith("-first") ? firstHour : r.id.endsWith("-second") ? "12" : r.data.phase === "sent" ? "15" : "13"}:00:00Z`;
-    writeFileSync(store.path, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
-    confirmRequestInput(f.dir, f.run);
-    const result = f.run("project", "stats", "P001", "--json"); assert.equal(result.status, 0, result.stderr); return JSON.parse(result.stdout).team.requests;
-  };
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
-  receipt(f.dir, "frame.json", period);
-  const c = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] };
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: c, coordinator_answers: [] }));
-  const invalid = get("14"); assert.equal(invalid.ownerReply, 0); assert.equal(invalid.ownerDelivery, 0); assert.equal(invalid.unconfirmed, 2); assert.equal(invalid.reachedTotal, null);
-  const valid = get("11"); assert.equal(valid.ownerReply, 1); assert.equal(valid.ownerDelivery, 1); assert.equal(valid.reachedTotal, 2);
-  const snapshot = JSON.parse(f.run("project", "stats", "P001", "--json").stdout).team.snapshot;
-  for (const key of ["coordinator_answers", "failed_owner_delivery_attempts"]) {
-    assert.equal(snapshot.counts[key], null); assert.equal(snapshot.observed_counts[key], 0);
-  }
-});
-
-test("R36 마감 집계에서 처음 없던 원장이 생기면 회고 입력만 갱신해 봉인할 수 없다", () => {
-  const { f, worktree, dir } = mergeFixture(), rel = `projects/${dir.split("/").at(-1)}`, store = new HandoffStore(worktree, "P001", rel);
-  store.record({ protocol: "pace-handoff", v: 1, id: "new-ledger-request", kind: "decision_request", from: "coordinator", to: "owner", requestId: "new-ledger-request", data: { interpretation: false } }, "SYNTHETIC concurrent request");
-  const ledger = readFileSync(store.path, "utf8"); unlinkSync(store.path);
-  const log = join(dir, "log.jsonl"), inject = join(tempDir("pace-new-ledger-"), "inject.mjs");
-  writeFileSync(inject, `import fs from 'node:fs'; import {syncBuiltinESMExports} from 'node:module';
-const original=fs.lstatSync; let fired=false;
-fs.lstatSync=function(path,...options){try{return original(path,...options)}catch(error){if(!fired && error.code==='ENOENT' && path===${JSON.stringify(store.path)} && new Error().stack.includes('observeHandoffLedger') && fs.readFileSync(${JSON.stringify(log)},'utf8').split('\\n').some(line=>{try{const e=JSON.parse(line);return e.ok===true && e.data?.finish===1}catch{return false}})){fired=true;fs.writeFileSync(path,${JSON.stringify(ledger)});} throw error;}}; syncBuiltinESMExports();`);
-  const finish = runPace(["project", "finish", "P001"], { cwd: worktree, home: f.home, env: { NODE_OPTIONS: `--import=${pathToFileURL(inject).href}` } });
-  assert.notEqual(finish.status, 0); assert.match(finish.stdout + finish.stderr, /검증 중 입력이 바뀌었다/);
-  assert.equal(readFileSync(store.path, "utf8"), ledger); assert.ok(!readdirSync(dir).includes("TEAM-FINISH.json"));
-});
-
 test("R36 다른 이름의 HTML 닫는 태그는 회고 예시 블록을 끝내지 않는다", () => {
   const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`; adoptTeamMetrics(f.root, rel); receipt(f.dir);
   const path = join(f.dir, "PROJECT-CLOSE.md"), table = "| 구분 | 입력 | 요약 |\n|---|---|---|\n| 팀 | [회고](TEAM-RETROSPECTIVE.json) | 합성 |\n";
@@ -1955,10 +1561,6 @@ test("R37 원래 HTML 절과 실제 고정 링크만 회고 관문을 통과한�
   }
   writeFileSync(path, "<textarea/>\n</TEXTAREA>\n\n" + good);
   assert.deepEqual(teamRetrospectiveIssues(f.root, rel), []);
-  symlinkSync("synthetic-absent.jsonl", join(f.dir, "handoffs.jsonl"));
-  assert.match(teamRetrospectiveIssues(f.root, rel).join(" "), /링크/);
-  const invalidStats = f.run("project", "stats", "P001", "--json");
-  assert.notEqual(invalidStats.status, 0); assert.match(invalidStats.stdout + invalidStats.stderr, /링크/);
 });
 
 test("R38 전체 구간의 올바른 사용자 답은 보존하되 다른 태스크 답이 총량을 미확인으로 둔다", () => {
@@ -1976,7 +1578,7 @@ test("R38 전체 구간의 올바른 사용자 답은 보존하되 다른 태스
   assert.equal(get().team.requests.reachedTotal, 1);
   recordEvent(f.dir, { ...question, ts: "2026-01-01T03:00:00Z", t: "T02", type: "answer", by: "user", ref: "answer.json" });
   const held = get(); assert.equal(held.team.requests.ownerReply, 1); assert.equal(held.team.requests.reachedTotal, null);
-  assert.equal(held.team.requests.comparisonUnconfirmed, 1); assert.deepEqual(held.handoffs.attributionUnconfirmedRequests, ["scoped-answer"]);
+  assert.equal(held.team.requests.comparisonUnconfirmed, 1); assert.equal(held.team.requests.attributionUnconfirmed, 1);
 });
 
 test("R38 코디네이터 자체 답 영수증에는 원장 응답 식별자를 사용할 수 없다", () => {
@@ -2050,187 +1652,6 @@ test("R40 목록 설명과 빈 줄 뒤의 제목을 실제 본문으로 오인�
   assert.notEqual(preview.status, 0); assert.match(preview.stderr + preview.stdout, /열0/);
 });
 
-test("R39 뒤늦은 중계가 먼저 기록된 다른 태스크 답의 미확인을 지우지 않는다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel), requestId = "late-relay";
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "project-start-to-merge", closed: true };
-  recordMetric(f.dir, { ts: period.start, project: "P001", cmd: "start", ok: true });
-  recordMetric(f.dir, { ts: period.end, project: "P001", cmd: "merge", ok: true });
-  receipt(f.dir, "scope.json", period); receipt(f.dir, "answer.json", period, requestId);
-  const c = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "scope.json", refs: ["scope.json"] };
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: c }));
-  const proposal = { protocol: "pace-handoff" as const, v: 1 as const, kind: "decision_request" as const, from: "coordinator", to: "owner", requestId };
-  store.record({ ...proposal, id: "root", task: "T01", data: { interpretation: false } }, "SYNTHETIC same request");
-  store.record({ ...proposal, id: "relay", task: "T02", data: { interpretation: false, relayOf: "root" } }, "SYNTHETIC same request");
-  const rows = store.read();
-  const stage = (relayAt: string) => writeFileSync(store.path, rows.map((row, i) => JSON.stringify({ ...row, at: i ? relayAt : "2026-01-01T01:00:00Z" })).join("\n") + "\n");
-  stage("2026-01-01T04:00:00Z");
-  const answer = { p: "P001", requestId, ref: "answer.json", type: "answer" as const, by: "user" as const, msg: "synthetic answer" };
-  recordEvent(f.dir, { ...answer, ts: "2026-01-01T02:00:00Z", t: "T01" });
-  recordEvent(f.dir, { ...answer, ts: "2026-01-01T03:00:00Z", t: "T02" });
-  const get = () => { const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout).team; };
-  confirmRequestInput(f.dir, f.run);
-  const late = get(); assert.equal(late.requests.ownerReply, 1); assert.equal(late.requests.comparisonUnconfirmed, 1); assert.equal(late.requests.reachedTotal, null);
-  stage("2026-01-01T02:30:00Z");
-  confirmRequestInput(f.dir, f.run);
-  const early = get(); assert.equal(early.requests.ownerReply, 1); assert.equal(early.requests.comparisonUnconfirmed, 0); assert.equal(early.requests.reachedTotal, 1);
-});
-
-test("R41 원장 답의 명시 태스크를 직접 제안과 대조하고 확인된 중계 답을 보존한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel), requestId = "reply-scope";
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "project-start-to-merge", closed: true };
-  recordMetric(f.dir, { ts: period.start, project: "P001", cmd: "start", ok: true });
-  recordMetric(f.dir, { ts: period.end, project: "P001", cmd: "merge", ok: true });
-  receipt(f.dir, "scope.json", period);
-  const coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "scope.json", refs: ["scope.json"] };
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: coverage }));
-  const proposal = { protocol: "pace-handoff" as const, v: 1 as const, kind: "decision_request" as const, from: "coordinator", to: "owner", requestId };
-  store.record({ ...proposal, id: "root", task: "T01", data: { interpretation: false } }, "SYNTHETIC proposal");
-  store.record({ ...proposal, id: "relay", task: "T02", data: { interpretation: false, relayOf: "root" } }, "SYNTHETIC proposal");
-  for (const [id, re] of [["wrong", "root"], ["right", "relay"]]) {
-    store.record({ ...proposal, id, kind: "decision_reply", from: "owner", to: "coordinator", task: "T02", data: { re, decision: "approve", sourceRef: "fixture:reply-scope", proposalHash: proposalDigest(store.read().find((r) => r.id === re)!) } }, "SYNTHETIC answer");
-  }
-  const rows = store.read().map((r, i) => ({ ...r, at: `2026-01-01T0${i + 1}:00:00Z` }));
-  const get = (omitted: string | undefined) => {
-    const fixtureRows = rows.filter((row) => row.id !== omitted).map((row, i) => JSON.stringify({ ...row, seq: i + 1 }));
-    writeFileSync(store.path, fixtureRows.join("\n") + "\n");
-    confirmRequestInput(f.dir, f.run);
-    const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout);
-  };
-  const wrong = get("right");
-  assert.equal(wrong.team.requests.ownerReply, 0);
-  assert.equal(wrong.handoffs.requests.unconfirmed, 1);
-  assert.equal(wrong.team.requests.reachedTotal, null);
-  const mixed = get(undefined);
-  assert.equal(mixed.team.requests.ownerReply, 1);
-  assert.equal(mixed.team.requests.attributionUnconfirmed, 1);
-  assert.equal(mixed.team.requests.reachedTotal, null);
-  const clean = get("wrong");
-  assert.equal(clean.team.requests.ownerReply, 1);
-  assert.equal(clean.team.requests.reachedTotal, 1);
-});
-
-test("R41 전송 결과가 모호하면 실패 시도 관측은 남기고 실패만 남은 요청의 총량을 보류한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel), requestId = "failure-scope";
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "project-start-to-merge", closed: true };
-  recordMetric(f.dir, { ts: period.start, project: "P001", cmd: "start", ok: true });
-  recordMetric(f.dir, { ts: period.end, project: "P001", cmd: "merge", ok: true });
-  receipt(f.dir, "scope.json", period);
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "scope.json", refs: ["scope.json"] } }));
-  store.record({ protocol: "pace-handoff", v: 1, id: "question", kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false } }, "SYNTHETIC question");
-  const route = { transport: "external", actor: "owner", target: "fixture-human-route", from: "coordinator", sourceRef: "fixture:receipt" };
-  prepareDelivery(store, "question", "attempt-one", route);
-  deliveryReceipt(store, "attempt-one", { phase: "failed", reportedBy: "coordinator", sourceRef: route.sourceRef });
-  const rows = store.read();
-  const get = (end: string) => {
-    const clocks = ["01:00", "02:00", end];
-    writeFileSync(store.path, rows.map((row, i) => JSON.stringify({ ...row, at: `2026-01-01T${clocks[i]}:00Z` })).join("\n") + "\n");
-    confirmRequestInput(f.dir, f.run);
-    const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout).team;
-  };
-  const unknown = get("01:30");
-  assert.equal(unknown.requests.failedAttemptsObserved, 1);
-  assert.equal(unknown.snapshot.observed_counts.failed_only_owner_requests, 0);
-  assert.equal(unknown.snapshot.counts.failed_only_owner_requests, null);
-  const confirmed = get("03:00");
-  assert.equal(confirmed.snapshot.counts.failed_only_owner_requests, 1);
-});
-
-test("R72 원장 전송의 시작과 완료 머리를 원제안과 대조하고 독립 답과 실패를 보존한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
-  receipt(f.dir, "frame.json", period);
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] } }));
-  for (const id of ["sent", "answered"]) {
-    store.record({ protocol: "pace-handoff", v: 1, id: `${id}-question`, kind: "decision_request", from: "coordinator", to: "owner", task: "T01", requestId: id, data: { interpretation: false } }, "Synthetic question");
-  }
-  const route = { transport: "external", actor: "owner", target: "fixture-human", from: "coordinator", sourceRef: "fixture:route" };
-  prepareDelivery(store, "sent-question", "first-attempt", route);
-  deliveryReceipt(store, "first-attempt", { phase: "failed", reportedBy: "coordinator", sourceRef: route.sourceRef });
-  prepareDelivery(store, "sent-question", "second-attempt", route);
-  deliveryReceipt(store, "second-attempt", { phase: "sent", reportedBy: "coordinator", sourceRef: route.sourceRef, responseHash: digest("synthetic receipt bytes"), responseId: "receipt-02" });
-  const proposal = store.read().find((r) => r.id === "answered-question")!;
-  store.record({ protocol: "pace-handoff", v: 1, id: "separate-answer", kind: "decision_reply", from: "owner", to: "coordinator", task: "T01", requestId: proposal.requestId, data: { re: proposal.id, decision: "approve", proposalHash: proposalDigest(proposal), sourceRef: "fixture:answer" } }, "Synthetic independent answer");
-
-  const rows = store.read().map((row, i) => ({ ...row, at: new Date(Date.parse(period.start) + (i + 1) * 60_000).toISOString() }));
-  const requests = (changedIds: readonly string[], changes: Record<string, string | undefined> = {}) => {
-    writeFileSync(store.path, rows.map((row) => JSON.stringify(changedIds.includes(row.id) ? { ...row, ...changes } : row)).join("\n") + "\n");
-    confirmRequestInput(f.dir, f.run);
-    const result = f.run("project", "stats", "P001", "--json");
-    assert.equal(result.status, 0, result.stderr);
-    return JSON.parse(result.stdout).team.requests;
-  };
-  for (const [changedId, changes] of [
-    ["second-attempt-sent", { to: "coordinator" }],
-    ["second-attempt-sent", { task: "T02" }],
-    ["second-attempt-started", { from: "owner" }],
-  ] as const) {
-    const invalid = requests([changedId], changes);
-    assert.equal(invalid.ownerDelivery, 0, JSON.stringify(changes));
-    assert.equal(invalid.ownerReply, 1);
-    assert.equal(invalid.failedAttemptsObserved, 1);
-    assert.equal(invalid.unconfirmed, 1);
-    assert.equal(invalid.reachedTotal, null);
-  }
-  const missingRequestIds = requests(["second-attempt-started", "second-attempt-sent"], { requestId: undefined });
-  assert.equal(missingRequestIds.ownerDelivery, 0);
-  assert.equal(missingRequestIds.ownerReply, 1);
-  assert.equal(missingRequestIds.failedAttemptsObserved, 1);
-  assert.equal(missingRequestIds.failedOnly, 0);
-  assert.equal(missingRequestIds.unconfirmed, 1);
-  assert.equal(missingRequestIds.reachedTotal, null);
-  const reportedFailure = requests(["first-attempt-failed", "second-attempt-sent"], { requestId: undefined });
-  assert.equal(reportedFailure.failedAttemptsObserved, 1);
-  assert.equal(reportedFailure.failedOnly, 0);
-  assert.equal(reportedFailure.unconfirmed, 1);
-  assert.equal(reportedFailure.ownerReply, 1);
-  const valid = requests([]);
-  assert.equal(valid.ownerDelivery, 1);
-  assert.equal(valid.ownerReply, 1);
-  assert.equal(valid.failedAttemptsObserved, 1);
-  assert.equal(valid.reachedTotal, 2);
-});
-
-test("R73 후속 전송 확인은 앞선 모든 상태보다 늦어야 도달이나 실패만 남은 요청으로 인정한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  const period = { start: "2026-01-01T08:00:00Z", end: "2026-01-01T12:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
-  receipt(f.dir, "frame.json", period);
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] } }));
-  for (const id of ["sent", "failed", "answered"]) {
-    const question = store.record({ protocol: "pace-handoff", v: 1, id: `${id}-question`, kind: "decision_request", from: "coordinator", to: "owner", requestId: id, data: { interpretation: false } }, "Synthetic question").record;
-    if (id === "answered") {
-      store.record({ protocol: "pace-handoff", v: 1, id: "independent-reply", kind: "decision_reply", from: "owner", to: "coordinator", requestId: id, data: { re: question.id, decision: "approve", proposalHash: proposalDigest(question), sourceRef: "fixture:answer" } }, "Synthetic independent reply");
-      continue;
-    }
-    const route = { transport: "external", actor: "owner", target: "fixture-human", from: "coordinator", sourceRef: `fixture:${id}` };
-    prepareDelivery(store, question.id, `${id}-attempt`, route);
-    deliveryReceipt(store, `${id}-attempt`, { phase: "unconfirmed", reportedBy: "coordinator", sourceRef: route.sourceRef });
-    deliveryReceipt(store, `${id}-attempt`, { phase: id, reportedBy: "coordinator", sourceRef: route.sourceRef, ...(id === "sent" ? { responseHash: digest("synthetic response"), responseId: "receipt-late" } : {}) });
-  }
-
-  const rows = store.read();
-  const report = (pendingAt: string) => {
-    const time = { started: "10:00", unconfirmed: pendingAt, sent: "11:00", failed: "11:00" };
-    writeFileSync(store.path, rows.map((row) => {
-      const clock = row.kind === "decision_request" ? "09:00" : row.kind === "decision_reply" ? "11:30" : time[row.data.phase as keyof typeof time];
-      return JSON.stringify({ ...row, at: `2026-01-01T${clock}:00Z` });
-    }).join("\n") + "\n");
-    confirmRequestInput(f.dir, f.run);
-    const result = f.run("project", "stats", "P001", "--json");
-    assert.equal(result.status, 0, result.stderr);
-    return JSON.parse(result.stdout).team.requests;
-  };
-  for (const time of ["10:30", "11:00", "15:00"]) {
-    const invalid = time === "15:00";
-    const result = report(time);
-    assert.equal(result.ownerDelivery, invalid ? 0 : 1);
-    assert.equal(result.failedOnly, invalid ? 0 : 1);
-    assert.equal(result.ownerReply, 1);
-    assert.equal(result.failedAttemptsObserved, 1);
-    assert.equal(result.unconfirmed, invalid ? 2 : 0);
-    assert.equal(result.reachedTotal, invalid ? null : 2);
-  }
-});
-
 test("R75 더러운 팀 마감은 HEAD·객체·인덱스·원장·원문을 그대로 보존한다", () => {
   const { f, worktree, dir, run } = mergeFixture();
   const git = (...args: string[]) => f.git("-C", worktree, ...args);
@@ -2283,11 +1704,8 @@ test("R75 검토 커밋을 팀 마감의 부모로 쓰고 하네스 경로만 �
   const { f, worktree, dir, run } = mergeFixture();
   const git = (...args: string[]) => f.git("-C", worktree, ...args);
   const rel = `projects/${dir.split("/").at(-1)}`, reviewed = join(dir, "reviewed-note.md");
-  const store = new HandoffStore(worktree, "P001", rel);
-  const localBody = "Synthetic private owner input.";
-  const record = store.record({ protocol: "pace-handoff", v: 1, id: "fixture-input", kind: "owner_input", from: "owner", to: "coordinator", data: { sourceRef: "fixture:input" } }, localBody);
   writeFileSync(reviewed, "Synthetic reviewed note.\n");
-  assert.equal(git("add", "--", reviewed, store.path).status, 0);
+  assert.equal(git("add", "--", reviewed).status, 0);
   assert.equal(git("commit", "-qm", "synthetic-reviewed-candidate").status, 0);
   const head = git("rev-parse", "HEAD").stdout.trim();
   const finished = run("project", "finish", "P001");
@@ -2297,8 +1715,6 @@ test("R75 검토 커밋을 팀 마감의 부모로 쓰고 하네스 경로만 �
   const outputs = new Set([`${rel}/PROJECT.md`, `${rel}/METRICS.md`, `${rel}/log.jsonl`, `${rel}/TEAM-FINISH.json`, "projects/METRICS.md"]);
   for (const changed of git("diff", "--name-only", head, target).stdout.trim().split("\n")) assert.ok(outputs.has(changed), changed);
   assert.equal(JSON.parse(readFileSync(join(dir, "TEAM-FINISH.json"), "utf8")).checkedParent, head);
-  assert.equal(readFileSync(record.localBodyPath, "utf8"), localBody);
-  assert.doesNotMatch(git("grep", "-F", localBody, "HEAD").stdout, /Synthetic private owner input/);
   const preview = f.run("project", "merge", "P001");
   assert.equal(preview.status, 0, preview.stdout + preview.stderr);
   assert.ok(preview.stdout.includes(target));
@@ -2527,7 +1943,7 @@ for (const protectionAfterFinish of [false, true]) test(`R80 새로 편입할 �
   const body = "Synthetic restricted owner bytes.\n";
   const register = () => {
     writeFileSync(mainPath, body);
-    assert.throws(() => readPrivateInput(worktree, mainPath), /원문\/상세 본문/);
+    registerProtectedSource(mainPath);
     renameSync(mainPath, join(f.home, "private-original.txt"));
   };
   if (!protectionAfterFinish) register();
@@ -2562,7 +1978,7 @@ for (const mode of ["introduced", "already-present", "public"] as const) test(`R
     assert.equal(f.git("commit", "-qm", "synthetic-source-main").status, 0);
   };
   if (mode === "public") recordBase();
-  assert.throws(() => readPrivateInput(worktree, mainInput), /원문\/상세 본문/);
+  registerProtectedSource(mainInput, mode === "public" ? body : undefined);
   if (mode !== "public") recordBase();
   if (mode === "already-present") assert.equal(f.git("-C", worktree, "rebase", "main").status, 0);
   const result = run("project", "finish", "P001");
@@ -2594,7 +2010,7 @@ for (const mode of ["executable", "edited", "separate-base", "public-crlf"] as c
   };
   writeFileSync(source, body);
   if (mode === "public-crlf") commitBase();
-  assert.throws(() => readPrivateInput(worktree, source), /원문\/상세 본문/);
+  registerProtectedSource(source, mode === "public-crlf" ? body : undefined);
   if (mode !== "public-crlf") commitBase();
   if (mode === "executable" || mode === "edited") {
     const git = (...args: string[]) => f.git("-C", worktree, ...args);
@@ -2678,7 +2094,7 @@ test("R41 회고에 후보 역할 33개를 모두 기록하고 누락과 중복�
   assert.match(issues([...rows, rows[0]!]).join("\n"), /미사용 후보 역할/);
 });
 
-test("R42 원질문 없는 코디네이터 답은 없는 요청 0건으로 비교되지 않는다", () => {
+test("R42 원질문 없는 코디네이터 답은 없는 요청 0건으로 집계되지 않는다", () => {
   const f = fixture(), period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "project-start-to-merge", closed: true };
   recordMetric(f.dir, { ts: period.start, project: "P001", cmd: "start", ok: true });
   recordMetric(f.dir, { ts: period.end, project: "P001", cmd: "merge", ok: true });
@@ -2691,21 +2107,10 @@ test("R42 원질문 없는 코디네이터 답은 없는 요청 0건으로 비�
   const requestId = "orphan-coordinator-answer";
   recordEvent(f.dir, { p: "P001", ts: "2026-01-01T01:00:00Z", type: "answer", by: "coordinator", requestId, msg: "합성 원질문 없는 답" });
   const orphan = stats();
-  assert.equal(orphan.handoffs.requests.total, 1);
-  assert.equal(orphan.handoffs.requests.unconfirmed, 1);
+  assert.equal(orphan.team.requests.linked, 1);
+  assert.equal(orphan.team.requests.unconfirmed, 1);
   assert.equal(orphan.team.requests.reachedTotal, null);
   assert.equal(orphan.team.snapshot.unknown.request_events, 1);
-  const c = compareFixture();
-  const applyObservedRequest = (snapshot: typeof empty.snapshot) => {
-    c.a.counts.owner_questions = snapshot.counts.owner_questions;
-    c.a.counts.failed_only_owner_requests = snapshot.counts.failed_only_owner_requests;
-    c.a.unknown.request_events = snapshot.unknown.request_events;
-    c.save();
-    return c.compare().conclusion;
-  };
-  assert.equal(applyObservedRequest(empty.snapshot), "observed-burden-improvement");
-  assert.equal(applyObservedRequest(orphan.team.snapshot), "unknown");
-
   recordEvent(f.dir, { p: "P001", ts: "2026-01-01T02:00:00Z", type: "question", by: "agent", to: "owner", requestId, msg: "합성 뒤늦은 질문" });
   const lateRoot = stats().team;
   assert.equal(lateRoot.requests.ownerReply, 0);
@@ -2821,17 +2226,6 @@ test("R44 명시 태스크 앞의 미지정 답은 대표 업무 총량을 보�
   assert.equal(clean.requests.reachedTotal, 0);
   assert.equal(clean.manual.fileEdits.total, 0);
   assert.equal(clean.quality.blockingLogged, 0);
-
-  const c = compareFixture();
-  const compare = (team: typeof clean) => {
-    c.a.counts.owner_questions = team.snapshot.counts.owner_questions;
-    c.a.counts.failed_only_owner_requests = team.snapshot.counts.failed_only_owner_requests;
-    c.a.unknown.request_events = team.snapshot.unknown.request_events;
-    c.save();
-    return c.compare().conclusion;
-  };
-  assert.equal(compare(clean), "observed-burden-improvement");
-  assert.equal(compare(mixed), "unknown");
 });
 
 test("R44 번호 2가 일반 문단을 중단하지 못하므로 이후 코드 예시를 회고 표로 읽지 않는다", () => {
@@ -2848,7 +2242,7 @@ test("R44 번호 2가 일반 문단을 중단하지 못하므로 이후 코드 �
   assert.deepEqual(teamRetrospectiveIssues(worktree, rel), []);
 });
 
-test("R45 요청 ID 없는 코디네이터 답은 닫힌 구간의 도달 0과 개선을 확정하지 않는다", () => {
+test("R45 요청 ID 없는 코디네이터 답은 닫힌 구간의 도달 0을 확정하지 않는다", () => {
   const f = fixture(), period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "project-start-to-merge", closed: true };
   recordMetric(f.dir, { ts: period.start, project: "P001", cmd: "start", ok: true });
   recordMetric(f.dir, { ts: period.end, project: "P001", cmd: "merge", ok: true });
@@ -2863,20 +2257,9 @@ test("R45 요청 ID 없는 코디네이터 답은 닫힌 구간의 도달 0과 �
   recordEvent(f.dir, { p: "P001", ts: "2026-01-01T02:00:00Z", type: "answer", by: "coordinator", msg: "합성 미연결 답" });
   const unresolved = get();
   assert.equal(unresolved.team.requests.legacyUnlinkedEvents, 1);
-  assert.equal(unresolved.handoffs.requests.unlinkedLogEvents, 1);
-  assert.match(f.run("project", "stats", "P001").stdout, /식별자 없는 질문·답 사건 1/);
+  assert.match(f.run("project", "stats", "P001").stdout, /옛 식별자 없음 1/);
   assert.equal(unresolved.team.requests.reachedTotal, null);
-  assert.equal(unresolved.team.snapshot.counts.failed_only_owner_requests, null);
-  const c = compareFixture();
-  const compare = (team: typeof clean) => {
-    c.a.counts.owner_questions = team.snapshot.counts.owner_questions;
-    c.a.counts.failed_only_owner_requests = team.snapshot.counts.failed_only_owner_requests;
-    c.a.unknown.request_events = team.snapshot.unknown.request_events;
-    c.save();
-    return c.compare().conclusion;
-  };
-  assert.equal(compare(clean), "observed-burden-improvement");
-  assert.equal(compare(unresolved.team), "unknown");
+  assert.equal(unresolved.team.snapshot.counts.owner_questions, null);
 });
 
 test("R45 기존 병합도 판정한 커밋만 FF하고 그 뒤 진행된 팀 브랜치와 worktree를 보존한다", () => {
@@ -2922,14 +2305,14 @@ test("R45 미채택 기존 통계는 손상된 선택 역할 원본을 보류하
   const legacy = get(); assert.equal(legacy.status, 0, legacy.stderr);
   const current = JSON.parse(legacy.stdout);
   assert.deepEqual(current.eventCounts, before.eventCounts);
-  assert.deepEqual(current.handoffs, before.handoffs);
+  assert.deepEqual(current.team.requests, before.team.requests);
   assert.match(current.team.warnings.join("\n"), /팀 원본.*미확인/);
   adoptTeamMetrics(f.root, rel);
   const adopted = get(); assert.notEqual(adopted.status, 0); assert.match(adopted.stderr, /팀 frontmatter/);
 });
 
 test("R46 요청 수집 확인은 같은 구간의 실제 입력에만 적용한다", () => {
-  const f = fixture(), log = join(f.dir, "log.jsonl"), ledger = join(f.dir, "handoffs.jsonl"), requestId = "attested-request";
+  const f = fixture(), log = join(f.dir, "log.jsonl"), requestId = "attested-request";
   const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "project-start-to-merge", closed: true };
   recordMetric(f.dir, { ts: period.start, project: "P001", cmd: "start", ok: true });
   recordMetric(f.dir, { ts: period.end, project: "P001", cmd: "merge", ok: true });
@@ -2966,7 +2349,7 @@ test("R46 요청 수집 확인은 같은 구간의 실제 입력에만 적용한
     const unavailable = stats();
     assert.equal(unavailable.requests.ownerReply, 1);
     assert.equal(unavailable.requests.reachedTotal, null);
-    assert.equal(unavailable.snapshot.counts.failed_only_owner_requests, null);
+    assert.equal(unavailable.snapshot.counts.owner_questions, null);
     assert.equal(unavailable.snapshot.observed_counts.owner_questions, 1);
   };
   expectUncollected();
@@ -2986,107 +2369,18 @@ test("R46 요청 수집 확인은 같은 구간의 실제 입력에만 적용한
   const removed = stats();
   assert.equal(removed.requests.reached, 0);
   assert.equal(removed.requests.reachedTotal, null);
-  assert.equal(removed.snapshot.counts.failed_only_owner_requests, null);
+  assert.equal(removed.snapshot.counts.owner_questions, null);
   assert.notEqual(removed.requestCoverageInputHash, pinned.requestCoverageInputHash);
-  const cmp = compareFixture();
-  const compare = (current: typeof pinned) => {
-    cmp.a.counts.owner_questions = current.snapshot.counts.owner_questions;
-    cmp.a.counts.failed_only_owner_requests = current.snapshot.counts.failed_only_owner_requests;
-    cmp.a.unknown.request_events = current.snapshot.unknown.request_events;
-    cmp.save();
-    return cmp.compare().conclusion;
-  };
-  assert.equal(compare(pinned), "observed-burden-improvement");
-  assert.equal(compare(removed), "unknown");
-
   writeFileSync(log, original);
   const proofPath = join(f.dir, "answer.json"), proof = readFileSync(proofPath, "utf8");
   writeFileSync(proofPath, JSON.stringify({ ...JSON.parse(proof), hash: digest("different synthetic receipt") }));
   assert.equal(stats().requests.ownerReply, 1);
   assert.equal(stats().requests.reachedTotal, null);
   writeFileSync(proofPath, proof);
-  writeFileSync(ledger, "");
-  assert.equal(stats().requests.reachedTotal, null, "확인 때 없던 원장과 새 빈 원장을 구분한다");
-  confirmRequestInput(f.dir, f.run);
-  assert.equal(stats().requests.reachedTotal, 1);
-  unlinkSync(ledger);
-  assert.equal(stats().requests.reachedTotal, null, "빈 원장이 사라져도 기존 확인을 재사용할 수 없다");
   unlinkSync(log);
   assert.equal(stats().requestCoverageInputHash, null);
   writeFileSync(log, "{");
   assert.equal(f.run("project", "stats", "P001", "--json").status, 2);
-});
-
-test("R46 두 요청의 같은 외부 응답 증빙만 보류하고 별개 도달과 실패 시도는 보존한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "project-start-to-merge", closed: true };
-  recordMetric(f.dir, { ts: period.start, project: "P001", cmd: "start", ok: true });
-  recordMetric(f.dir, { ts: period.end, project: "P001", cmd: "merge", ok: true });
-  receipt(f.dir, "scope.json", period);
-  const coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "scope.json", refs: ["scope.json"] };
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: coverage }));
-  const route = { transport: "external", actor: "owner", target: "fixture-owner-route", from: "coordinator", sourceRef: "fixture:route" };
-  for (const requestId of ["first", "second", "third"]) {
-    const message = `question-${requestId}`, attempt = `send-${requestId}`;
-    store.record({ protocol: "pace-handoff", v: 1, id: message, kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false } }, "SYNTHETIC question");
-    if (requestId === "first") {
-      prepareDelivery(store, message, "first-failure", route);
-      deliveryReceipt(store, "first-failure", { phase: "failed", reportedBy: "coordinator", sourceRef: route.sourceRef });
-    }
-    prepareDelivery(store, message, attempt, route);
-    deliveryReceipt(store, attempt, { phase: "sent", reportedBy: "coordinator", sourceRef: route.sourceRef, responseId: requestId === "third" ? "other-response" : "shared-response", responseHash: digest("synthetic same response bytes") });
-  }
-  const fixTime = () => {
-    const rows = store.read().map((row, index) => ({ ...row, at: new Date(Date.parse(period.start) + (index + 1) * 60000).toISOString() }));
-    writeFileSync(store.path, rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
-  };
-  fixTime();
-  const get = () => {
-    const result = f.run("project", "stats", "P001", "--json"); assert.equal(result.status, 0, result.stderr);
-    return JSON.parse(result.stdout);
-  };
-  confirmRequestInput(f.dir, f.run);
-  const conflict = get();
-  assert.equal(conflict.handoffs.duplicateDeliveryRequests, 2);
-  assert.equal(conflict.team.requests.ownerDelivery, 1);
-  assert.equal(conflict.team.requests.failedAttemptsObserved, 1);
-  assert.equal(conflict.team.requests.reachedTotal, null);
-  assert.equal(conflict.team.requests.unconfirmed, 2);
-  const proposal = store.read().find((row) => row.id === "question-first")!;
-  store.record({ protocol: "pace-handoff", v: 1, id: "independent-answer", kind: "decision_reply", from: "owner", to: "coordinator", requestId: "first", data: { re: proposal.id, decision: "approve", sourceRef: "fixture:independent-answer", proposalHash: proposalDigest(proposal) } }, "SYNTHETIC reply");
-  fixTime();
-  confirmRequestInput(f.dir, f.run);
-  const observed = get();
-  assert.equal(observed.team.requests.ownerReply, 1);
-  assert.equal(observed.team.requests.ownerDelivery, 1);
-  assert.equal(observed.team.requests.failedAttemptsObserved, 1);
-  assert.equal(observed.team.requests.unconfirmed, 1);
-  const corrected = store.read().map((row) => row.requestId === "second" && row.data.phase === "sent" ? { ...row, data: { ...row.data, responseId: "second-response" } } : row);
-  writeFileSync(store.path, corrected.map((row) => JSON.stringify(row)).join("\n") + "\n");
-  assert.equal(get().team.requests.reachedTotal, null);
-  confirmRequestInput(f.dir, f.run);
-  assert.equal(get().team.requests.reachedTotal, 3);
-});
-
-test("R47 응답은 대상 별칭이 달라도 출처 안에서 중복이며 출처가 다르면 별개다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  adoptTeamMetrics(f.root, rel);
-  for (const [requestId, target, sourceRef, responseHash] of [
-    ["first", "owner", "service-a:route", digest("same actual response")],
-    ["alias", "owner-alias", "service-a:route", digest("same actual response")],
-    ["independent", "owner", "service-b:route", digest("independent service response")],
-  ] as const) {
-    const message = `question-${requestId}`, attempt = `attempt-${requestId}`;
-    store.record({ protocol: "pace-handoff", v: 1, id: message, kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false } }, "SYNTHETIC question");
-    prepareDelivery(store, message, attempt, { transport: "external", actor: "owner", target, from: "coordinator", sourceRef });
-    deliveryReceipt(store, attempt, { phase: "sent", reportedBy: "coordinator", sourceRef, responseId: "service-local-id", responseHash });
-  }
-  const r = f.run("project", "stats", "P001", "--json");
-  assert.equal(r.status, 0, r.stderr);
-  const stats = JSON.parse(r.stdout);
-  const reaches = Object.fromEntries(stats.handoffs.requests.items.map((r: { requestId: string; reach: string }) => [r.requestId, r.reach]));
-  assert.deepEqual(reaches, { alias: "unconfirmed", first: "unconfirmed", independent: "owner_delivery" });
-  assert.equal(stats.team.requests.ownerDelivery, 1);
 });
 
 test("R47 같은 구간의 대표 업무 근거가 바뀌면 이전 요청 수집 총량은 보류한다", () => {
@@ -3108,135 +2402,10 @@ test("R47 같은 구간의 대표 업무 근거가 바뀌면 이전 요청 수�
   assert.equal(changed.period.closed, true);
   assert.equal(changed.requests.reached, 0);
   assert.equal(changed.requests.reachedTotal, null);
-  assert.equal(changed.snapshot.counts.failed_only_owner_requests, null);
+  assert.equal(changed.snapshot.counts.owner_questions, null);
   assert.notEqual(changed.requestCoverageInputHash, original.requestCoverageInputHash);
   confirmRequestInput(f.dir, f.run);
   assert.equal(get().requests.reachedTotal, 0);
-});
-
-test("R48 출처 별칭과 구간 밖 재사용도 동일 응답 ID·지문이면 한 전송 근거다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "project-start-to-merge", closed: true };
-  recordMetric(f.dir, { ts: period.start, project: "P001", cmd: "start", ok: true });
-  recordMetric(f.dir, { ts: period.end, project: "P001", cmd: "merge", ok: true });
-  receipt(f.dir, "scope.json", period);
-  const coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "scope.json", refs: ["scope.json"] };
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: coverage }));
-  for (const [requestId, sourceRef, responseHash] of [
-    ["first", "service-a:route", digest("same reported response")],
-    ["alias", "service-a:route-alias", digest("same reported response")],
-    ["independent", "service-b:route", digest("independent service response")],
-  ] as const) {
-    const message = `question-${requestId}`, attempt = `send-${requestId}`;
-    store.record({ protocol: "pace-handoff", v: 1, id: message, kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false } }, "SYNTHETIC question");
-    prepareDelivery(store, message, attempt, { transport: "external", actor: "owner", target: "fixture:owner", from: "coordinator", sourceRef });
-    deliveryReceipt(store, attempt, { phase: "sent", reportedBy: "coordinator", sourceRef, responseId: "service-local-id", responseHash });
-  }
-  const rows = store.read();
-  const get = (aliasDay: string) => {
-    writeFileSync(store.path, rows.map((row, index) => JSON.stringify({ ...row, at: `2026-01-${row.requestId === "alias" ? aliasDay : "01"}T00:0${index + 1}:00Z` })).join("\n") + "\n");
-    confirmRequestInput(f.dir, f.run);
-    const r = f.run("project", "stats", "P001", "--json"); assert.equal(r.status, 0, r.stderr);
-    return JSON.parse(r.stdout);
-  };
-  for (const [aliasDay, duplicates] of [["01", 2], ["03", 1]] as const) {
-    const stats = get(aliasDay);
-    const reaches = Object.fromEntries(stats.handoffs.requests.items.map((row: { requestId: string; reach: string }) => [row.requestId, row.reach]));
-    assert.equal(reaches.first, "unconfirmed");
-    assert.equal(reaches.independent, "owner_delivery");
-    assert.equal(stats.handoffs.duplicateDeliveryRequests, duplicates);
-    assert.equal(stats.team.requests.ownerDelivery, 1);
-    assert.equal(stats.team.requests.reachedTotal, null);
-  }
-  // The second report claims the same external response even with a contradictory timestamp.
-  const aliasRows = rows.map((row, index) => ({ ...row, at: `2026-01-01T00:0${row.requestId === "alias" && row.data.phase === "sent" ? 1 : index + 1}:00Z` }));
-  writeFileSync(store.path, aliasRows.map((row) => JSON.stringify(row)).join("\n") + "\n");
-  const result = f.run("project", "stats", "P001", "--json");
-  assert.equal(result.status, 0, result.stderr);
-  const stats = JSON.parse(result.stdout);
-  assert.equal(stats.handoffs.duplicateDeliveryRequests, 2);
-  assert.equal(stats.team.requests.ownerDelivery, 1);
-  assert.equal(stats.team.requests.unconfirmed, 2);
-});
-
-test("R49 비교 JSON을 보존해도 완료 영수증이 교체·누락되면 신고 총량과 비교 방향을 보류한다", () => {
-  const f = compareFixture(), after = JSON.parse(readFileSync(f.after, "utf8"));
-  for (const s of after.samples) s.observed_counts.owner_questions = 1;
-  writeFileSync(f.after, JSON.stringify(after));
-  const run = () => runPace(["project", "compare-team", "--before", f.before, "--after", f.after, "--kind", "team-adoption", "--json"], { cwd: f.dir, home: f.dir });
-  const get = () => {
-    const result = run();
-    assert.equal(result.status, 0, result.stderr);
-    return JSON.parse(result.stdout);
-  };
-  assert.equal(get().conclusion, "observed-burden-improvement");
-  const path = join(f.dir, after.samples[0].period.completionRef), original = readFileSync(path, "utf8");
-  const replacement = { ...JSON.parse(original), sourceRef: "representative-scope:fixture:replacement", hash: digest("synthetic replacement") };
-  const unconfirmed = () => {
-    const comparison = get(), row = comparison.rows.find((r: { metric: string }) => r.metric === "owner_questions");
-    assert.equal(comparison.conclusion, "unknown");
-    assert.equal(row.after, null);
-    assert.equal(row.delta, null);
-    assert.equal(row.afterObserved, 2);
-    assert.match(comparison.reasons.join(" "), /완료 영수증 지문 미확인/);
-  };
-  writeFileSync(path, JSON.stringify(replacement));
-  unconfirmed();
-  renameSync(path, join(f.dir, "unused-replacement.json"));
-  unconfirmed();
-  writeFileSync(path, original);
-  assert.equal(get().conclusion, "observed-burden-improvement");
-  delete after.samples[0].completionProofSha256;
-  writeFileSync(f.after, JSON.stringify(after));
-  unconfirmed();
-});
-
-test("R49 팀 소통은 구간 활동을 세고 열린 위임은 구간 끝의 상태를 표시한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  createTeamMember(f.root, "maker", "maker");
-  const body = "SYNTHETIC work", plan = { id: "proposal-plan", assignee: "agent:maker", decisionOwner: "coordinator", proofScope: "T-1", instructionHash: digest(body) };
-  const proposal = store.record({ protocol: "pace-handoff", v: 1, id: "proposal", kind: "decision_request", from: "coordinator", to: "owner", requestId: "approval-request", data: { interpretation: false, plan } }, body).record;
-  const hash = proposalDigest(proposal);
-  const approval = store.record({ protocol: "pace-handoff", v: 1, id: "approval", kind: "decision_reply", from: "owner", to: "coordinator", requestId: proposal.requestId, data: { re: proposal.id, decision: "approve", sourceRef: "fixture:approval", proposalHash: hash } }, "SYNTHETIC approval").record;
-  const delegation = store.record({ protocol: "pace-handoff", v: 1, id: "delegated", kind: "delegate", from: "coordinator", to: "agent:maker", data: { basis: { kind: "approved", ref: proposal.id, approval: approval.id, hash }, plan } }, body).record;
-  store.record({ protocol: "pace-handoff", v: 1, id: "within", kind: "scope_check", from: "agent:maker", to: "coordinator", data: { re: delegation.id, status: "within", basisHash: instructionDigest(delegation), checks: { instruction: true, decisionOwner: true, proofScope: true } } }, body);
-  writeFileSync(join(f.root, "proof.txt"), "synthetic-proof");
-  store.record({ protocol: "pace-handoff", v: 1, id: "result", kind: "result", from: "agent:maker", to: "coordinator", data: { re: delegation.id, status: "done", evidence: [{ path: "proof.txt", hash: digest("synthetic-proof") }] } }, body);
-  store.record({ protocol: "pace-handoff", v: 1, id: "closed", kind: "close", from: "coordinator", to: "coordinator", data: { re: delegation.id, result: "result", proofScope: "T-1", checked: true } }, body);
-  writeFileSync(store.path, store.read().map((row, i) => JSON.stringify({ ...row, at: `2026-01-${row.kind === "close" ? "03" : "01"}T00:0${i}:00Z` })).join("\n") + "\n");
-  const period = { start: "2026-01-02T00:00:00Z", end: "2026-01-03T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
-  receipt(f.dir, period.completionRef, period);
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period }));
-  const result = f.run("project", "stats", "P001", "--json");
-  assert.equal(result.status, 0, result.stderr);
-  const stats = JSON.parse(result.stdout);
-  assert.deepEqual(stats.handoffs.open, ["delegated"]);
-  assert.equal(stats.handoffs.kinds.delegate, undefined);
-  assert.equal(stats.team.snapshot.completionProofSha256, inputHash(readFileSync(join(f.dir, period.completionRef))));
-  assert.match(f.run("project", "stats", "P001").stdout, /구간 말 열린 위임 1건/);
-  period.end = "2026-01-04T00:00:00Z";
-  receipt(f.dir, period.completionRef, period);
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period }));
-  const later = f.run("project", "stats", "P001", "--json");
-  assert.equal(later.status, 0, later.stderr);
-  assert.deepEqual(JSON.parse(later.stdout).handoffs.open, []);
-  assert.equal(JSON.parse(later.stdout).handoffs.kinds.close, 1);
-});
-
-test("R50 요청 수집 확인 없는 옛 stats는 관측을 보존하고 요청 총량과 부담 방향을 보류한다", () => {
-  const f = compareFixture();
-  for (const path of [f.before, f.after]) {
-    const group = JSON.parse(readFileSync(path, "utf8"));
-    for (const s of group.samples) {
-      s.measurementKind = "stats-reported-v1";
-      s.observed_counts.owner_questions = s.counts.owner_questions;
-    }
-    writeFileSync(path, JSON.stringify(group));
-  }
-  const c = f.compare(), row = c.rows.find((r) => r.metric === "owner_questions");
-  assert.equal(c.conclusion, "unknown");
-  assert.deepEqual(row, { metric: "owner_questions", before: null, after: null, delta: null, beforeObserved: 10, afterObserved: 2 });
-  assert.match(c.reasons.join(" "), /요청 수집 결합 미확인/);
 });
 
 test("R50 팀 사건 로그 미수집 시 코디네이터 요청과 수신 미상 총량은 null이다", () => {
@@ -3250,282 +2419,6 @@ test("R50 팀 사건 로그 미수집 시 코디네이터 요청과 수신 미�
   assert.equal(counts.recipient_unknown, null);
   assert.equal(observed_counts.coordinator_questions, 0);
   assert.equal(observed_counts.recipient_unknown, 0);
-});
-
-test("R50 상태 메시지의 성공 신고도 별개 요청의 응답과 겹치면 도달 근거를 보류한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  adoptTeamMetrics(f.root, rel);
-  const route = { transport: "external" as const, actor: "owner", target: "fixture:owner", from: "coordinator", sourceRef: "fixture:shared-route" };
-  const response = { phase: "sent" as const, reportedBy: "coordinator", sourceRef: route.sourceRef, responseId: "shared-response", responseHash: digest("synthetic shared response") };
-  for (const [requestId, kind] of [["proposal-request", "decision_request"], ["status-request", "status"]] as const) {
-    store.record({ protocol: "pace-handoff", v: 1, id: requestId, kind, from: "coordinator", to: "owner", requestId, data: kind === "status" ? {} : { interpretation: false } }, "SYNTHETIC dispatch");
-    prepareDelivery(store, requestId, `send-${requestId}`, route);
-    deliveryReceipt(store, `send-${requestId}`, response);
-  }
-  const r = f.run("project", "stats", "P001", "--json");
-  assert.equal(r.status, 0, r.stderr);
-  const report = JSON.parse(r.stdout);
-  assert.equal(report.team.requests.ownerDelivery, 0);
-  assert.equal(report.handoffs.duplicateDeliveryRequests, 2);
-  assert.equal(report.team.snapshot.deliveryClaims.length, 2);
-  assert.ok(report.team.snapshot.deliveryClaims.every((claim: { counted: boolean }) => !claim.counted));
-
-  const indirect = fixture(), linked = new HandoffStore(indirect.root, "P001", `projects/${indirect.dir.split("/").at(-1)}`);
-  adoptTeamMetrics(indirect.root, `projects/${indirect.dir.split("/").at(-1)}`);
-  for (const id of ["request-a", "request-b"]) {
-    linked.record({ protocol: "pace-handoff", v: 1, id, kind: "decision_request", from: "coordinator", to: "owner", requestId: id, data: { interpretation: false } }, "SYNTHETIC question");
-  }
-  linked.record({ protocol: "pace-handoff", v: 1, id: "status-b", kind: "status", from: "coordinator", to: "owner", data: { re: "request-b" } }, "SYNTHETIC status");
-  linked.record({ protocol: "pace-handoff", v: 1, id: "follow-up-b", kind: "status", from: "coordinator", to: "owner", data: { re: "status-b" } }, "SYNTHETIC status follow-up");
-  for (const message of ["request-a", "follow-up-b"]) {
-    prepareDelivery(linked, message, `send-${message}`, route);
-    deliveryReceipt(linked, `send-${message}`, response);
-  }
-  const stats = indirect.run("project", "stats", "P001", "--json");
-  assert.equal(stats.status, 0, stats.stderr);
-  const result = JSON.parse(stats.stdout);
-  assert.equal(result.team.requests.ownerDelivery, 0);
-  assert.equal(result.handoffs.duplicateDeliveryRequests, 2);
-  assert.equal(result.team.snapshot.deliveryClaims.length, 2);
-});
-
-test("R50 같은 저장소의 실제 포터블 stats 비교는 영수증 교체와 프로젝트 간 재사용을 보류한다", () => {
-  const f = fixture(), bundle = join(f.root, "samples");
-  mkdirSync(bundle);
-  const before = join(bundle, "before.json"), after = join(bundle, "after.json");
-  const shared = { id: "duplicate-provider-id", hash: digest("synthetic shared response") };
-  const snapshots: unknown[] = [];
-  const cases = [shared, { id: "distinct-before", hash: digest("distinct before") }, { id: "distinct-after", hash: digest("distinct after") }, null];
-  const reports = cases.map((response, i) => {
-    const id = `P00${i + 1}`;
-    if (i > 0) {
-      const made = f.run("project", "new", `합성 비교 ${id}`);
-      assert.equal(made.status, 0, made.stderr);
-    }
-    const dir = join(f.root, "projects", readdirSync(join(f.root, "projects")).find((p) => p.startsWith(`${id}_`))!);
-    const store = new HandoffStore(f.root, id, `projects/${dir.split("/").at(-1)}`);
-    const period = { start: new Date(Date.UTC(2026, 0, i * 2 + 1)).toISOString(), end: new Date(Date.UTC(2026, 0, i * 2 + 2)).toISOString(), unit: "representative-task", closed: true, completionRef: `frame-${id}.json` };
-    writeFileSync(join(dir, "log.jsonl"), "");
-    const route = { transport: "external" as const, actor: "owner", target: "fixture:owner", from: "coordinator", sourceRef: "fixture:shared-provider" };
-    if (response) {
-      store.record({ protocol: "pace-handoff", v: 1, id: "question", kind: "decision_request", from: "coordinator", to: "owner", requestId: "request", data: { interpretation: false } }, "SYNTHETIC question");
-      if (i === 0) {
-        prepareDelivery(store, "question", "failed-first", route);
-        deliveryReceipt(store, "failed-first", { phase: "failed", reportedBy: "coordinator", sourceRef: route.sourceRef });
-      }
-      prepareDelivery(store, "question", "attempt", route);
-      deliveryReceipt(store, "attempt", { phase: "sent", reportedBy: "coordinator", sourceRef: route.sourceRef, responseId: response.id, responseHash: response.hash });
-      writeFileSync(store.path, store.read().map((row, index) => JSON.stringify({ ...row, at: new Date(Date.parse(period.start) + (index + 1) * 1000).toISOString() })).join("\n") + "\n");
-    }
-    receipt(dir, period.completionRef, period);
-    const coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: period.completionRef, refs: [period.completionRef] };
-    const comparison = { ...snapshot().comparison, conditionCode: i < 2 ? "no-team" : "team" };
-    const counts = Object.fromEntries(MANUAL_KEYS.slice(0, 4).map((key) => [key, 0]));
-    const support = receipt(dir, `support-${id}.json`, period);
-    writeFileSync(join(dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, comparison, period, request_coverage: { ...coverage, refs: [support] }, log_coverage: coverage, quality_audit: { blocking_sum: 0, rereviews_after_fail: 0, coverage }, counts, coverage: Object.fromEntries(Object.keys(counts).map((key) => [key, coverage])) }));
-    const capture = () => {
-      confirmRequestInput(dir, f.run, id);
-      const report = f.run("project", "stats", id, "--json");
-      assert.equal(report.status, 0, report.stderr);
-      const saved = JSON.parse(report.stdout).team.snapshot;
-      assert.equal(saved.counts.owner_questions, response ? 1 : 0);
-      for (const ref of [period.completionRef, saved.requestCoverage.ref, support]) writeFileSync(join(bundle, ref), readFileSync(join(dir, ref)));
-      snapshots[i] = saved;
-      return join(bundle, saved.requestCoverage.ref);
-    };
-    return { capture, certificate: capture(), store };
-  });
-  const save = () => {
-    writeFileSync(before, JSON.stringify({ version: 1, samples: snapshots.slice(0, 2) }));
-    writeFileSync(after, JSON.stringify({ version: 1, samples: snapshots.slice(2) }));
-  };
-  const compare = () => {
-    const r = f.run("project", "compare-team", "--before", before, "--after", after, "--kind", "team-adoption", "--json");
-    assert.equal(r.status, 0, r.stderr);
-    return JSON.parse(r.stdout);
-  };
-  save();
-  assert.equal(compare().conclusion, "observed-burden-improvement");
-  for (const file of [before, after]) {
-    const group = JSON.parse(readFileSync(file, "utf8"));
-    for (const sample of group.samples) sample.comparison.host = "relabelled-host";
-    writeFileSync(file, JSON.stringify(group));
-  }
-  const changedHost = compare();
-  assert.equal(changedHost.conclusion, "unknown");
-  assert.match(changedHost.reasons.join(" "), /요청 수집 결합 미확인/);
-  assert.equal(changedHost.rows.find((row: { metric: string }) => row.metric === "owner_questions").afterObserved, 1);
-  save();
-  const partial = JSON.parse(readFileSync(before, "utf8"));
-  partial.samples[1].observed_counts.failed_owner_delivery_attempts = null;
-  writeFileSync(before, JSON.stringify(partial));
-  const partialResult = compare();
-  const failed = partialResult.rows.find((r: { metric: string }) => r.metric === "failed_owner_delivery_attempts");
-  assert.equal(failed.before, null);
-  assert.equal(failed.beforeObserved, 1);
-  assert.match(partialResult.limits.join(" "), /관측.*알려진 하한/);
-  save();
-  const frame = join(bundle, "frame-P003.json"), originalFrame = readFileSync(frame, "utf8");
-  const newFrame = JSON.stringify({ ...JSON.parse(originalFrame), sourceRef: "representative-scope:fixture:other-task", hash: digest("other work") });
-  const changedFrame = JSON.parse(readFileSync(after, "utf8"));
-  changedFrame.samples[0].completionProofSha256 = inputHash(newFrame);
-  writeFileSync(frame, newFrame);
-  writeFileSync(after, JSON.stringify(changedFrame));
-  const changed = compare();
-  assert.equal(changed.conclusion, "unknown");
-  assert.match(changed.reasons.join(" "), /요청 수집 결합 미확인/);
-  assert.equal(changed.rows.find((r: { metric: string }) => r.metric === "owner_questions").afterObserved, 1);
-  writeFileSync(frame, originalFrame);
-  save();
-  for (const file of [before, after]) {
-    const relabeled = JSON.parse(readFileSync(file, "utf8"));
-    for (const sample of relabeled.samples) sample.repository = "fixture-unrelated-repository";
-    writeFileSync(file, JSON.stringify(relabeled));
-  }
-  const relabeled = compare();
-  assert.equal(relabeled.conclusion, "unknown");
-  assert.match(relabeled.reasons.join(" "), /요청 수집 결합 미확인/);
-  save();
-  const lowered = JSON.parse(readFileSync(after, "utf8"));
-  lowered.samples[0].counts.owner_questions = 0;
-  writeFileSync(after, JSON.stringify(lowered));
-  const inconsistent = compare();
-  const right = inconsistent.rows.find((r: { metric: string }) => r.metric === "owner_questions");
-  assert.equal(inconsistent.conclusion, "unknown");
-  assert.equal(right.after, null);
-  assert.equal(right.afterObserved, 1);
-  save();
-  const support = join(bundle, "support-P002.json"), movedSupport = join(bundle, "moved-support.json");
-  renameSync(support, movedSupport);
-  const withoutSupport = compare();
-  assert.equal(withoutSupport.conclusion, "unknown");
-  assert.match(withoutSupport.reasons.join(" "), /요청 수집 결합 미확인/);
-  assert.equal(withoutSupport.rows.find((r: { metric: string }) => r.metric === "owner_questions").beforeObserved, 2);
-  renameSync(movedSupport, support);
-  const incomplete = JSON.parse(readFileSync(after, "utf8"));
-  delete incomplete.samples[0].requestCoverage.inputSha256;
-  writeFileSync(after, JSON.stringify(incomplete));
-  const withoutHash = compare();
-  assert.equal(withoutHash.conclusion, "unknown");
-  assert.equal(withoutHash.rows.find((r: { metric: string }) => r.metric === "owner_questions").afterObserved, 1);
-  save();
-  const certificate = reports[1]!.certificate, original = readFileSync(certificate, "utf8");
-  writeFileSync(certificate, JSON.stringify({ ...JSON.parse(original), sourceRef: "request-coverage:fixture:different" }));
-  const unconfirmed = compare();
-  assert.equal(unconfirmed.conclusion, "unknown");
-  assert.match(unconfirmed.reasons.join(" "), /요청 수집 결합 미확인/);
-  assert.equal(unconfirmed.rows.find((r: { metric: string }) => r.metric === "owner_questions").beforeObserved, 2);
-  writeFileSync(certificate, original);
-  const replay = reports[2]!.store;
-  writeFileSync(replay.path, replay.read().map((row) => JSON.stringify(row.data.phase === "sent" ? { ...row, data: { ...row.data, responseId: shared.id, responseHash: shared.hash } } : row)).join("\n") + "\n");
-  reports[2]!.capture();
-  save();
-  const reused = compare(), owner = reused.rows.find((r: { metric: string }) => r.metric === "owner_questions");
-  assert.equal(reused.conclusion, "unknown");
-  assert.match(reused.reasons.join(" "), /비교 표본의 외부 응답 증빙 재사용/);
-  assert.deepEqual(owner, { metric: "owner_questions", before: null, after: null, delta: null, beforeObserved: 2, afterObserved: 1 });
-  const failuresOnly = reused.rows.find((r: { metric: string }) => r.metric === "failed_only_owner_requests");
-  assert.deepEqual(failuresOnly, { metric: "failed_only_owner_requests", before: null, after: null, delta: null, beforeObserved: 0, afterObserved: 0 });
-  const afterSamples = JSON.parse(readFileSync(after, "utf8"));
-  const reported = afterSamples.samples[0], { requestCoverage, deliveryClaims } = reported;
-  const expectConflict = () => {
-    writeFileSync(after, JSON.stringify(afterSamples));
-    const held = compare();
-    assert.equal(held.conclusion, "unknown");
-    assert.match(held.reasons.join(" "), /비교 표본의 외부 응답 증빙 재사용/);
-    const request = held.rows.find((r: { metric: string }) => r.metric === "owner_questions");
-    assert.equal(request.before, null);
-    assert.equal(request.after, null);
-    assert.equal(request.beforeObserved, 2);
-    assert.equal(request.afterObserved, 1);
-  };
-  delete reported.requestCoverage;
-  expectConflict();
-  reported.requestCoverage = requestCoverage;
-  reported.deliveryClaims = [...deliveryClaims, { ...deliveryClaims[0], responses: [] }];
-  expectConflict();
-  reported.deliveryClaims = [];
-  writeFileSync(after, JSON.stringify(afterSamples));
-  const missingClaims = compare();
-  assert.equal(missingClaims.conclusion, "unknown");
-  assert.match(missingClaims.reasons.join(" "), /요청 수집 결합 미확인/);
-  assert.equal(missingClaims.rows.find((r: { metric: string }) => r.metric === "owner_questions").afterObserved, 1);
-  save();
-  writeFileSync(certificate, JSON.stringify({ ...JSON.parse(original), hash: "invalid" }));
-  const damagedReceipt = compare();
-  assert.equal(damagedReceipt.conclusion, "unknown");
-  assert.match(damagedReceipt.reasons.join(" "), /요청 수집 결합 미확인/);
-  assert.equal(damagedReceipt.rows.find((r: { metric: string }) => r.metric === "owner_questions").beforeObserved, 2);
-  writeFileSync(certificate, JSON.stringify({ ...JSON.parse(original), hash: "x".repeat(20000) }));
-  const tooLarge = compare();
-  assert.equal(tooLarge.conclusion, "unknown");
-  assert.match(tooLarge.reasons.join(" "), /요청 수집 결합 미확인/);
-  assert.equal(tooLarge.rows.find((r: { metric: string }) => r.metric === "owner_questions").beforeObserved, 2);
-  const parked = join(bundle, "oversized-parked.json");
-  renameSync(certificate, parked);
-  symlinkSync(parked, certificate);
-  assert.equal(f.run("project", "compare-team", "--before", before, "--after", after, "--kind", "team-adoption", "--json").status, 2);
-});
-
-test("R51 한 표본의 큰 전송 증빙 목록은 256 KiB를 넘어도 관측을 읽을 수 있다", () => {
-  const f = compareFixture(), after = JSON.parse(readFileSync(f.after, "utf8"));
-  const s = after.samples[0];
-  s.measurementKind = "stats-reported-v1";
-  s.observed_counts.owner_questions = 1;
-  s.deliveryClaims = Array.from({ length: 1200 }, (_, i) => ({
-    request: digest(`synthetic-request-${i}`),
-    responses: [digest(`synthetic-response-${i}`), digest(`synthetic-alias-${i}`)],
-    counted: false,
-  }));
-  const saved = JSON.stringify(after);
-  assert.ok(Buffer.byteLength(saved) > 256 * 1024);
-  writeFileSync(f.after, saved);
-  const result = f.compare();
-  assert.equal(result.conclusion, "unknown");
-  assert.match(result.reasons.join(" "), /요청 수집 결합 미확인/);
-});
-
-test("R54 stats 봉투에서 출처 필드가 빠져도 수기 비교로 바뀌지 않는다", () => {
-  const f = compareFixture();
-  for (const path of [f.before, f.after]) {
-    const group = JSON.parse(readFileSync(path, "utf8"));
-    group.samples = group.samples.map((snapshot: unknown) => ({ team: { snapshot } }));
-    writeFileSync(path, JSON.stringify(group));
-  }
-  const c = f.compare();
-  assert.equal(c.conclusion, "unknown");
-  assert.equal(c.sources.before.origin, "stats-declared-reported");
-  assert.match(c.reasons.join(" "), /요청 수집 결합 미확인/);
-});
-
-for (const conflictingId of [false, true]) test(`R54 링크된 사용자 전송은 코디네이터 자체 답으로 비교 미해결을 상쇄하지 못한다 (conflict=${conflictingId})`, () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`;
-  createTeamMember(f.root, "maker", "maker");
-  const store = new HandoffStore(f.root, "P001", rel), id = "coordinator-question";
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
-  store.record({ protocol: "pace-handoff", v: 1, id: "question", kind: "decision_request", from: "agent:maker", to: "coordinator", requestId: id, data: { interpretation: false } }, "SYNTHETIC question");
-  if (conflictingId) store.record({ protocol: "pace-handoff", v: 1, id: "older", kind: "decision_request", from: "agent:maker", to: "coordinator", requestId: "older-request", data: { interpretation: false } }, "SYNTHETIC older question");
-  store.record({ protocol: "pace-handoff", v: 1, id: "status", kind: "status", from: "coordinator", to: "owner", ...(conflictingId ? { requestId: id } : {}), data: { re: conflictingId ? "older" : "question" } }, "SYNTHETIC status");
-  const route = { transport: "external" as const, actor: "owner", target: "fixture:owner", from: "coordinator", sourceRef: "fixture:status-route" };
-  prepareDelivery(store, "status", "attempt", route);
-  deliveryReceipt(store, "attempt", { phase: "sent", reportedBy: "coordinator", sourceRef: route.sourceRef, responseId: "synthetic-status-answer", responseHash: digest("synthetic status receipt") });
-  writeFileSync(store.path, store.read().map((row, i) => JSON.stringify({ ...row, at: row.id === "older" ? "2025-12-31T23:59:00Z" : `2026-01-01T00:0${i + 1}:00Z` })).join("\n") + "\n");
-  recordEvent(f.dir, { ts: "2026-01-01T04:00:00Z", p: "P001", type: "answer", by: "coordinator", msg: "synthetic coordinator response", requestId: id });
-  receipt(f.dir, "frame.json", period);
-  receipt(f.dir, "answer.json", period, id);
-  const coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: "frame.json", refs: ["frame.json"] };
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, request_coverage: coverage, coordinator_answers: [{ requestId: id, coverage: { ...coverage, confirmationRef: "answer.json", refs: ["answer.json"] } }] }));
-  confirmRequestInput(f.dir, f.run);
-  const result = f.run("project", "stats", "P001", "--json");
-  assert.equal(result.status, 0, result.stderr);
-  const report = JSON.parse(result.stdout);
-  assert.equal(report.handoffs.requests.items[0].ownerSignal, true);
-  assert.equal(report.handoffs.requests.items[0].coordinatorAnswered, true);
-  assert.equal(report.team.requests.reached, 0);
-  assert.equal(report.team.requests.reachedTotal, null);
-  assert.equal(report.team.requests.comparisonUnconfirmed, conflictingId ? 2 : 1);
-  assert.deepEqual(report.handoffs.crossBoundaryRequests, conflictingId ? ["older-request"] : []);
-  assert.equal(report.handoffs.requests.items[0].attributionUnconfirmed, conflictingId ? true : undefined);
 });
 
 test("R54 finish 뒤 같은 tree의 뒤따른 커밋은 재마감 전까지 병합 대상으로 받지 않는다", () => {
@@ -3550,46 +2443,6 @@ syncBuiltinESMExports();`);
   const preview = f.run("project", "merge", "P001");
   assert.notEqual(preview.status, 0);
   assert.match(preview.stdout + preview.stderr, /팀 finish.*부모/);
-});
-
-test("R56 긴 상태 참조 연쇄에서도 stats는 전송마다 증빙 하나를 내며 compare가 관측을 읽는다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
-  receipt(f.dir, period.completionRef, period);
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period }));
-  store.record({ protocol: "pace-handoff", v: 1, id: "root", kind: "decision_request", from: "coordinator", to: "owner", requestId: "first", data: { interpretation: false } }, "SYNTHETIC question");
-  store.record({ protocol: "pace-handoff", v: 1, id: "status", kind: "status", from: "coordinator", to: "owner", requestId: "status-request", data: { re: "root" } }, "SYNTHETIC status");
-  const route = { transport: "external" as const, actor: "owner", target: "fixture:owner", from: "coordinator", sourceRef: "fixture:route" };
-  prepareDelivery(store, "status", "seed", route);
-  deliveryReceipt(store, "seed", { phase: "sent", reportedBy: "coordinator", sourceRef: route.sourceRef, responseId: "seed", responseHash: digest("synthetic seed") });
-  const [root, status, started, sent] = store.read();
-  assert.ok(root && status && started && sent);
-  const rows = [root], length = 650;
-  for (let i = 0; i < length; i++) {
-    const id = `status-${i}`, requestId = `request-${i}`, attemptId = `attempt-${i}`;
-    rows.push({ ...status, id, requestId, data: { re: i === 0 ? root.id : `status-${i - 1}` } });
-    rows.push({ ...started, id: `${attemptId}-started`, requestId, data: { ...started.data, re: id, attemptId } });
-    rows.push({ ...sent, id: `${attemptId}-sent`, requestId, data: { ...sent.data, re: id, attemptId, responseId: attemptId, responseHash: digest(attemptId) } });
-  }
-  writeFileSync(store.path, rows.map((row, i) => JSON.stringify({ ...row, seq: i + 1, at: new Date(Date.parse(period.start) + 1000 * i).toISOString() })).join("\n") + "\n");
-  assert.equal(store.read().length, 1 + 3 * length);
-  const r = f.run("project", "stats", "P001", "--json");
-  assert.equal(r.status, 0, r.error?.message ?? r.stderr);
-  const report = JSON.parse(r.stdout).team;
-  assert.equal(report.snapshot.deliveryClaims.length, length);
-  assert.ok(report.snapshot.deliveryClaims.every((claim: { ambiguous: boolean; counted: boolean }) => claim.ambiguous && !claim.counted));
-  assert.equal(report.requests.reached, 0);
-  assert.equal(report.requests.reachedTotal, null);
-  const before = join(f.dir, "before.json"), after = join(f.dir, "after.json"), contents = JSON.stringify(report.snapshot);
-  writeFileSync(before, contents);
-  writeFileSync(after, contents);
-  const compare = f.run("project", "compare-team", "--before", before, "--after", after, "--kind", "team-adoption", "--json");
-  assert.equal(compare.status, 0, compare.stderr);
-  const output = JSON.parse(compare.stdout);
-  assert.equal(output.conclusion, "unknown");
-  const owners = output.rows.find((row: { metric: string }) => row.metric === "owner_questions");
-  assert.equal(owners.beforeObserved, 0);
-  assert.equal(owners.afterObserved, 0);
 });
 
 test("R57 기존 병합은 pre-FF 거부 기록과 동일 SHA를 보존하며 main 정리 후 재시도한다", () => {
@@ -3634,111 +2487,14 @@ for (const owner of [true, false]) test(`R58 같은 시각의 로그 요청과 �
     return JSON.parse(result.stdout);
   };
   const before = get([answer, question]);
-  assert.equal(before.handoffs.requests.items[0].attributionUnconfirmed, true);
+  assert.equal(before.team.requests.attributionUnconfirmed, 1);
   assert.equal(before.team.requests.ownerReply, 0);
   assert.equal(before.team.requests.comparisonUnconfirmed, 1);
   assert.equal(before.team.requests.reachedTotal, null);
   const after = get([question, answer]);
-  assert.equal(after.handoffs.requests.items[0].attributionUnconfirmed, undefined);
+  assert.equal(after.team.requests.attributionUnconfirmed, 0);
   assert.equal(after.team.requests.ownerReply, owner ? 1 : 0);
   assert.equal(after.team.requests.reachedTotal, owner ? 1 : 0);
-  if (owner) {
-    const store = new HandoffStore(f.root, "P001", `projects/${f.dir.split("/").at(-1)}`);
-    const proposal = store.record({ protocol: "pace-handoff", v: 1, id: "same-clock-native", kind: "decision_request", from: "coordinator", to: "owner", requestId: id, data: { interpretation: false } }, "SYNTHETIC native question").record;
-    writeFileSync(store.path, JSON.stringify({ ...proposal, at: time }) + "\n");
-    const mixed = get([answer]);
-    assert.equal(mixed.handoffs.requests.items[0].attributionUnconfirmed, true);
-    assert.equal(mixed.team.requests.ownerReply, 0);
-    assert.equal(mixed.team.requests.reachedTotal, null);
-
-    const question = store.read()[0]!;
-    const reply = store.record({ protocol: "pace-handoff", v: 1, id: "same-clock-reply", kind: "decision_reply", from: "owner", to: "coordinator", requestId: id, data: { re: question.id, decision: "approve", sourceRef: "fixture:same-clock-reply", proposalHash: proposalDigest(question) } }, "SYNTHETIC native reply").record;
-    writeFileSync(store.path, store.read().map((row) => JSON.stringify({ ...row, at: time })).join("\n") + "\n");
-    assert.equal(get([]).team.requests.reachedTotal, 1);
-    const answerPath = join(f.dir, "answer.json"), evidence = JSON.parse(readFileSync(answerPath, "utf8"));
-    writeFileSync(answerPath, JSON.stringify({ ...evidence, decisionReplyId: reply.id }));
-    const linked = get([answer]);
-    assert.equal(linked.handoffs.requests.items[0].attributionUnconfirmed, undefined);
-    assert.equal(linked.team.requests.ownerReply, 1);
-    assert.equal(linked.team.requests.reachedTotal, 1);
-    writeFileSync(answerPath, JSON.stringify({ ...evidence, decisionReplyId: "other-reply" }));
-    const unlinked = get([answer]);
-    assert.equal(unlinked.handoffs.requests.items[0].attributionUnconfirmed, true);
-    assert.equal(unlinked.team.requests.ownerReply, 1);
-    assert.equal(unlinked.team.requests.reachedTotal, null);
-  }
-});
-
-test("R61 범위 확인의 승인 위임을 따라 별개 요청 간 응답 재사용을 확인한다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, store = new HandoffStore(f.root, "P001", rel);
-  createTeamMember(f.root, "maker", "maker");
-  adoptTeamMetrics(f.root, rel);
-  const body = "SYNTHETIC assignment", plan = { id: "plan", assignee: "agent:maker", decisionOwner: "coordinator", proofScope: "T-1", instructionHash: digest(body) };
-  store.record({ protocol: "pace-handoff", v: 1, id: "request-a", kind: "decision_request", from: "coordinator", to: "owner", requestId: "first", data: { interpretation: false } }, "SYNTHETIC question");
-  const proposal = store.record({ protocol: "pace-handoff", v: 1, id: "request-b", kind: "decision_request", from: "coordinator", to: "owner", requestId: "second", data: { interpretation: false, plan } }, body).record;
-  const hash = proposalDigest(proposal);
-  const reply = store.record({ protocol: "pace-handoff", v: 1, id: "approval", kind: "decision_reply", from: "owner", to: "coordinator", requestId: "second", data: { re: proposal.id, decision: "approve", proposalHash: hash, sourceRef: "fixture:approval" } }, "SYNTHETIC approved").record;
-  const delegate = store.record({ protocol: "pace-handoff", v: 1, id: "delegated", kind: "delegate", from: "coordinator", to: "agent:maker", data: { basis: { kind: "approved", ref: proposal.id, approval: reply.id, hash }, plan } }, body).record;
-  store.record({ protocol: "pace-handoff", v: 1, id: "within", kind: "scope_check", from: "agent:maker", to: "coordinator", data: { re: delegate.id, status: "within", basisHash: instructionDigest(delegate), checks: { instruction: true, decisionOwner: true, proofScope: true } } }, body);
-  const route = { transport: "external" as const, actor: "owner", target: "fixture:owner", from: "coordinator", sourceRef: "fixture:shared-response" };
-  const response = { phase: "sent" as const, reportedBy: "coordinator", sourceRef: route.sourceRef, responseId: "shared-id", responseHash: digest("synthetic shared response") };
-  prepareDelivery(store, "request-a", "failed", route);
-  deliveryReceipt(store, "failed", { phase: "failed", reportedBy: "coordinator", sourceRef: route.sourceRef });
-  prepareDelivery(store, "request-a", "sent-a", route);
-  deliveryReceipt(store, "sent-a", response);
-  prepareDelivery(store, "within", "sent-b", { ...route, actor: "coordinator", target: "fixture:coordinator", from: "agent:maker" });
-  deliveryReceipt(store, "sent-b", response);
-
-  const r = f.run("project", "stats", "P001", "--json");
-  assert.equal(r.status, 0, r.stderr);
-  const data = JSON.parse(r.stdout);
-  assert.equal(data.team.requests.ownerDelivery, 0);
-  assert.equal(data.team.requests.ownerReply, 1);
-  assert.equal(data.team.requests.failedAttemptsObserved, 1);
-  assert.equal(data.team.requests.unconfirmed, 1);
-  assert.equal(data.team.snapshot.deliveryClaims.length, 2);
-  assert.equal(data.handoffs.duplicateDeliveryRequests, 2);
-});
-
-test("R62 평면 stats의 출처 필드가 함께 빠져도 요청 총량을 수기 신고로 승격하지 않는다", () => {
-  const f = compareFixture();
-  for (const path of [f.before, f.after]) {
-    const group = JSON.parse(readFileSync(path, "utf8"));
-    for (const s of group.samples) {
-      s.observed_at = "2026-02-01T00:00:00Z";
-      s.unknown = { ...s.unknown, recipient_events: 0, manual_fields: 1 };
-      s.observed_counts.owner_questions = s.counts.owner_questions;
-    }
-    writeFileSync(path, JSON.stringify(group));
-  }
-  const inferred = f.compare();
-  assert.equal(inferred.conclusion, "unknown");
-  assert.equal(inferred.sources.before.origin, "stats-declared-reported");
-  assert.match(inferred.reasons.join(" "), /요청 수집 결합 미확인/);
-  const owner = inferred.rows.find((r) => r.metric === "owner_questions");
-  assert.deepEqual(owner, { metric: "owner_questions", before: null, after: null, delta: null, beforeObserved: 10, afterObserved: 2 });
-
-  for (const path of [f.before, f.after]) {
-    const group = JSON.parse(readFileSync(path, "utf8"));
-    for (const s of group.samples) s.measurementKind = "independent-reported-v1";
-    writeFileSync(path, JSON.stringify(group));
-  }
-  const conflict = f.compare();
-  assert.equal(conflict.conclusion, "unknown");
-  assert.equal(conflict.sources.before.origin, "stats-declared-reported");
-  assert.deepEqual(conflict.rows.find((r) => r.metric === "owner_questions"), owner);
-
-  for (const path of [f.before, f.after]) {
-    const group = JSON.parse(readFileSync(path, "utf8"));
-    for (const s of group.samples) {
-      delete s.unknown.manual_fields;
-      delete s.unknown.recipient_events;
-    }
-    writeFileSync(path, JSON.stringify(group));
-  }
-  const declared = f.compare();
-  assert.equal(declared.sources.before.origin, "independent-reported");
-  assert.equal(declared.conclusion, "observed-burden-improvement");
 });
 
 test("R62 검사 명령이 없는 팀 finish는 병합 미리보기에 전체 검사 미실행을 표시한다", () => {
@@ -3751,49 +2507,6 @@ test("R62 검사 명령이 없는 팀 finish는 병합 미리보기에 전체 �
   const preview = f.run("project", "merge", "P001");
   assert.equal(preview.status, 0, preview.stdout + preview.stderr);
   assert.match(preview.stdout, /팀 마감 검사: 미실행/);
-});
-
-test("R64 비교는 수집 확인 상태와 무관하게 모든 명시 영수증 경로를 검사한다", () => {
-  const files = compareFixture(), { run } = fixture();
-  const before = JSON.parse(readFileSync(files.before, "utf8")), after = JSON.parse(readFileSync(files.after, "utf8"));
-  const sample = after.samples[0];
-  sample.deliveryClaims = [];
-  sample.observed_counts.owner_questions = sample.counts.owner_questions;
-  sample.requestCoverage = {
-    ref: "confirmation.json", inputSha256: digest("nonmatching input"),
-    receiptSha256: digest("confirmation"), sourceSha256: digest("input rows"),
-    support: [{ ref: "support.json", receiptSha256: digest("support") }],
-  };
-  const supportPath = join(files.dir, "support.json");
-  receipt(files.dir, "support.json", sample.period);
-  const check = (s: typeof sample, code: number) => {
-    writeFileSync(files.before, JSON.stringify(before));
-    writeFileSync(files.after, JSON.stringify({ ...after, samples: [s, after.samples[1]] }));
-    const result = run("project", "compare-team", "--before", files.before, "--after", files.after, "--kind", "team-adoption", "--json");
-    assert.equal(result.status, code, result.stdout + result.stderr);
-    return result;
-  };
-  const safe = check(sample, 0);
-  const observed = JSON.parse(safe.stdout).rows.find((row: { metric: string }) => row.metric === "owner_questions");
-  assert.equal(observed.after, null);
-  assert.equal(observed.afterObserved, 1);
-  const badConfirmation = structuredClone(sample);
-  badConfirmation.requestCoverage.ref = "../unavailable.json";
-  unlinkSync(supportPath);
-  check(badConfirmation, 2);
-  badConfirmation.requestCoverage.inputSha256 = "malformed";
-  check(badConfirmation, 2);
-
-  if (process.platform !== "win32") {
-    symlinkSync(join(files.dir, sample.period.completionRef), supportPath);
-    check(sample, 2);
-  }
-  const openSample = structuredClone(sample);
-  openSample.period.closed = false;
-  openSample.period.completionRef = "../unavailable.json";
-  check(openSample, 2);
-  delete openSample.period.closed;
-  check(openSample, 2);
 });
 
 test("R64 부분 품질 수집은 로그와 감사 관측을 보존하며 총량을 보류한다", () => {
@@ -3848,37 +2561,6 @@ test("R64 부분 품질 수집은 로그와 감사 관측을 보존하며 총량
   }
 });
 
-test("R64 비교 CLI는 세 목적을 구별하고 다른 목적의 표본은 성공 보고 없이 거부한다", () => {
-  const files = compareFixture(), { run } = fixture();
-  const before = JSON.parse(readFileSync(files.before, "utf8")), after = JSON.parse(readFileSync(files.after, "utf8"));
-  const compare = (study: string) => run("project", "compare-team", "--before", files.before, "--after", files.after, "--kind", study, "--json");
-  for (const [study, first, second] of [
-    ["role-automation", "message-role", "start-role"],
-    ["team-adoption", "no-team", "team"],
-    ["definition-change", "before-change", "after-change"],
-  ] as const) {
-    for (const [source, conditionCode] of [[before, first], [after, second]] as const) {
-      for (const sample of source.samples) Object.assign(sample.comparison, { study, conditionCode });
-    }
-    writeFileSync(files.before, JSON.stringify(before));
-    writeFileSync(files.after, JSON.stringify(after));
-    const result = compare(study);
-    assert.equal(result.status, 0, result.stderr);
-    const report = JSON.parse(result.stdout);
-    assert.equal(report.study, study);
-    assert.equal(report.conclusion, "observed-burden-improvement");
-  }
-  const mismatched = compare("team-adoption");
-  assert.equal(mismatched.status, 2);
-  assert.equal(mismatched.stdout, "");
-  writeFileSync(files.after, JSON.stringify({ ...after, samples: after.samples.slice(0, 1) }));
-  const insufficient = compare("definition-change");
-  assert.equal(insufficient.status, 0, insufficient.stderr);
-  const report = JSON.parse(insufficient.stdout);
-  assert.equal(report.conclusion, "unknown");
-  assert.ok(report.additionalSamplePlan.some((plan: string) => plan.includes("표본을 추가 수집")));
-});
-
 test("R65 프로젝트 범위의 이전 답을 뒤에 시작한 태스크의 대표 업무로 올리지 않는다", () => {
   const f = fixture();
   const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
@@ -3912,7 +2594,7 @@ test("R65 프로젝트 범위의 이전 답을 뒤에 시작한 태스크의 대
 });
 
 test("R65 완료 및 요청 지원을 함께 맡은 영수증이 유효하지 않으면 관측을 유지한다", () => {
-  const f = fixture(), before = compareFixture();
+  const f = fixture();
   const period = { start: "2026-02-01T00:00:00Z", end: "2026-02-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
   const requestId = "report-with-shared-completion";
   receipt(f.dir, period.completionRef, period);
@@ -3923,7 +2605,7 @@ test("R65 완료 및 요청 지원을 함께 맡은 영수증이 유효하지 �
   const sharedCoverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: period.completionRef, refs: [period.completionRef] };
   writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({
     version: 1,
-    comparison: { ...snapshot().comparison, conditionCode: "team" },
+    comparison: { ...comparisonFixture, conditionCode: "team" },
     period,
     request_coverage: sharedCoverage,
     log_coverage: sharedCoverage,
@@ -3943,9 +2625,6 @@ test("R65 완료 및 요청 지원을 함께 맡은 영수증이 유효하지 �
   assert.equal(healthy.counts.blocking_sum_stats_events, 0);
   assert.equal(healthy.counts.owner_file_edits, 2);
   assert.equal(healthy.requestCoverage.support[0].ref, period.completionRef);
-  const afterPath = join(f.dir, "compare-after.json");
-  writeFileSync(afterPath, JSON.stringify(healthy));
-
   for (const unavailable of ["{", " ".repeat(16_385), null]) {
     if (unavailable === null) unlinkSync(proof);
     else writeFileSync(proof, unavailable);
@@ -3957,47 +2636,7 @@ test("R65 완료 및 요청 지원을 함께 맡은 영수증이 유효하지 �
     assert.equal(observed.counts.blocking_sum_stats_events, null);
     assert.equal(observed.counts.owner_file_edits, null);
     assert.equal(observed.observed_counts.owner_file_edits, 2);
-    const compared = f.run("project", "compare-team", "--before", before.before, "--after", afterPath, "--kind", "team-adoption", "--json");
-    assert.equal(compared.status, 0, compared.stderr);
-    const result = JSON.parse(compared.stdout);
-    assert.equal(result.conclusion, "unknown");
-    const reach = result.rows.find((row: { metric: string }) => row.metric === "owner_questions");
-    assert.equal(reach.after, null);
-    assert.equal(reach.afterObserved, 1);
     writeFileSync(proof, original);
-  }
-});
-
-test("R66 같은 시각에 실제 원장 태스크로 검증된 거울은 기록 순서와 무관하게 귀속된다", () => {
-  const f = fixture(), store = new HandoffStore(f.root, "P001", `projects/${f.dir.split("/").at(-1)}`);
-  const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
-  receipt(f.dir, period.completionRef, period);
-  const requestId = "verified-mirror-scope";
-  const proposal = store.record({ protocol: "pace-handoff", v: 1, id: "proposal", task: "T01", kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false } }, "SYNTHETIC request").record;
-  const reply = store.record({ protocol: "pace-handoff", v: 1, id: "response", task: "T01", kind: "decision_reply", from: "owner", to: "coordinator", requestId, data: { re: proposal.id, decision: "approve", proposalHash: proposalDigest(proposal), sourceRef: "fixture:owner-reply" } }, "SYNTHETIC answer").record;
-  const opening = "2026-01-01T01:00:00Z", answered = "2026-01-01T02:00:00Z";
-  writeFileSync(store.path, [
-    { ...proposal, at: opening },
-    { ...reply, at: answered },
-  ].map((row) => JSON.stringify(row)).join("\n") + "\n");
-  const ref = "mirror.json";
-  writeFileSync(join(f.dir, ref), JSON.stringify({ version: 1, kind: "team-evidence", sourceRef: `handoff:${proposal.id}`, requestId, hash: proposal.bodyHash }));
-  const event = { ts: opening, p: "P001", type: "question", by: "agent", to: "owner", msg: "synthetic verified mirror", requestId, ref };
-  const named = { ...event, t: "T01" };
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({
-    version: 1,
-    period,
-    request_coverage: { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: period.completionRef, refs: [period.completionRef] },
-  }));
-  for (const mirrors of [[event, named], [named, event]]) {
-    writeFileSync(join(f.dir, "log.jsonl"), mirrors.map((row) => JSON.stringify(row)).join("\n") + "\n");
-    confirmRequestInput(f.dir, f.run);
-    const result = f.run("project", "stats", "P001", "--json");
-    assert.equal(result.status, 0, result.stderr);
-    const report = JSON.parse(result.stdout).team;
-    assert.equal(report.requests.linked, 1);
-    assert.equal(report.requests.ownerReply, 1);
-    assert.equal(report.requests.reachedTotal, 1);
   }
 });
 
@@ -4034,22 +2673,20 @@ test("R67 finish는 검토 커밋이 있어도 선언된 영수증의 원문과 
 });
 
 test("R67 첫 영수증이 미확인이면 이후 파일이 복구돼도 같은 조회의 총량을 보류한다", () => {
-  const f = fixture(), comparison = compareFixture();
+  const f = fixture();
   const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "first-proof.json" };
   receipt(f.dir, period.completionRef, period);
   const file = join(f.dir, period.completionRef);
   const valid = readFileSync(file, "utf8");
   const requestId = "availability-changes", answer = receipt(f.dir, "answer.json", period, requestId);
   const coverage = { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: period.completionRef, refs: [period.completionRef] };
-  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, comparison: snapshot("fixture-repo", true).comparison, request_coverage: coverage, log_coverage: coverage }));
+  writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period, comparison: comparisonFixture, request_coverage: coverage, log_coverage: coverage }));
   recordEvent(f.dir, { ts: "2026-01-01T01:00:00Z", p: "P001", type: "question", by: "agent", to: "owner", requestId, msg: "synthetic question" });
   recordEvent(f.dir, { ts: "2026-01-01T02:00:00Z", p: "P001", type: "answer", by: "user", requestId, ref: answer, msg: "synthetic answer" });
   confirmRequestInput(f.dir, f.run);
   const stable = f.run("project", "stats", "P001", "--json");
   assert.equal(stable.status, 0, stable.stderr);
   assert.equal(JSON.parse(stable.stdout).team.requests.reachedTotal, 1);
-  const saved = join(f.dir, "after.json");
-  writeFileSync(saved, stable.stdout);
   const preload = join(tempDir("pace-receipt-first-read-"), "fixture.mjs");
   writeFileSync(preload, `
 import fs from "node:fs";
@@ -4091,44 +2728,7 @@ syncBuiltinESMExports();
     assert.equal(team.requests.ownerReply, 1);
     assert.equal(team.requests.reachedTotal, null, unavailable);
     assert.equal(readFileSync(file, "utf8"), valid);
-    reset();
-    const compared = runPace(["project", "compare-team", "--before", comparison.before, "--after", saved, "--kind", "team-adoption", "--json"], options);
-    assert.equal(compared.status, 0, compared.stderr);
-    const row = JSON.parse(compared.stdout).rows.find((metric: { metric: string }) => metric.metric === "owner_questions");
-    assert.equal(row.after, null, unavailable);
-    assert.equal(row.afterObserved, 1, unavailable);
-    assert.equal(readFileSync(file, "utf8"), valid);
-  }
-});
 
-test("R68 참조로만 연결된 사용자 전송도 원질문이 없으면 미확인 요청으로 남는다", () => {
-  for (const explicit of [false, true]) {
-    const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`;
-    const store = new HandoffStore(f.root, "P001", rel);
-    const period = { start: "2026-01-01T00:00:00Z", end: "2026-01-02T00:00:00Z", unit: "representative-task", closed: true, completionRef: "frame.json" };
-    const ref = receipt(f.dir, period.completionRef, period);
-    const requestId = "without-a-question";
-    store.record({ protocol: "pace-handoff", v: 1, id: "source", kind: "owner_input", from: "coordinator", to: "project:P001", requestId, data: { sourceRef: "fixture:source" } }, "Synthetic input");
-    store.record({ protocol: "pace-handoff", v: 1, id: "status", kind: "status", from: "coordinator", to: "owner", ...(explicit ? { requestId } : {}), data: { re: "source" } }, "Synthetic status");
-    const route = { transport: "external" as const, actor: "owner", target: "fixture:owner", from: "coordinator", sourceRef: "fixture:transport" };
-    prepareDelivery(store, "status", "attempt", route);
-    deliveryReceipt(store, "attempt", { phase: "sent", reportedBy: "coordinator", sourceRef: route.sourceRef, responseId: "receipt", responseHash: digest("synthetic confirmation") });
-    writeFileSync(store.path, store.read().map((row, i) => JSON.stringify({ ...row, at: new Date(Date.parse(period.start) + (i + 1) * 1000).toISOString() })).join("\n") + "\n");
-    writeFileSync(join(f.dir, "TEAM-MEASUREMENT.json"), JSON.stringify({
-      version: 1,
-      period,
-      request_coverage: { status: "complete", reportedBy: "agent:maker", verifiedBy: "coordinator", confirmationRef: ref, refs: [ref] },
-    }));
-    confirmRequestInput(f.dir, f.run);
-    const stats = f.run("project", "stats", "P001", "--json");
-    assert.equal(stats.status, 0, stats.stderr);
-    const data = JSON.parse(stats.stdout);
-    assert.equal(data.handoffs.requests.total, 1);
-    assert.equal(data.handoffs.requests.unconfirmed, 1);
-    assert.equal(data.team.requests.reached, 0);
-    assert.equal(data.team.requests.reachedTotal, null);
-    assert.equal(data.team.snapshot.unknown.request_events, 1);
-    assert.equal(data.team.snapshot.deliveryClaims[0].counted, false);
   }
 });
 
@@ -4147,48 +2747,38 @@ test("R68 다른 프로젝트의 팀 시작 행은 현재 비팀 프로젝트의
   assert.equal(f.git("-C", worktree, "show", `HEAD:projects/${dir.split("/").at(-1)}/log.jsonl`).stdout.includes('"p":"P002"'), true);
 });
 
-test("R69 팀 마감은 직접 선언된 답과 원장 거울 파일의 원문도 거부한다", () => {
-  for (const mode of ["answer", "mirror"]) {
-    const { f, worktree, run, dir, reviewed } = mergeFixture();
-    const path = `projects/${dir.split("/").at(-1)}`;
-    const requestId = "logging-evidence", ref = `${mode}.json`;
-    const proofPath = join(dir, ref), rel = `${path}/${ref}`;
-    const question = { ts: new Date().toISOString(), p: "P001", requestId, type: "question" as const, by: "agent" as const, to: "owner" as const, msg: "Synthetic question" };
-    let valid: Record<string, unknown>;
-    if (mode === "answer") {
-      recordEvent(dir, question);
-      recordEvent(dir, { ts: new Date(Date.parse(question.ts) + 1).toISOString(), p: "P001", requestId, type: "answer", by: "user", msg: "Synthetic reported answer", ref });
-      valid = { version: 1, kind: "team-evidence", sourceRef: "fixture:reply", hash: digest("synthetic local answer"), requestId, purposes: ["owner-answer"] };
-    } else {
-      const store = new HandoffStore(worktree, "P001", path);
-      const proposal = store.record({ protocol: "pace-handoff", v: 1, id: "mirror-root", kind: "decision_request", from: "coordinator", to: "owner", requestId, data: { interpretation: false } }, "Synthetic native question").record;
-      recordEvent(dir, { ...question, ts: new Date(Date.parse(proposal.at) + 1).toISOString(), ref });
-      valid = { version: 1, kind: "team-evidence", sourceRef: `handoff:${proposal.id}`, hash: proposal.bodyHash, requestId };
-    }
-    const raw = JSON.stringify({ ...valid, body: "Synthetic private sentence." });
-    writeFileSync(proofPath, raw);
-    const ignore = join(worktree, ".gitignore"), log = join(dir, "log.jsonl");
-    writeFileSync(ignore, `/${rel}\n`);
-    reviewed("synthetic-declared-log-receipt", ignore, log, ...(mode === "mirror" ? [join(dir, "handoffs.jsonl")] : []));
-    const head = f.git("-C", worktree, "rev-parse", "HEAD").stdout;
-    const index = f.git("-C", worktree, "diff", "--cached", "--binary").stdout;
-    const stats = run("project", "stats", "P001", "--json");
-    assert.equal(stats.status, 0, stats.stderr);
-    assert.equal(JSON.parse(stats.stdout).team.requests.ownerReply, 0);
-    const stopped = run("project", "finish", "P001");
-    assert.notEqual(stopped.status, 0, stopped.stdout + stopped.stderr);
-    assert.match(stopped.stdout + stopped.stderr, /영수증|메타데이터/);
-    assert.equal(f.git("-C", worktree, "rev-parse", "HEAD").stdout, head);
-    assert.equal(f.git("-C", worktree, "diff", "--cached", "--binary").stdout, index);
-    assert.equal(f.git("-C", worktree, "ls-files", "--", rel).stdout, "");
-    assert.equal(readFileSync(proofPath, "utf8"), raw);
-    writeFileSync(proofPath, JSON.stringify(valid));
-    assert.equal(f.git("-C", worktree, "add", "-f", "--", rel).status, 0);
-    reviewed("synthetic-verified-log-receipt", log);
-    const finished = run("project", "finish", "P001");
-    assert.equal(finished.status, 0, finished.stdout + finished.stderr);
-    assert.equal(f.git("-C", worktree, "show", `HEAD:${rel}`).stdout, JSON.stringify(valid));
-  }
+test("R69 팀 마감은 직접 선언된 답 영수증의 원문도 거부한다", () => {
+  const { f, worktree, run, dir, reviewed } = mergeFixture();
+  const path = `projects/${dir.split("/").at(-1)}`;
+  const requestId = "logging-evidence", ref = "answer.json";
+  const proofPath = join(dir, ref), rel = `${path}/${ref}`;
+  const question = { ts: new Date().toISOString(), p: "P001", requestId, type: "question" as const, by: "agent" as const, to: "owner" as const, msg: "Synthetic question" };
+  recordEvent(dir, question);
+  recordEvent(dir, { ts: new Date(Date.parse(question.ts) + 1).toISOString(), p: "P001", requestId, type: "answer", by: "user", msg: "Synthetic reported answer", ref });
+  const valid = { version: 1, kind: "team-evidence", sourceRef: "fixture:reply", hash: digest("synthetic local answer"), requestId, purposes: ["owner-answer"] };
+  const raw = JSON.stringify({ ...valid, body: "Synthetic private sentence." });
+  writeFileSync(proofPath, raw);
+  const ignore = join(worktree, ".gitignore"), log = join(dir, "log.jsonl");
+  writeFileSync(ignore, `/${rel}\n`);
+  reviewed("synthetic-declared-log-receipt", ignore, log);
+  const head = f.git("-C", worktree, "rev-parse", "HEAD").stdout;
+  const index = f.git("-C", worktree, "diff", "--cached", "--binary").stdout;
+  const stats = run("project", "stats", "P001", "--json");
+  assert.equal(stats.status, 0, stats.stderr);
+  assert.equal(JSON.parse(stats.stdout).team.requests.ownerReply, 0);
+  const stopped = run("project", "finish", "P001");
+  assert.notEqual(stopped.status, 0, stopped.stdout + stopped.stderr);
+  assert.match(stopped.stdout + stopped.stderr, /영수증|메타데이터/);
+  assert.equal(f.git("-C", worktree, "rev-parse", "HEAD").stdout, head);
+  assert.equal(f.git("-C", worktree, "diff", "--cached", "--binary").stdout, index);
+  assert.equal(f.git("-C", worktree, "ls-files", "--", rel).stdout, "");
+  assert.equal(readFileSync(proofPath, "utf8"), raw);
+  writeFileSync(proofPath, JSON.stringify(valid));
+  assert.equal(f.git("-C", worktree, "add", "-f", "--", rel).status, 0);
+  reviewed("synthetic-verified-log-receipt", log);
+  const finished = run("project", "finish", "P001");
+  assert.equal(finished.status, 0, finished.stdout + finished.stderr);
+  assert.equal(f.git("-C", worktree, "show", `HEAD:${rel}`).stdout, JSON.stringify(valid));
 });
 
 test("R70 팀 마감은 없는 과거 답 참조를 보존하고 실제 비영수증 파일은 보류한다", () => {

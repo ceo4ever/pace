@@ -55,7 +55,7 @@ function refTeamFiles(root: string, ref: string, dir: string, git: string[]): st
     const match = /^\d+ (\w+) [a-f0-9]+\t([^\x00]+)$/.exec(entry);
     if (!match || !match[2]!.startsWith(`${dir}/`)) throw new Error(`팀 원본 목록 형식 오류: ${dir}`);
     const file = match[2]!.slice(dir.length + 1);
-    if (file.includes("/") || !file.endsWith(".md") || (dir === LEGACY_TEAM_DIR && file === "resources.md")) return [];
+    if (file.includes("/") || !file.endsWith(".md")) return [];
     // A member-shaped name that is not a blob (folder, submodule) is a damaged team, never skipped.
     if (match[1] !== "blob") throw new Error(`팀 원본은 일반 파일이어야 한다: ${match[2]}`);
     return [file];

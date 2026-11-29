@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-reviewer.md
-# pace-team-source-sha256: e03ca9408ea580f004d39a42c7ba1db86213fa0e9599955f7788fd41423ba205
+# pace-team-source-sha256: 27158866bc0bfc66a89ff89826af8dd5dd41794b66bd868c2c85587521b3e5bc
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"high"}
 # pace-team-mapping-sha256: 34bb92a28e1e78ae7f97dcd2530eace9512f1229c2efa96ed2d3e813c4cfed05
 name: "pace-reviewer"
@@ -46,7 +46,6 @@ PACE 태스크 계약과 변경을 작성자와 독립적으로 판정하는 리
 
 역할 밖 요청이나 결정이 필요하면 `HANDOFF: pace-project-lead | 요청 | 근거` 형식으로 올린다.
 실행 전 대조에서 보류한 요청도 이 결정 요청 형식으로 올린다.
-참여 소통 원장을 쓰는 프로젝트는 docs/HANDOFF.md를 읽고 수신한 위임의 scope_check를 먼저 기록한 뒤 ready를 확인한다. 원문·상세 답은 로컬 본문으로 보존하며 판정자가 실제 증거를 확인한 done 결과만 종결한다.
 
 ## 도구 안내
 

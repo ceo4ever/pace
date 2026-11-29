@@ -22,7 +22,7 @@
 | 소진·공동 검토·한정 확인·상위 검토·사용자 결정의 상태 및 근거 | `verify-cli.ts`, `review-followup.ts` |
 | 사전 검토의 허가와 실제 Git 후보 | `src/project/pre-review.ts`, `review-permission.ts`, `harness.ts` |
 
-구현 후 단계는 TASK와 구현 diff를 받아 세 묶음 12항목(`RA`·`RB`·`RC`)을 묻는다. 대상은 첫 비공백 줄이 `diff --git `이고 헝크가 있는 diff여야 하며, 비-diff는 예약 전에 거부한다(문서·결과물 확인은 tester 경로). 같은 대상·같은 해시의 fail 재요청도 예약 전에 거부하되 owner 결정 회차는 허용한다. 외부 검토의 `review-hand`도 같은 질문과 거부를 쓴다. 고정 뒤 대상이 바뀌면 `review-record`는 원문을 보존하고 stale `unknown`으로 기록한다.
+구현 후 단계는 TASK와 구현 diff를 받아 세 묶음 12항목(`RA`·`RB`·`RC`)을 묻는다. 대상은 첫 비공백 줄이 `diff --git `이고 헝크가 있는 diff여야 하며, 비-diff는 예약 전에 거부한다(문서·결과물 확인은 tester 경로). 같은 대상·같은 해시의 fail 재요청도 예약 전에 거부하되 owner 결정 회차는 허용한다.
 
 다음 조치는 명령 출력의 `followup`·`escalation`과 [독립 리뷰어](../skills/pace-project-dev/references/reviewer.md#반복-실패-진단과-사용자-결정)를 따른다. 재검증은 기존 기준으로 진행한다. 출력의 상태 표지와 owner에게 올릴 결정의 범위는 [결정 권한](../skills/pace-project-dev/references/decision-rights.md#실행-전-승인-확인)을 참고한다.
 
@@ -30,11 +30,9 @@
 
 태스크·백로그에서 도구의 검증 예외 요청을 열 때는 `review-note --request-waiver skip|weaken`으로 열고 `followup`을 확인한다. 해당 요청의 owner 승인 원문은 현재 대상·해시·선택지와 대조한 뒤 `review-note --decision --by user`로 연결한다. 재검토를 재개하는 결정에는 `--resume`(1회) 또는 승인 회차의 `--rounds <회차>`를 함께 기록한다. 합격 판정은 그 뒤 실제 검토 결과로 확인한다.
 
-### 외부 검토의 고정 및 사전 검토 기록
+### 사전 검토 기록
 
-- `pace agent review-hand --target <파일> --author-provider <제공자> --purpose-file <파일>`은 일반 검토 호출을 예약하고 원문·해시·검토 프롬프트를 해당 단위의 `review-records/H-<ID>.json`에 고정한다. 응답의 `hand`, `snapshot`, `hash`를 사용한다. 소진·별도 승인·상위 조치 시 종료 16과 후속 경로를 반환한다. 승인된 복구는 기존 `verify`에서 실행한다.
-- `pace agent review-record --target <파일> --hand <ID> --provider <제공자> --reviewer <도구> --result-file <파일>`은 고정 이후 받은 구조화 원문을 같은 판정기로 계산해 원장에 기록한다. 외부 제공자·검토자 정보는 제출자가 확인한다. 같은 제공자 대체는 `--unavailable-file`의 `ran: false`, 교차 검토의 `provider` 및 `reason`이 필요하다. 기록은 예약한 호출을 사용한다. 대상·필수 기준·직전 검토가 바뀌면 원래 응답을 보존하고 허가를 보류한다.
-- `pace agent review-pre --target <TASK.md> --author-provider <제공자>`는 원문과 원장을 대조해 `PRE-REVIEW.json`을 생성한다. 외부 검토에는 제출 출처를 표시한다. `pre_review_ok`는 사전 검토 기록의 판정이며, 실제 Git 후보의 허가 범위는 프로젝트 게이트에서 확인한다. 조건에 맞지 않는 기존 사용자 예외는 `inactive_waiver`에 보존한다.
+- `pace agent review-pre --target <TASK.md> --author-provider <제공자>`는 원문과 원장을 대조해 `PRE-REVIEW.json`을 생성한다. 기존 검토 기록의 제출 출처도 읽는다. `pre_review_ok`는 사전 검토 기록의 판정이며, 실제 Git 후보의 허가 범위는 프로젝트 게이트에서 확인한다. 조건에 맞지 않는 기존 사용자 예외는 `inactive_waiver`에 보존한다.
 
 ### 호출 기록의 귀속
 
@@ -50,7 +48,6 @@ Claude 설치는 `SubagentStart`·`SubagentStop`·`PostToolUse(Agent)`를 등록
 
 Codex 설정의 프로젝트·훅 신뢰가 승인되기 전에는 PM이 같은 [호출 원장 입력](WORK-PROCESS.md#에이전트-호출-원장)으로 기록한다. 실제 네이티브 호출의 이름 또는 실행기를 쓰고, 개별 자식 수치를 호스트가 제공한 경우에만 채운다. 호출 범위가 분명하지 않은 작업은 해당 PACE 프로젝트·백로그 경로에서 호출하거나 PM 수동 입력으로 귀속한다.
 
-외부 검토는 `review-hand`의 예약 ID를 `review-record --hand`에 사용하고, 실제 시도의 호출 원장 ID를 `review-record --call-id`에 별도로 준다. 먼저 실행을 호출 원장에 기록한다. 등록 전에 호출 원장의 해당 행과 검토 예약을 일대일로 예약한다. 판정 등록이 완료되면 같은 행에 검토 기록 참조가 붙는다. 검토 원장의 외부 측정 표시와 판정은 기존 방식을 유지한다. `agent_call_linked: false`이면 링크만 미완료다. 동일한 예약·호출 ID·응답으로 다시 실행하면 원장 판정의 추가 없이 참조를 복구한다. 이전에 연결된 다른 호출이나 결과는 거부한다. 호출 ID를 지정하지 않은 기존 경로는 이전 계약을 유지한다.
 
 ## PACE 도구 서버
 

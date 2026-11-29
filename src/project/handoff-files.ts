@@ -1,16 +1,14 @@
-import { constants, closeSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { randomUUID, createHash } from "node:crypto";
+import { constants, closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
-import { commonGitDirectory } from "../team/resource-lock.ts";
+import { commonGitDirectory } from "../core/git-directory.ts";
 import { safeTeamPath } from "../team/store.ts";
 import { hasSecret } from "./secrets.ts";
 
 export class HandoffError extends Error {}
 export class HandoffSizeError extends HandoffError {}
-export class HandoffGuardBusy extends HandoffError {}
 export const BODY_LIMIT = 2 * 1024 * 1024;
-export const HEADER_LIMIT = 16384;
 export const LEDGER_LIMIT = 32 * 1024 * 1024;
 export const digest = (value: string | Buffer): string => createHash("sha256").update(value).digest("hex");
 export const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -18,7 +16,7 @@ export const hashValue = (value: unknown): value is string => typeof value === "
 export const shortText = (value: unknown, max = 400): value is string => typeof value === "string" && !!value.trim() && value.length <= max && value.isWellFormed() && !/[\p{Cc}\p{Cf}]/u.test(value) && !hasSecret(value);
 export const identifier = (value: unknown): value is string => shortText(value, 96) && /^[a-z][a-z0-9_-]*$/.test(value);
 export function fields(value: unknown, allowed: string[], required = allowed): asserts value is Record<string, unknown> {
-  if (!object(value) || Object.keys(value).some((key) => !allowed.includes(key)) || required.some((key) => !Object.hasOwn(value, key))) throw new HandoffError("소통 객체의 필수/허용 필드 오류");
+  if (!object(value) || Object.keys(value).some((key) => !allowed.includes(key)) || required.some((key) => !Object.hasOwn(value, key))) throw new HandoffError("JSON 객체의 필수/허용 필드 오류");
 }
 export function within(root: string, path: string): boolean {
   const rel = relative(root, path);
@@ -31,7 +29,7 @@ function gitReadOptions(): { timeout: number; maxBuffer: number; env: NodeJS.Pro
 }
 export function gitRead(cwd: string, args: string[]): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync("git", ["-c", "core.fsmonitor=false", "-C", cwd, ...args], { ...gitReadOptions(), encoding: "utf8" });
-  if (result.error || result.signal) throw new HandoffError("소통 Git 경계 확인 실패");
+  if (result.error || result.signal) throw new HandoffError("Git 경계 확인 실패");
   return result;
 }
 export function gitReadBlob(cwd: string, oid: string): Buffer | null {
@@ -44,22 +42,22 @@ export function gitReadBlob(cwd: string, oid: string): Buffer | null {
 }
 export function regularBytes(path: string, limit: number): Buffer {
   const before = lstatSync(path);
-  if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1) throw new HandoffError("소통 파일 종류/링크/크기 오류");
-  if (before.size > limit) throw new HandoffSizeError("소통 파일 종류/링크/크기 오류");
+  if (!before.isFile() || before.isSymbolicLink() || before.nlink !== 1) throw new HandoffError("파일 종류/링크/크기 오류");
+  if (before.size > limit) throw new HandoffSizeError("파일 종류/링크/크기 오류");
   const fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
   try {
     const stat = fstatSync(fd), current = lstatSync(path);
-    if (!stat.isFile() || stat.nlink !== 1 || stat.dev !== before.dev || stat.ino !== before.ino || current.dev !== stat.dev || current.ino !== stat.ino || current.isSymbolicLink()) throw new HandoffError("소통 파일이 바뀌었다");
+    if (!stat.isFile() || stat.nlink !== 1 || stat.dev !== before.dev || stat.ino !== before.ino || current.dev !== stat.dev || current.ino !== stat.ino || current.isSymbolicLink()) throw new HandoffError("파일이 바뀌었다");
     const buffer = Buffer.alloc(Math.min(limit + 1, stat.size + 1)); let length = 0;
     while (length < buffer.length) { const count = readSync(fd, buffer, length, buffer.length - length, null); if (!count) break; length += count; }
     const after = fstatSync(fd);
-    if (length > limit || after.size !== stat.size || after.mtimeMs !== stat.mtimeMs) throw new HandoffError("소통 파일 크기/읽기 중 변경 오류");
+    if (length > limit || after.size !== stat.size || after.mtimeMs !== stat.mtimeMs) throw new HandoffError("파일 크기/읽기 중 변경 오류");
     return buffer.subarray(0, length);
   } finally { closeSync(fd); }
 }
 export function utf8(bytes: Buffer): string {
   const text = bytes.toString("utf8");
-  if (!Buffer.from(text).equals(bytes) || text.includes("\0")) throw new HandoffError("소통 본문은 NUL 없는 UTF-8이어야 한다");
+  if (!Buffer.from(text).equals(bytes) || text.includes("\0")) throw new HandoffError("파일 내용은 NUL 없는 UTF-8이어야 한다");
   return text;
 }
 /** Duplicate JSON keys are rejected even if escaped differently; JSON.parse alone loses them. */
@@ -96,16 +94,10 @@ export function strictJson(text: string): unknown {
     throw new HandoffError("JSON 값 오류");
   };
   try { value(0); white(); if (i !== text.length) throw new Error(); return JSON.parse(text); }
-  catch (error) { if (error instanceof HandoffError) throw error; throw new HandoffError("소통 JSON 오류"); }
+  catch (error) { if (error instanceof HandoffError) throw error; throw new HandoffError("JSON 오류"); }
 }
 export function createDir(root: string, rel: string): string {
   const dir = safeTeamPath(root, rel, true); mkdirSync(dir, { recursive: true, mode: 0o700 }); return safeTeamPath(root, rel, true);
-}
-export function atomicText(root: string, name: string, data: string | Buffer): void {
-  const target = safeTeamPath(root, name), tempName = `.write-${randomUUID()}.tmp`, temp = safeTeamPath(root, tempName);
-  const fd = openSync(temp, "wx", 0o600);
-  try { writeFileSync(fd, data); fsyncSync(fd); } finally { closeSync(fd); }
-  safeTeamPath(root, name); renameSync(temp, target);
 }
 /** Git's internal directory is local only; refuse a separate git-dir that another worktree could stage. */
 export function localHandoffBase(root: string): string {

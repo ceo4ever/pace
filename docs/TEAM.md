@@ -13,7 +13,9 @@ pace team sync --check --json
 
 Git 저장소의 어느 하위 폴더에서 실행해도 최상위 `.pace/team/agents`에 생성하며 첫 커밋 전에도 동작한다. 저장소 밖에서는 거부한다. `new`는 기존 원본을 덮어쓰지 않는다. 생성된 공통 골격의 단계·업무·자원·도구를 저장소 상황에 맞게 편집한다. 팀 명단만 만든다고 프로젝트 작업자의 역할이 자동 선택되지는 않는다.
 
-기존 `.pace/team/<이름>.md` 원본도 계속 읽는다. 옮기려면 해당 파일을 `.pace/team/agents/`로 이동한 뒤 `pace team sync`를 실행한다. 같은 이름의 원본이 두 위치에 있으면 명령이 중단된다. 옛 경로를 가리키는 동일 역할의 관리 생성물은 새 경로로 갱신된다. 공유 자원 정의와 검증 결과는 각각 `.pace/team/resources.md`, `.pace/team/verify/`에 둔다.
+기존 `.pace/team/<이름>.md` 원본도 계속 읽는다. 옮기려면 해당 파일을 `.pace/team/agents/`로 이동한 뒤 `pace team sync`를 실행한다. 같은 이름의 원본이 두 위치에 있으면 명령이 중단된다. 옛 경로를 가리키는 동일 역할의 관리 생성물은 새 경로로 갱신된다. 검증 결과는 `.pace/team/verify/`에 둔다.
+
+이전 공유 자원 등록 파일 `resources.md`가 `.pace/team/`이나 `.pace/team/agents/`에 남아 있다면 팀 명령을 실행하기 전에 두 역할 탐색 폴더 밖의 보관 위치로 한 번 옮긴다. 두 폴더의 Markdown 파일은 역할 원본으로 읽힌다. Git에서 추적하던 파일은 이동을 커밋해야 커밋에서 역할 원본을 읽을 때에도 반영된다.
 
 팀을 설계하거나 점검할 때 [필수 역할 정본](../skills/pace-team/references/required-roles.md)의 원형과 요건 ID를 확인한다. 원형별 합의의 등록 상태와 저장소 원본의 충족 여부는 각각 근거를 남긴다. 맞춤 정의의 적용·검증은 [pace-team 스킬](../skills/pace-team/SKILL.md)을 따른다.
 
@@ -64,7 +66,7 @@ tools의 스킬·도구 지침을 읽고 실행 환경의 권한 설정을 따�
 | role | lead·maker·reviewer·coordinator |
 | stage | 저장소에서 맡는 업무 단계의 중복 없는 문자열 배열 |
 | tier | high·medium·low·xhigh. 새 lead/reviewer는 high, maker/coordinator는 medium. xhigh는 명시 배정할 때만 |
-| resources | 공유 자원 이름의 중복 없는 문자열 배열. 자원 사용 허가는 실행 측에서 별도 확인한다 |
+| resources | 역할이 작업에 참고할 자원 이름의 중복 없는 배열 |
 | tools | 스킬·도구 안내 이름의 중복 없는 문자열 배열. 권한 목록으로 자동 변환하지 않는다 |
 
 stage/resources/tools는 초안에서 빈 배열을 허용한다. 전체 필드는 한 번씩 있어야 하며 모르는 키·중복·잘못된 종류·이름 불일치·빈 필수 본문 절은 거부한다. 본문 필수 절은 위 예시와 같다. description은 `맡는 일`의 첫 문단과 role·stage에서 도출해 Unicode 코드포인트 500개로 자른다.
@@ -250,47 +252,3 @@ verify의 Claude 도구는 Read/Grep/Glob이며 실제 Orca 작업자의 셸 구
 | 옵션·Git 루트/출력 경로 안전 거부 | 2 | stderr 진단, 보고서 없음 |
 
 종료2만으로 판단하지 말고 채널·보고서 상태를 함께 확인한다. 원본 조상이 위험해 결과 경로도 안전하지 않으면 보고서 대신 거부한다. `--all`은 현재 원본 목록이므로 삭제 대조는 이름을 지정한다. 원본 없는 관리 생성물은 `sync --check`와 함께 본다. 답은 UTF-8 64KiB 상한이며 비밀 후보 답·오류 원문은 출력/저장하지 않는다. 사람 확인 결과는 후속 도입/회고에 연결한다.
-
-## 공유 자원 잠금
-
-같이 쓰면 충돌하는 자원을 `.pace/team/resources.md`에 등록한다. 이 파일은 예약 메타파일이며 팀 구성원 목록·sync·verify에서 제외한다. 같은 이름의 구성원은 만들 수 없다. 기존 구성원 `resources`는 담당 자원의 이름 목록이다. 알려진 구성원을 `--by`로 지정하면 해당 원본이 그 자원을 선언해야 한다. 프로젝트 번호나 다른 담당 식별자는 계약에 따라 쓰며 자동 인증·자동 잠금을 뜻하지 않는다.
-
-````markdown
-# 공유 자원
-
-```json
-{"version":1,"resources":[{"name":"studio-mcp","capacity":1,"scope":"machine","description":"공유 Studio 연결","probe":["node","/공통경로/check-studio.mjs"]}]}
-```
-````
-
-위 확인기 경로는 형식 예시이며 제공되는 확인기가 아니다. `probe`는 신뢰한 저장소가 선언하는 실행 파일+인자 배열이다. 셸 없이 최대5초·출력64KiB로 실행하며 exit0=미사용,1=사용 중,기타·실행 오류=모름이다. 출력/오류 원문은 저장하지 않는다. 자원별 정확성은 실제 자원과 대조해야 한다. Studio MCP의 실제 확인 방법과 직렬화는 도입 저장소에서 별도 실측한다.
-
-```sh
-pace team lock studio-mcp --by P123 -- node tools/studio-job.mjs
-pace team status studio-mcp
-pace team unlock studio-mcp --token <acquisitionId>
-# 확인기 없는/불명인 자원은 실제 승인·미사용 확인 근거를 받은 뒤에만:
-pace team unlock studio-mcp --token <acquisitionId> --confirmed-by coordinator --evidence "자원 연결 종료를 확인한 승인 근거 요약"
-```
-
-잠금에 참여하는 호출만 보호한다. 비참여 직접 도구 호출을 가로채거나 권한을 차단하지 않는다. 명령 래퍼가 PID·OS 시작 식별과 획득별 `acquisitionId`를 기록하고 자동 갱신하므로 LLM의 수동 갱신 기억에 기대지 않는다. 자기 갱신은 시작 때 확보한 식별값을 대조하고 외부 ps의 일시 실패만으로 작업을 중단하지 않는다. heartbeat는 상태 파일만 갱신하며 획득·시작·해제/회수 감사와 분리한다. 외부 조회의 ownerCheck는 PID 부재·시작 조회 불가 등을 구분하며 모름을 생존/종료로 추정하지 않는다. 자식 process group을 먼저 영속 기록한 뒤 IPC START로 명령을 시작한다. 명령은 그 그룹에 남아야 하며 setsid/detach로 나가는 데몬을 격리하지 않는다. 명령 인자·출력은 잠금 감사에 기록하지 않는다.
-
-repo 범위 상태는 `git rev-parse --git-common-dir` 아래 `pace/resources/`, machine 범위는 같은 `PACE_HOME`의 `team/resources/`다. **같은 PACE_HOME을 공유해야** 기기 범위가 연결된다. 서로 다른 홈·기기·사용자 사이의 전역 잠금이라고 주장하지 않는다. PACE_HOME의 이름별 scope 등록과 machine guard는 다른 저장소의 scope 불일치도 보류한다. repo binding과 machine 상태는 name/capacity/scope/probe argv 지문을 보존한다. 설명만 바꿀 수 있으며 다른 확인기나 scope로 조용히 옮길 수 없다. probe argv는 정확히 비교하고 상대 인자는 최초 획득한 작업 루트에서 실행한다. 기기 자원을 공유하는 저장소는 같은 공통 확인기 경로/argv를 합의한다.
-
-회수는 heartbeat의 나이가 아니라 **래퍼 PID/시작 식별 종료 + 기록한 자식 그룹 부재 + 자원 미사용**을 모두 확인해야 한다. PID·PGID 재사용은 불필요한 보류를 낳을 수 있으나 살아 있는 것으로 취급한다. 정상 자식 종료도 손자가 남으면 해제하지 않는다. 신호는 살아 있는 래퍼가 메모리에 가진 자기 bridge PID/시작 식별을 다시 확인할 때만 그 그룹으로 보낸다. 외부 status/unlock/회수는 파일의 PGID로 프로세스를 죽이지 않는다. 식별할 수 없는 잔여 그룹에는 신호를 보내지 않고 코디네이터 확인을 요청한다.
-
-확인기가 없거나 모름이면 정상 완료도 잠금을 남긴다. 명령 없는 전경 lock은 신호까지 유지하며, 이 모드는 정상 종료와 회수 모두 래퍼 종료 뒤 수동 자원 확인을 요구한다. `--confirmed-by`와 근거는 실제 coordinator/owner 결정을 전달하는 협력 프로토콜이며 주체 인증 수단이 아니다. 살아 있거나 종료 미확인인 소유자/그룹, 확인기가 사용 중이라고 보고한 자원은 수동 확인도 우회하지 못한다. Windows의 자식 그룹 종료 확인은 지원하지 않아 명령 실행을 보류한다. 전경 소유자의 시작 식별 조회가 안 되면 그 획득도 보류한다.
-
-출력은 JSONL이다. 획득 결과 뒤 최종 결과가 나오며 `outcome`과 `childExitCode`/`signal`을 함께 본다. `completed`=0, `child_failed`=1(직접 bridge 종료 코드는 childExitCode), `busy`=1, `hold`/사용법·안전 거부=2다. status는 정상 관측0이며 `active`, `owner`, `ownerCheck`, `use`와 사유를 표시한다. 살아 있는 소유자는 probeSkipped=true로 확인기를 생략한다. 획득·시작 기록·해제의 짧은 guard 경합은 최대10초 재시도하며 지속되면 guardBusy=true로 안전 보류한다. 상태 조회도 소유자 종료/불명 상황에는 신뢰한 확인기 코드를 실행한다. 오래된 획득 ID의 갱신/해제는 새 획득을 바꾸지 않는다. scope/binding/상태·0700 guard/0600 감사 기록은 사용자 파일을 덮어쓰거나 자동 삭제하지 않는다.
-
-중단 guard나 정의 불일치는 자동 회수하지 않는다. guard의 owner.json/상태와 실제 소유자·그룹·자원의 종료를 운영자가 확인하고 모든 참여 호출을 멈춘 뒤 **별도 승인**으로 관련 repo/machine guard와 binding·released 상태를 다른 이름에 보관하고 재등록한다. 시작 식별/자원 상태가 모르면 정리하지 않는다. 새 정의와 옛 정의의 확인 방법·scope에 관련된 모든 저장소를 함께 검토한다. 강제 해제·자동 재바인딩 옵션은 없으며 이 절차는 잠금 장치 밖의 운영자 작업이다. 감사 실패/손상 상태는 guard를 남겨 다음 실행을 막는다.
-
-기기 확인기는 모든 참여 저장소가 신뢰하는 공통 절대 경로를 권장한다. 이전 소유자의 작업 루트가 없어졌거나 상대 확인기를 실행할 수 없으면 자동 회수하지 않는다. 확인기가 없는 최초 획득은 이전 참여 소유자가 없다는 기록만을 근거로 하며 외부 직접 사용의 미사용까지 증명하지 않는다.
-
-명령 래퍼는 비대화형 작업을 전제로 한다. 새 세션/process group의 터미널 입력은 일반 대화형 실행과 다를 수 있다. childExitCode와 signal은 직접 bridge의 관측값이며 정상 명령 종료 코드는 전달하지만 명령이 스스로 신호로 종료하면 bridge의1과 signal=null로 남을 수 있다. 모든 하위 명령의 실제 종료 신호를 수집한다고 주장하지 않는다.
-
-## 참여 소통
-
-원문·해석·승인·위임·결과·종결은 [HANDOFF](HANDOFF.md)의 짧은 머리와 로컬 전용 본문으로 연결한다. `pace team handoff record P123 --file header.json --body-file -`로 명시 등록하고 수신자는 scope_check 후 ready를 확인한다. 기록 실패 시 참여 전송을 진행하지 않는다. 잠금에 `--project P123`을 붙이면 실제 적용 사건을 같은 원장에 남긴다. 원문 보존·집계·중단 복구와 사람 채널의 진위 한계는 HANDOFF를 따른다.
-
-팀 측정·미확인/신고 총량·같은 조건의 비교·새 프로젝트 회고 관문은 [팀 측정과 회고](TEAM-METRICS.md)를 따른다.

@@ -56,7 +56,7 @@ tools: [pace-intent, canvas-wireframe, canvas-read]
 - 렌더 PNG 경로와 눈으로 본 문제
 - 가정·남은 결정(Q-n), 확인한 것과 못 한 것
 
-결정 요청에는 요청 내용·결정 주체·근거·선택지·추천과 이유를 적는다. 참여 소통 원장을 쓰는 프로젝트는 docs/HANDOFF.md를 읽고 scope_check를 먼저 기록한 뒤 ready를 확인한다.
+결정 요청에는 요청 내용·결정 주체·근거·선택지·추천과 이유를 적는다.
 
 ## 도구 안내
 

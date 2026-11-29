@@ -52,7 +52,7 @@ export function readTeamFile(root: string, rel: string): string | null {
 }
 export function teamFiles(root: string, rel: string, extension: string, inputs?: InputTrace): string[] {
   const path = safeTeamPath(root, rel, true);
-  const accepts = (name: string) => !name.includes("/") && name.endsWith(extension) && !(rel === LEGACY_TEAM_DIR && name === "resources.md");
+  const accepts = (name: string) => !name.includes("/") && name.endsWith(extension);
   let names: string[];
   try { names = readdirSync(path); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; names = []; }
@@ -60,7 +60,7 @@ export function teamFiles(root: string, rel: string, extension: string, inputs?:
   return names.filter(accepts).sort();
 }
 export function findTeamSource(name: string, read: (path: string) => string | null): { path: string; text: string } | null {
-  if (!validTeamName(name) || name === "resources") throw new Error("팀 이름이 올바르지 않거나 예약된 메타파일 이름이다");
+  if (!validTeamName(name)) throw new Error("팀 이름이 올바르지 않다");
   const sources = [teamSourcePath(name), teamSourcePath(name, true)].flatMap((path) => {
     const text = read(path);
     return text === null ? [] : [{ path, text }];
@@ -82,7 +82,7 @@ export function loadTeam(root: string, inputs?: InputTrace): TeamMember[] {
   return teamMemberNames(root, inputs).map((name) => loadTeamMember(root, name, inputs));
 }
 export function createTeamMember(root: string, name: string, role: string): TeamMember {
-  if (!validTeamName(name) || name === "resources" || !isTeamRole(role)) throw new Error("팀 이름 또는 역할이 올바르지 않거나 예약된 메타파일 이름이다");
+  if (!validTeamName(name) || !isTeamRole(role)) throw new Error("팀 이름 또는 역할이 올바르지 않다");
   if (findTeamSource(name, (path) => readTeamFile(root, path))) throw new Error(`기존 팀 원본이 있다: ${name}`);
   const duties = {
     lead: "프로젝트 계약을 확인하고 담당·검토·인계를 정리하며 완료 근거를 통합한다.",

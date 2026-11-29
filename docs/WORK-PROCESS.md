@@ -20,7 +20,7 @@
 - 기록에 `TASK 형식: v2`가 있으면 증명 범위와 판정 주체, `구현 후 reviewer` 줄을 도구가 읽는다. `사전 검토: v1`에 연결되는 `PRE-REVIEW.json`의 판독·해시 대조는 [사전 검토 기록 v1](../skills/pace-project-dev/references/reviewer.md#사전-검토-기록-v1)에 있다.
 - 검토 원장 decision의 `by: pm|user`는 프로젝트 사건의 `by: agent|coordinator|user`와 별개다. 옛 결정의 주체는 unknown이다. 도구 계약은 [AGENT-CALL](AGENT-CALL.md), 영향 분류·허브의 장애 대응·승인 원문 확인은 [결정 권한 정본](../skills/pace-project-dev/references/decision-rights.md)을 따른다.
 - 사건 작성: `pace project log P### [T##] --type decision|change|review|question|answer|escalation|note --msg "한 줄" [--src "사용자 결정|main 판단|자체 판단"] [--ref 프로젝트의_상대파일] [--by agent|coordinator|user] [--to owner|coordinator]`. decision/change는 PROJECT 결정 표도 자동 반영하므로 손으로 두 번 쓰지 않는다. review 메시지는 `tester pass blocking 0 should_fix 0` 또는 `reviewer fail blocking 1 should_fix 2`처럼 판정·지적 수를 적는다. start는 도구·선택 출처·launch 결과 및 PROJECT 출처 기반 착수 결정을, merge는 커밋 수를 남긴다. 현재 코드의 기록 문구는 `merge: 사용자 승인`이며 실제 실행 주체를 기록하는 변경은 P020 T05 범위다. 출력 원문·세션 내용·코드 diff·비밀은 남기지 않는다
-- 질문 수신자: question·escalation에만 선택값 --to owner|coordinator를 쓴다. 작업자는 coordinator, 사용자에게 전달한 코디네이터는 owner으로 기록하고 --ref의 프로젝트 내부 파일에서 원질문을 연결한다. 생략은 기존 입력으로 허용하고 비교에서는 미확인으로 분리한다. 잘못된 값·다른 사건과의 조합은 기록 전에 거부한다. 사용자 답을 받은 코디네이터는 같은 범위의 answer를 기록해 전달 질문의 대기를 닫은 뒤 reply하고, 작업자는 원질문의 answer를 별도로 한 번 기록한다. 전달 예시는 질문 사건 2·답 사건 2·owner 수신 행1이다. 수신자 행만으로 사용자 도달을 확정하지 않는다. 같은 요청을 묶어 사용자 답 근거→to:owner 성공 전송 근거→실패 전송만→그 밖 미확인 순으로 판정하고, 앞의 두 경우만 도달로 센다. 실패 재시도는 시도 수로 따로 남긴다. 기존 stats는 요청 수가 아닌 사건 수·대기 구간 합집합 의미를 유지한다.
+- 질문 수신자: question·escalation에만 선택값 --to owner|coordinator를 쓴다. 작업자는 coordinator, 사용자에게 전달한 코디네이터는 owner으로 기록하고 --ref의 프로젝트 내부 파일에서 원질문을 연결한다. 생략은 기존 입력으로 허용하며 수신자는 미확인으로 집계한다. 잘못된 값·다른 사건과의 조합은 기록 전에 거부한다. 사용자 답을 받은 코디네이터는 같은 범위의 answer를 기록해 전달 질문의 대기를 닫은 뒤 reply하고, 작업자는 원질문의 answer를 별도로 한 번 기록한다. 전달 예시는 질문 사건 2·답 사건 2·owner 수신 행1이다. 수신자 행만으로 사용자 도달을 확정하지 않는다. 같은 요청을 묶어 사용자 답 근거→to:owner 성공 전송 근거→실패 전송만→그 밖 미확인 순으로 판정하고, 앞의 두 경우만 도달로 센다. 실패 재시도는 시도 수로 따로 남긴다. 기존 stats는 요청 수가 아닌 사건 수·대기 구간 합집합 의미를 유지한다.
 - 대기 구분: 질문·에스컬레이션→같은 태스크(또는 프로젝트)의 답변까지 구간을 겹침 없이 합쳐 질의 대기로 보고 러닝 시간에서 빼 작업 경과를 계산한다. finish→merge(미병합이면 조회 시각)는 병합 대기다. 결정/변경/리뷰 사건 수는 log 도입 후 기준이고 미도입 태스크의 리뷰 등급은 TASK-CLOSE로 보완한다. 착수는 출처(백로그 지시·확정된 대화)를 결정으로 기록하고 승인 대기 없이 바로 수행한다. 과거 계약 승인 사건은 기존 지표에서 계속 읽는다
 - 측정 범위: 사건 시간 우선, 과거 기록은 git author 시각 근사(rebase가 바꾸는 committer 시각은 쓰지 않음). 태스크 토큰 구간은 Codex [착수, done], Claude/Gemini (착수, done], 진행 중은 조회 시각까지. Claude 주/서브 세션, Codex rollout별 첫 메타로 세션을 고정한 마지막 누적값−착수 전 마지막 누적값(없으면 0), Gemini 메시지별 수치를 읽기만 한다. 계정별 홈·설정 경로·Orca Codex 홈을 찾고, 기록 없는 도구는 상세 METRICS.md에서 행을 생략한다. 작업자는 PROJECT 헤더 worktree 경로(삭제 후에도 문자열 귀속), 코디네이터는 main 경로의 start→merge 구간으로 따로 집계하며 같은 시간의 다른 대화 혼입 가능성이 있다. 캐시·추론은 도구마다 의미가 달라 필드를 더해 공통 총량을 만들지 않는다. 파일 삭제·형식 변경에 따라 일부 사용량은 빠질 수 있다
 
@@ -60,7 +60,7 @@
 }
 ```
 
-실제 시도별로 서로 다른 32~64자리 소문자 16진 ID를 쓰고 같은 시도 재기록·보강에는 동일한 ID와 처음의 시작 시각을 쓴다. `route`는 p, acp, chain, verify, native, manual 중 하나다. `status`는 unknown, completed, failed, interrupted 중 하나이고 `reason`과 `replacement_reason`에는 정해진 오류 코드만 받을 수 있다. 측정 출처는 unknown(미확인), requested(요청), pm(PM 기록), tool(도구 측정), host(호스트 보고)다. 출처가 달라도 알려진 값이 상충하거나 귀속·상태·참조가 다르면 거부한다. 예외는 native 행의 시간·토큰 하나다 — 호스트 보고(host)가 done이 호스트 기록으로 채운 도구 측정(tool)을 순서와 관계없이 이긴다. 외부 검토 명령만 호출 행에 예약 관계 `review_claim`을 만들 수 있다. 선택 필드 `definition`(64자리 소문자 16진)은 `--call-agent`로 구성원 정의를 실제로 적재한 `agent run`·`verify`만 쓴다. PM 입력은 같은 ID에 기록된 값을 그대로 반복할 수는 있지만 새로 넣거나 바꾸지 못한다. Claude 자동 관측과 PM 수동 입력은 [호스트 호출 식별과 외부 검토 연결](AGENT-CALL.md#호스트의-팀-구성원-호출)에 따라 같은 시도 ID와 기록된 시각을 사용한다. 같은 값에 대해서는 실제 요청·호스트 보고·도구 측정을 PM 기록보다 우선한다. `ref`는 범위 안에 있는 기존 일반 파일의 상대 경로다. 비밀·세션 식별자·프롬프트·응답 원문은 입력에서 빼고 필요한 결과만 `ref`로 연결한다. 쓰기 잠금은 수행 프로세스의 종료가 확인된 경우에만 회수한다. 확인할 수 없는 잠금은 남기고 `calls/.write.local.json`의 진단과 재시도 안내를 표시한다.
+실제 시도별로 서로 다른 32~64자리 소문자 16진 ID를 쓰고 같은 시도 재기록·보강에는 동일한 ID와 처음의 시작 시각을 쓴다. `route`는 p, acp, chain, verify, native, manual 중 하나다. `status`는 unknown, completed, failed, interrupted 중 하나이고 `reason`과 `replacement_reason`에는 정해진 오류 코드만 받을 수 있다. 측정 출처는 unknown(미확인), requested(요청), pm(PM 기록), tool(도구 측정), host(호스트 보고)다. 출처가 달라도 알려진 값이 상충하거나 귀속·상태·참조가 다르면 거부한다. 예외는 native 행의 시간·토큰 하나다 — 호스트 보고(host)가 done이 호스트 기록으로 채운 도구 측정(tool)을 순서와 관계없이 이긴다. 옛 호출 행의 `review_claim`(64자리 소문자 16진)은 읽고 같은 시도를 보강할 때 보존한다. 같은 ID에서 기록된 값을 반복할 수 있다. 새 값 추가와 기존 값 변경은 거부한다. 선택 필드 `definition`(64자리 소문자 16진)은 `--call-agent`로 구성원 정의를 실제로 적재한 `agent run`·`verify`만 쓴다. PM 입력은 같은 ID에 기록된 값을 그대로 반복할 수는 있지만 새로 넣거나 바꾸지 못한다. Claude 자동 관측과 PM 수동 입력은 [호스트 호출 식별](AGENT-CALL.md#호스트의-팀-구성원-호출)에 따라 같은 시도 ID와 기록된 시각을 사용한다. 같은 값에 대해서는 실제 요청·호스트 보고·도구 측정을 PM 기록보다 우선한다. `ref`는 범위 안에 있는 기존 일반 파일의 상대 경로다. 비밀·세션 식별자·프롬프트·응답 원문은 입력에서 빼고 필요한 결과만 `ref`로 연결한다. 쓰기 잠금은 수행 프로세스의 종료가 확인된 경우에만 회수한다. 확인할 수 없는 잠금은 남기고 `calls/.write.local.json`의 진단과 재시도 안내를 표시한다.
 
 ## 선언 명령과 커밋 게이트
 
@@ -75,8 +75,8 @@
 
 ## 소통 기록과 요청 연결
 
-`project log`의 question/escalation/answer에 선택 `--request-id`를 붙여 [참여 소통](HANDOFF.md)과 한 요청으로 묶는다. 기존 사건 수·대기 계산은 유지하며 새로운 handoffs 집계와 혼용하지 않는다. 원문·상세 답은 Git common dir에만 보존한다. 전송은 원장/started 선기록 뒤이며 기록 실패 때 보내지 않는다. finish는 partial/blocked 포함 열린 위임·누락 로컬 본문을 경고하고 손상 원장/알려진 raw staging 후보는 차단한다.
 
-by:user answer 근거 ref는 출처 위치·응답 식별자·지문만 담는 짧은 영수증이다. 답 원문과 상세 해석은 이 버전 관리 파일에 복사하지 않고 로컬 decision_reply 본문에 보존한다.
 
-팀 측정·미확인/신고 총량·같은 조건의 비교·새 프로젝트 회고 관문은 [팀 측정과 회고](TEAM-METRICS.md)를 따른다.
+팀 측정·미확인/신고 총량·새 프로젝트 회고 관문은 [팀 측정과 회고](TEAM-METRICS.md)를 따른다.
+
+`project log`의 question·escalation·answer에 같은 `--request-id`를 주면 팀 지표에서 한 요청으로 묶는다. 사건 수와 대기 시간은 기존 로그를 사용한다. 사용자 답의 `--ref`는 [팀 측정 영수증](TEAM-METRICS.md#측정-입력)에 연결할 수 있다. 영수증에는 출처와 지문을 남긴다.

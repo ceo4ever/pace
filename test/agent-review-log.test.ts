@@ -846,6 +846,44 @@ test("S-9k 자동 복구는 기록을 검증한다: 위조 판정은 fail(중단
   assert.equal(kl[3]!.rereview_of, null, "pass 뒤라 처음 검토");
 });
 
+test("옛 외부 검토의 고아 판정은 원문과 지문이 맞아도 중단으로 복구한다", async (t) => {
+  for (const marker of ["source", "stale", "frozen_digest"] as const) {
+    await t.test(marker, async () => {
+      const h = harness();
+      const snapshot = "v1\n";
+      const reply = "synthetic old review\npass";
+      const record = "review-records/R1.json";
+      const callId = "synthetic-old-call";
+      h.set(snapshot);
+      mkdirSync(join(h.dir, "review-records"));
+      writeFileSync(join(h.dir, record), JSON.stringify({
+        ...(marker === "source" ? { source: "external" } : {}),
+        result: { text: reply },
+        review: {
+          target: "TASK.md", kind: "task", call_id: callId,
+          hash: reviewHash(snapshot), snapshot, verdict: "pass",
+          ...(marker === "stale" ? { stale: true } : {}),
+        },
+      }));
+      if (marker === "frozen_digest") {
+        writeFileSync(join(h.dir, "REVIEW-LOG.jsonl"), JSON.stringify({
+          type: "call", at: "2026-01-01T00:00:00Z", target: "TASK.md",
+          kind: "task", call_id: callId, frozen_digest: textHash(reply),
+        }) + "\n");
+      }
+
+      const result = await h.verify("synthetic new review\nfail");
+      assert.equal(result.code, 0, JSON.stringify(result.json));
+      assert.match(result.json.recovered[0], /R1\.json.*중단/);
+      const recovered = readLedger(h.target).find((entry) => entry.type === "review" && entry.record === record);
+      assert.equal(recovered?.type, "review");
+      assert.equal(recovered.verdict, "fail");
+      assert.equal(recovered.interrupted, true);
+      assert.equal(result.json.review.rereview_of, null);
+    });
+  }
+});
+
 test("S-9l 원장 검증·잠금 PID·판정 구분자", async () => {
   const h = harness();
   h.set("v1\n");

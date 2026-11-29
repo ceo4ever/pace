@@ -5,7 +5,7 @@ import { type ProjectEvent, recordEvents } from "../project/event-log.ts";
 import { createDir, gitRead } from "../project/handoff-files.ts";
 import { openRepo, projectWorktreeMainRoot } from "../project/harness.ts";
 import { readTeamEvents } from "../project/team-input.ts";
-import { commonGitDirectory } from "../team/resource-lock.ts";
+import { commonGitDirectory } from "../core/git-directory.ts";
 import { safeTeamPath } from "../team/store.ts";
 import { safePath } from "./map.ts";
 import type { TestObservation } from "./execute.ts";

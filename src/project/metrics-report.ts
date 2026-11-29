@@ -4,7 +4,6 @@ import { formatMetricsDocument, formatReviewSources } from "./metrics-document.t
 import { completeReviewEvent, readEvents } from "./event-log.ts";
 import { collectTeamMetrics, type TeamMetrics } from "./team-metrics.ts";
 import { formatTeamMetrics } from "./team-metrics-document.ts";
-import { collectHandoffs, type HandoffReport } from "./handoff-report.ts";
 import { constants, openSync, closeSync, fstatSync, existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../core/fsutil.ts";
@@ -20,7 +19,7 @@ export interface ReviewCounts { task: string; blocking: number; shouldFix: numbe
 }
 export interface Improvement { kind: "gate" | "review" | "handoff"; code: string; count: number; tasks: string[]; }
 export const reviewFindingMetrics = [["blocking", "blocking"], ["should_fix", "shouldFix"], ["tester fail", "testerFailures"]] as const;
-export interface Dashboard extends FullStats { reviews: ReviewCounts[]; improvements: Improvement[]; reviewLedger: ReviewLedgerMetrics; handoffs?: HandoffReport; team?: TeamMetrics; agentCalls?: AgentCallMetrics; }
+export interface Dashboard extends FullStats { reviews: ReviewCounts[]; improvements: Improvement[]; reviewLedger: ReviewLedgerMetrics; team?: TeamMetrics; agentCalls?: AgentCallMetrics; }
 function section(text: string, heading: string): string {
   const match = new RegExp(`^## ${heading}\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, "m").exec(text);
   return (match?.[1] ?? "").replace(/<!--[\s\S]*?-->/g, "").trim();
@@ -81,13 +80,12 @@ export function collectInsights(repo: Repo, ref: ProjectRef, inputs?: InputTrace
 export function collectDashboard(repo: Repo, ref: ProjectRef, options: TokenOptions & { includeMainCalls?: boolean } = {}, inputs?: InputTrace): Dashboard {
   const trace = inputs ?? options.inputTrace ?? new InputSnapshot();
   const base = collectProjectStats(repo, ref, { ...options, inputTrace: trace }), collection = collectTeamMetrics(repo, ref, base, options, trace), team = collection?.metrics;
-  const handoffs = collection?.adopted ? collection.handoffs : collectHandoffs(repo.root, ref.id, `projects/${ref.dir}`, { inputs: trace });
   const insights = collectInsights(repo, ref, trace, collection?.adopted);
   const reviewLedger = collectReviewLedgerMetrics(repo.root, ref.dir, trace);
   const directory = `projects/${ref.dir}`;
   const agentCalls = collectAgentCallMetrics(agentCallRoots(repo, options.includeMainCalls).map((root) => ({ root, directory })), trace);
   if (trace instanceof InputSnapshot) void trace.files;
-  return { ...base, ...insights, reviewLedger, ...(handoffs ? { handoffs } : {}), ...(team ? { team } : {}), ...(agentCalls ? { agentCalls } : {}) };
+  return { ...base, ...insights, reviewLedger, ...(team ? { team } : {}), ...(agentCalls ? { agentCalls } : {}) };
 }
 export function formatDashboard(stats: Dashboard): string {
   return formatExistingDashboard(stats) + "\n\n" + formatReviewLedgerMetrics(stats.reviewLedger) + formatAgentCallMetrics(stats.agentCalls);
@@ -97,10 +95,7 @@ function formatExistingDashboard(stats: Dashboard): string {
   const total = (key: "blocking" | "shouldFix" | "testerFailures") => stats.reviews.reduce((n, r) => n + r[key], 0);
   const candidates = stats.improvements.map((i) => `- ${i.kind}: ${i.code} ${i.count}회${i.tasks.length ? ` (${i.tasks.join(", ")} TASK-CLOSE)` : ""}`);
   const base = `${formatProjectStats(stats)}\n\n사건 수: 결정 ${stats.eventCounts.decisions} · 변경 ${stats.eventCounts.changes} · 리뷰 ${stats.eventCounts.reviews} · 질문 ${stats.eventCounts.questions} · 답변 ${stats.eventCounts.answers}\n\n리뷰 지적: blocking ${total("blocking")} · should_fix ${total("shouldFix")} · tester fail ${total("testerFailures")}\n\n개선 후보(사람이 선택):\n${candidates.length ? candidates.join("\n") : "없음"}`;
-  const team = stats.team ? `\n\n${formatReviewSources(stats)}\n\n${formatTeamMetrics(stats.team)}` : "";
-  if (!stats.handoffs) return base + team;
-  const h = stats.handoffs, q = h.requests;
-  return `${base}\n\n소통: ${h.records}건 · ${h.crossBoundaryRequests ? "구간 말 " : ""}열린 위임 ${h.open.length}건 · ${h.auditCoverage} (본문 누락 ${h.missingBodies})\n종류: ${Object.entries(h.kinds).map(([kind, count]) => `${kind} ${count}`).join(" · ")}\n에이전트: ${Object.entries(h.agents).map(([name, counts]) => `${name} ${JSON.stringify(counts)}`).join(" · ") || "없음"}\n요청 ${q.total}: 사용자 답(신고·출처 대조 필요) ${q.owner_reply} · 사람 경로 성공(신고) ${q.owner_delivery} · 실패만 ${q.failed_only} · 미확인 ${q.unconfirmed} · ${h.crossBoundaryRequests ? "식별자 없는 질문·답 사건" : "식별자 없는 옛 질문 사건"} ${q.unlinkedLogEvents}${h.crossBoundaryRequests ? `\n집계 경계: 소통 요약은 아래 팀 측정의 최초 요청 코호트를 표시한다. 구간 경계 미확인 활동 ${h.crossBoundaryRequests.length}건 · 요청 기록의 귀속 미확인 ${h.attributionUnconfirmedRequests?.length ?? 0}건. 도달 관측과 확인된 비교 총량은 별개다.` : stats.team ? "\n집계 경계: 위 기존 소통값에는 상태 전송도 포함될 수 있다. 비교에는 아래 팀 측정의 요청 연결·기간·미확인 값을 사용하며 두 값을 합산하지 않는다." : ""}${team}`;
+  return base + (stats.team ? `\n\n${formatReviewSources(stats)}\n\n${formatTeamMetrics(stats.team)}` : "");
 }
 export function replaceMetricsSection(close: string, body: string): string {
   const generated = `## 지표\n\n<!-- pace project finish 자동 생성 -->\n\n${body.trim()}\n\n`;

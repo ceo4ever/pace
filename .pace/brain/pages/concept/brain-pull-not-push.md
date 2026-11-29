@@ -6,7 +6,7 @@ tags: [brain, search, lint]
 sources: [code:src/project/brain.ts, code:skills/pace-brain/SKILL.md, 대화:2026-10-22, code:src/cli.ts]
 related: [session-boot-via-hooks, memory-two-scopes]
 created: 2026-10-22
-updated: 2026-11-26
+updated: 2026-11-29
 status: active
 ---
 
@@ -49,4 +49,4 @@ P004 T04의 근거 변경을 대조했다. cli.ts 변경은 test changed 도움�
 
 ## 팀 명령 추가 뒤 검색 경계 대조 (2026-11-24)
 
-cli.ts의 팀·compare-team 분기를 추가한 뒤에도 brain search는 searchBrain/formatSearch만 호출하고 log는 명시 brain log에서만 기록한다. 현재 cli.ts brain 분기와 brain.ts의 검색·색인·lint 경로를 직접 대조했다. 팀 역할 부트는 필요한 역할 정의를 전달하는 별도 장치이며 위키 전체를 부트에 넣는 정책으로 바뀌지 않았다.
+cli.ts의 팀 분기를 정비한 뒤에도 brain search는 searchBrain/formatSearch만 호출하고 log는 명시 brain log에서만 기록한다. 현재 cli.ts brain 분기와 brain.ts의 검색·색인·lint 경로를 직접 대조했다. 팀 역할 부트는 필요한 역할 정의를 전달하는 별도 장치이며 위키 전체를 부트에 넣는 정책으로 바뀌지 않았다.

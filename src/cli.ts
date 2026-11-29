@@ -1,4 +1,3 @@
-import { compareTeam, formatTeamComparison } from "./project/team-comparison.ts";
 import { HandoffError, regularBytes, strictJson, utf8 } from "./project/handoff-files.ts";
 import { executeTest } from "./test-runner/runner.ts";
 import { dashboardState as dashboardPresence } from './project/dashboard-layout.ts';
@@ -9,8 +8,6 @@ import { setWorkerTier, teamTierTable } from "./core/worker-tiers.ts";
 import { createTeamMember, loadTeam, loadTeamMember, teamRoot } from "./team/store.ts";
 import { syncTeam, withRoleMemory } from "./team/sync.ts";
 import { verifyTeam, verifyTable } from "./team/verify.ts";
-import { resourceCommand } from "./team/resource-cli.ts";
-import { handoffCommand } from "./team/handoff-cli.ts";
 import { hasSecret } from "./project/secrets.ts";
 import { BacklogError, newBacklog, newBrief } from "./project/backlog.ts";
 import { newRun } from "./scout/run.ts";
@@ -30,7 +27,6 @@ import { agentCallHookCommand, rememberNativeCallScope } from "./agent/call-hook
 import { allExecutors, findExecutor } from "./agent/registry.ts";
 import { ChainConfigError, checkChain, defaultChainFile, fileCooldownStore, loadChainConfig, outcomeExitCode, resolveChain, runChain } from "./agent/chain.ts";
 import { reviewNoteCommand, verifyCommand } from "./agent/verify-cli.ts";
-import { REVIEW_HAND_USAGE, REVIEW_RECORD_USAGE, reviewArtifactCommand } from "./agent/review-hand.ts";
 import { REVIEW_PRE_USAGE, reviewPreCommand } from "./agent/review-pre.ts";
 import { daemonCommand, DaemonUsageError } from "./daemon/cli.ts";
 import { defaultDataHome, refreshAutostart, type AutostartEnv } from "./daemon/autostart.ts";
@@ -168,15 +164,11 @@ const HELP = `pace — LLM CLI 세션에 올라오는 개인 비서 에이전트
   pace mcp --workspace <경로> --access read-only|write   PACE 도구 서버(stdio MCP) — ACP 세션에 주입된다. 워크스페이스·접근 권한은 기동 때 고정, 읽기 전용이면 변경 도구를 서버가 거부
   pace agent verify --author-agent claude|codex --target <파일> (--purpose <글>|--purpose-file <파일>) [--kind goal|task] [--allow-same-provider] [--out <기록>]   읽기 전용 독립 검토. 소진은 종료 16 및 허브 판정 자료
   pace agent review-note --target <파일> (--diagnosis | --decision --by pm|user | --void | --joint | --request-waiver skip|weaken) --summary <글> [--file <근거>]   반복 실패와 검토 소진 후속 조치 기록
-  ${REVIEW_HAND_USAGE}
-  ${REVIEW_RECORD_USAGE}
   ${REVIEW_PRE_USAGE}
   pace project new "<이름>" [--from <BL 폴더 또는 앞부분>]   프로젝트 폴더·PROJECT.md (main)
   pace worker show | set <도구> <model|effort|tier.<등급>.<model|effort>> <값> | reset <도구> <항목>
   pace team new <이름> --role lead|maker|reviewer|coordinator | list | sync [--check [--json]]
   pace team verify <이름> 또는 --all [--agent claude|codex]      역할 적재·고정 질문 점검
-  pace team lock <자원> --by <담당> [--project P###] [-- <명령> ...] | unlock <자원> --token <토큰> [--project P###] | status <자원>
-  pace team handoff record|list|check|ready|send|prepare-external|receipt|reconcile-resource P### [ID]   참여 소통 — docs/HANDOFF.md
   pace project start <P###> [--model <모델>] [--effort <값|default>] [--agent <도구>] [--no-launch|--launch]   정의 커밋 + worktree(../<저장소>.wt/P###) (main). Orca 안이면 작업자 세션을 띄우고 이 세션이 코디네이터
   pace project task <P###> "<이름>"              태스크 폴더·TASK.md·태스크 표 행 (worktree)
   pace project check <P###> <T##>                TASK-CLOSE 검사 — 절차·형식은 알림, 경로 안전 거부는 실패 (worktree)
@@ -186,7 +178,6 @@ const HELP = `pace — LLM CLI 세션에 올라오는 개인 비서 에이전트
   pace project log <P###> [T##] --type <decision|change|review|question|answer|escalation|note> --msg <한 줄> [--to owner|coordinator] [--src 출처] [--ref 파일] [--request-id 식별자]
   pace project log <P###|BL번호> [T##] --type agent_call --call-file <JSON> [--json]
   pace project list                              프로젝트 상태·진행 태스크·worktree
-  pace project compare-team --before <JSON> --after <JSON> --kind <목적> [--json]  같은 조건의 팀 비교
   pace project stats <P###> [--json|--write]     러닝 시간·대기·게이트 실패·도구별 토큰 (--write: METRICS.md·비교 표 다시 만들기)
   pace onboard [--with claude|codex|gemini|cursor-agent] [-- <도구 옵션>]   온보딩을 바로 시작하며 LLM CLI 열기
   pace install [--dry-run] [--claude-dir <폴더>…] [--codex-dir <폴더>…]   각 LLM 도구(계정별 폴더 포함)에 부트 훅·대체 규칙·스킬 등록
@@ -696,6 +687,9 @@ async function brain(args: string[]): Promise<number> {
  */
 function projectCommand(args: string[]): number {
   const [sub, ...rest] = args;
+  if (sub && !["new", "start", "task", "check", "done", "finish", "merge", "log", "stats", "list"].includes(sub)) {
+    throw new UsageError(`알 수 없는 명령: project ${sub}`);
+  }
   const { values, positionals } = parseArgs({
     args: rest,
     allowPositionals: true,
@@ -719,8 +713,6 @@ function projectCommand(args: string[]): number {
       to: { type: "string" },
       "request-id": { type: "string" },
       "call-file": { type: "string" },
-      before: { type: "string" }, after: { type: "string" }, kind: { type: "string" },
-      "before-context": { type: "string" }, "after-context": { type: "string" },
       "no-launch": { type: "boolean" },
       launch: { type: "boolean" },
     },
@@ -828,11 +820,6 @@ function projectCommand(args: string[]): number {
         out(result.recorded ? result.duplicate ? "이미 기록됨 (결정 표 동기화)" : "사건 기록" : "경고: 사건을 기록하지 못했다");
         return 0;
       }
-      case "compare-team": {
-        if (!values.before || !values.after || !values.kind) throw new UsageError("compare-team --before <JSON> --after <JSON> --kind role-automation|team-adoption|definition-change [--before-context JSON] [--after-context JSON] [--json]");
-        const result = compareTeam(values.before, values.after, values.kind, values["before-context"], values["after-context"]);
-        out(values.json ? JSON.stringify(result, null, 2) : formatTeamComparison(result)); return 0;
-      }
       case "stats": {
         need(1, "pace project stats <P###> [--json|--write]");
         const r = repo();
@@ -850,7 +837,7 @@ function projectCommand(args: string[]): number {
         out(formatList(listProjects(repo())));
         return 0;
       default:
-        throw new UsageError("pace project new|start|task|check|done|finish|merge|log|stats|compare-team|list");
+        throw new UsageError("pace project new|start|task|check|done|finish|merge|log|stats|list");
     }
   } catch (error) {
     if (error instanceof HandoffError) { process.stderr.write(`pace: ${error.message}\n`); return 2; }
@@ -1008,10 +995,9 @@ async function agentCommand(args: string[]): Promise<number> {
   if (sub === "call-hook" || sub === "call-id") return agentCallHookCommand(sub, rest);
   if (sub === "verify") return agentVerify(rest);
   if (sub === "review-note") return agentReviewNote(rest);
-  if (sub === "review-hand" || sub === "review-record") return reviewArtifactCommand(sub, rest, { write: (t) => process.stdout.write(t) });
   if (sub === "review-pre") return reviewPreCommand(rest, { write: (t) => process.stdout.write(t) });
   if (sub === "setup") return agentSetup(rest);
-  if (sub !== "run") throw new UsageError("pace agent run|setup|verify|review-note|review-hand|review-record|review-pre …");
+  if (sub !== "run") throw new UsageError(sub ? `알 수 없는 명령: agent ${sub}` : "pace agent run|setup|verify|review-note|review-pre …");
   const { values } = parseArgs({
     args: rest,
     options: {
@@ -1063,9 +1049,11 @@ async function agentCommand(args: string[]): Promise<number> {
 }
 
 async function teamCommand(args: string[]): Promise<number> {
-  if (args[0] === "handoff") return handoffCommand(args.slice(1));
-  if (["lock", "unlock", "status"].includes(args[0] ?? "")) return resourceCommand(args);
   try {
+    const [command] = args;
+    if (command && !command.startsWith("-") && !["new", "list", "sync", "verify"].includes(command)) {
+      throw new UsageError(`알 수 없는 명령: team ${command}`);
+    }
     const { values, positionals } = parseArgs({ args, options: { role: { type: "string" }, check: { type: "boolean" }, json: { type: "boolean" }, all: { type: "boolean" }, agent: { type: "string" } }, allowPositionals: true, strict: true });
     const [sub, name] = positionals;
     if (sub === "verify") {

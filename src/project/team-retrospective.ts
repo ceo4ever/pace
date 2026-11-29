@@ -4,7 +4,6 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../core/fsutil.ts";
 import { loadTeam, safeTeamPath } from "../team/store.ts";
-import { observeHandoffLedger } from "./handoff-store.ts";
 import { readEvents } from "./event-log.ts";
 import { fields, HandoffError, identifier } from "./handoff-files.ts";
 import { observationCovered, type TeamPeriod, evidenceReceipt, measurementFile, metadataJson, natural, proofRefs, retrospectiveFile } from "./team-input.ts";
@@ -182,8 +181,6 @@ export function validateTeamRetrospective(root: string, projectDir: string, clos
     reportedFindings.set(r.code, r.count);
   }
   const events = readEvents(dir, inputs), declared = new Set(events.flatMap((e) => e.role ? [e.role.name] : []));
-  const ledger = observeHandoffLedger(root, projectDir.split("/").at(-1)!.slice(0, 4), projectDir, inputs);
-  for (const r of ledger.rows) for (const a of [r.from, r.to]) if (a.startsWith("agent:")) declared.add(a.slice(6));
   const members = loadTeam(root, inputs);
   const expectedRoles = candidateRoles ?? members.filter((m) => !declared.has(m.name)).map((m) => m.name);
   if (candidateRoles) for (const entry of v.unusedRoles as Record<string, unknown>[]) if (entry.coverage === "observed-none" && !candidateRoles.includes(entry.role as string)) throw new HandoffError("현재 관측/참여 역할은 관측 없음 후보로 신고할 수 없다");

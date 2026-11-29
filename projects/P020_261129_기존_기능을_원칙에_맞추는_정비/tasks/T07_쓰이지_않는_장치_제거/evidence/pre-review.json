@@ -1,0 +1,37 @@
+{
+  "provider": {
+    "value": "openai",
+    "source": "reported"
+  },
+  "model": {
+    "value": "gpt-6.2-sol",
+    "source": "reported"
+  },
+  "cross": false,
+  "cross_reason": "Claude 주간 사용 한도",
+  "verdict": "findings",
+  "findings": [
+    {
+      "severity": "blocking",
+      "location": "T07/TASK.md:19, :32, :35 · P020/PROJECT.md:66 · BR07:14–17",
+      "finding": "원장 명령을 제거한 상태에서 기존 원문 보호 목록이 계속 작동한다는 합격 증거가 빠져 있다. 기존 목록을 미리 둔 격리 저장소에서 추적 파일의 비공개 변경과 미추적 원문이 finish에서 차단되고, 후보 트리와 최종 트리에서 사라진 중간 커밋의 원문이 기존 팀 finish·merge 경로에서 차단되는지 확인해야 한다. 기존 공개 바이트의 허용, 원본과 등록 정보의 보존, 일반 비밀 탐지·선언된 보안 검사·경로 안전도 기존 회귀 시험에 연결해야 한다.",
+      "impact": "검사 함수가 남아 있어도 기존 목록을 못 읽으면 조용히 통과할 수 있다. 정상 마감만 실행하거나 후보의 최종 트리만 확인하면 원문이 index 또는 편입 이력에 들어가는 회귀를 놓친다.",
+      "evidence": "src/project/handoff-private.ts:44–73은 원장 입력 시 일반 경로와 공개 기준 지문을 staging-protection.json에 등록한다. :75–103은 상태와 추적 파일을, :105–147은 후보 트리와 편입 이력을 읽는다. src/project/harness.ts:1853, :1865, :2023, :2066, :2181에 보호가 걸리고 :1867–1870의 위임·본문 감사가 제거 대상이다. 일반 보안 경로는 harness.ts:1753–1776, :1974–1983 및 scripts/secret-scan.ts:84–105에 있다. 기존 검출 증거는 test/team-handoff.test.ts:343–349, :463–469, :529–533, test/team-metrics.test.ts:2488, :2523–2617, test/project-harness.test.ts:331–360, :1077–1096, test/secret-scan.test.ts:11이다."
+    },
+    {
+      "severity": "blocking",
+      "location": "T07/TASK.md:33–34 · BR07:17, :23–24 · P020/PROJECT.md:38–39, :62",
+      "finding": "정상 마감 실증에 팀 측정이 활성화된 프로젝트라는 조건이 없고, 옛 프로젝트 조회의 ‘대표 필드’도 정해져 있지 않다. 변경된 CLI로 팀 채택 프로젝트를 시작해 finish의 병합 대기와 승인한 SHA의 병합 및 완료 상태를 확인하고, P018·P019의 목록과 남기는 지표를 변경 전 값과 대조해야 한다. 사건·검토·호출·역할과 일반 질문 집계에 대조할 필드를 두면 제거 대상인 소통 전용 출력이 빠져도 판정할 수 있다.",
+      "impact": "비팀 프로젝트 하나의 성공으로 원장 의존을 걷어낸 팀 마감 경로를 건너뛸 수 있다. 목록과 지표가 종료 0을 내더라도 옛 질문·검토·호출·역할 관측이 누락되거나 미확인이 0으로 바뀌는 회귀를 놓칠 수 있다.",
+      "evidence": "src/project/harness.ts:1745–1749, :2084–2109, :2173–2182는 팀 지표를 마감·병합에 사용한다. src/project/metrics-report.ts:81–90, src/project/team-metrics.ts:145–154, :187–213, :275–315, src/project/handoff-report.ts:99–105는 원장 행이 없어도 일반 사건 로그를 집계한다. 현재 CLI의 읽기 전용 실측에서 P018·P019는 모두 목록에 완료로 표시됐고 stats는 각각 세 태스크, 일반 미연결 사건 37건·5건, 도달 총량 null, 검토·호출·역할 필드를 반환했다. 기존 팀 생애주기와 일반 사건 판독의 검출 증거는 test/team-metrics.test.ts:332, :712, :1001, :1575에 있다."
+    },
+    {
+      "severity": "should_fix",
+      "location": "T07/TASK.md:18, :32, :35 · BR07:15–17",
+      "finding": "독립 호출자 조사 항목에 확인된 공유 코드와 정상 동작을 명시하면 제거 단위를 판정하기 쉽다. 외부 검토 모듈을 쓰는 review-pre, 잠금 모듈과 원장 파일 도우미를 쓰는 호출 훅·선택 검사 기록, 원장 모델과 파일 도우미를 쓰는 팀 영수증·회고 검증이 해당한다.",
+      "impact": "장치 이름이 붙은 모듈이나 테스트를 통째로 정리하면 별개로 사용 중인 사전 검토 기록, 호출 측정, 선택 검사 기록, 팀 영수증 판독까지 손상될 수 있다.",
+      "evidence": "공유 위치는 src/agent/review-pre.ts:8, src/agent/call-hook.ts:6–9, src/test-runner/signals.ts:5–9, src/project/team-input.ts:5–10 및 :417–431, src/project/team-retrospective.ts:7–9 및 :185, src/project/team-finish.ts:8이다. 기존 검출 증거는 test/agent-review-hand.test.ts:231, test/agent-calls.test.ts:343, test/test-runner.test.ts:60 및 :143, test/team-metrics.test.ts:4150 및 :4194에 있다."
+    }
+  ],
+  "work_note": "별도 Codex 사전 검토(cross:false, Claude 주간 한도). 기준 HEAD 776cd886198b2f0da83bafcf6f4069af0766032a, TASK 정규화 SHA-256 39eb5f46b3c945fda5d3d2e291e3bd4ca281904f05267f4cdb4df0a194467e3e를 검토했다. BR07·백로그·허브 결정을 실제 호출 및 보호 코드와 대조했고, 이 체크아웃의 자원 등록 파일과 Git 공용 폴더의 잠금·소통 상태, 현재 PACE_HOME의 잠금 상태가 없음을 확인했다. P018·P019 목록과 지표는 현재 CLI로 조회했다. 기존 시험은 단언을 읽어 검출 범위를 확인했다. 읽기 전용 범위에 따라 사건 로그 기록은 이 메모로 대신했다. 다음 재검토에는 기존 보호 목록을 둔 제거 후 실행, 팀 채택 마감·병합, 두 옛 프로젝트 지표의 전후 대조가 남는다."
+}

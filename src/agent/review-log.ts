@@ -16,7 +16,6 @@ export const LEDGER_FILE = "REVIEW-LOG.jsonl";
 export const LOCK_FILE = "REVIEW-LOG.lock";
 export const RECOVERY_LOCK_FILE = "REVIEW-LOG.lock.recovery";
 export const RECORDS_DIR = "review-records";
-export const REVIEW_HAND_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 export const DIAGNOSE_AFTER = 3;
 
 export type Verdict = "pass" | "fail" | "unknown";
@@ -169,10 +168,6 @@ export function validDiagnosisLink(value: unknown): value is NonNullable<ReviewE
 export function ledgerPath(target: string): string { return join(dirname(target), LEDGER_FILE); }
 export function lockPath(target: string): string { return join(dirname(target), LOCK_FILE); }
 
-export function fixedReviewPath(target: string, id: string): string {
-  if (!REVIEW_HAND_ID.test(id)) throw new LedgerError("외부 검토 고정 ID가 올바르지 않다");
-  return join(dirname(target), RECORDS_DIR, `H-${id}.json`);
-}
 
 /** 결과 텍스트의 마지막 비어 있지 않은 줄이 pass·fail이면 그 값, 아니면 unknown */
 export function parseVerdict(text: string): Verdict {
