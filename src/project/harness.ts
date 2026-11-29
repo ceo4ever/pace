@@ -1386,7 +1386,8 @@ function permissionScopeIssues(repo: Repo, ref: ProjectRef, dir: string, permiss
   const project = relativeGitPath(repo.root, projectFile(repo, ref));
   const projectDir = project.slice(0, project.lastIndexOf("/"));
   const task = relativeGitPath(repo.root, dir);
-  const administrative = new Set([project, `${projectDir}/log.jsonl`, `${projectDir}/calls/log.jsonl`, ".pace/memory/status.md", "backlogs/dashboard/data.js"]);
+  const administrative = new Set([project, `${projectDir}/log.jsonl`, `${projectDir}/calls/log.jsonl`,
+    ".pace/memory/status.md", `.pace/memory/worktrees/${ref.id}/status.md`, "backlogs/dashboard/data.js"]);
   const taskFiles = /^(?:TASK(?:-CLOSE)?\.md|PRE-REVIEW\.json|REVIEW-(?:LOG\.jsonl|FOLLOWUPS\.jsonl|ESCALATION-(?:pre|post)\.json)|(?:evidence|review-records)\/.+\.(?:md|json|jsonl|txt|log|patch|diff|csv|tsv|png|jpg|svg|html|pdf))$/;
   const insideTask = (path: string) => path.startsWith(task + "/") && taskFiles.test(path.slice(task.length + 1));
   const overview = read(["show", `${base}:${project}`]);

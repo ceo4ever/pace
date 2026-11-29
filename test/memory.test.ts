@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import fs, { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { createProfile } from "../src/profile/profile.ts";
 import {
@@ -23,6 +24,51 @@ import {
   updateMemory,
 } from "../src/memory/memory.ts";
 import { ALTU, PACE_BIN, runPace, sessionFreeEnv, tempDir, spawnTestChild as spawn } from "./helpers.ts";
+
+test("프로젝트 메모리 재분류: 두 호출이 경합해도 먼저 옮긴 기억을 보존한다", (t) => {
+  const dir = projectMemoryDir(tempDir());
+  const { slug } = addMemory(dir, "project", { type: "issue", name: "race", description: "재분류", body: "원문" });
+  const destination = join(dir, "race.md");
+  let interleaved = false;
+  const interleave = (to: fs.PathLike) => {
+    if (to !== destination || interleaved) return;
+    interleaved = true;
+    updateMemory(dir, "project", slug, { type: "todo", body: "먼저 옮긴 원문" });
+  };
+  const rename = fs.renameSync;
+  const link = fs.linkSync;
+  t.mock.method(fs, "renameSync", (from: fs.PathLike, to: fs.PathLike) => { interleave(to); rename(from, to); });
+  t.mock.method(fs, "linkSync", (from: fs.PathLike, to: fs.PathLike) => { interleave(to); link(from, to); });
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => updateMemory(dir, "project", slug, { type: "todo", body: "나중 호출" }));
+    assert.ok(interleaved);
+    assert.equal(readMemory(dir, "race", "project")?.body, "먼저 옮긴 원문");
+    assert.equal(existsSync(join(backlogMemoryDir(dir), "race.md")), false);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+});
+
+test("프로젝트 메모리 재분류: 원본이 먼저 사라져도 생성한 목적지를 보존한다", (t) => {
+  const dir = projectMemoryDir(tempDir());
+  const { slug } = addMemory(dir, "project", { type: "issue", name: "moved", description: "재분류", body: "원문" });
+  const source = join(backlogMemoryDir(dir), "moved.md");
+  const rm = fs.rmSync;
+  t.mock.method(fs, "rmSync", (path: fs.PathLike, options?: fs.RmOptions) => {
+    if (path === source) unlinkSync(source);
+    rm(path, options);
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.equal(updateMemory(dir, "project", slug, { type: "todo" }).type, "todo");
+    assert.equal(readMemory(dir, "moved", "project")?.body, "원문");
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+});
 
 test("프로필: 추가·수정·삭제마다 목차가 다시 만들어진다", () => {
   const dir = profileMemoryDir(createProfile(tempDir(), ALTU));

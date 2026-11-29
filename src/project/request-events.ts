@@ -1,13 +1,13 @@
 import type { ProjectEvent } from "./event-log.ts";
 
-function question(event: ProjectEvent): boolean {
+export function opensRequest(event: ProjectEvent): boolean {
   return event.type === "question" || event.type === "escalation";
 }
 function answer(event: ProjectEvent): boolean {
   return event.type === "answer" && (event.by === "user" || event.by === "coordinator");
 }
 export function unlinkedRequestEvent(event: ProjectEvent): boolean {
-  return !event.requestId && (question(event) || answer(event));
+  return !event.requestId && (opensRequest(event) || answer(event));
 }
 
 interface RequestEvent {
@@ -37,7 +37,7 @@ export function collectRequestEvents(
   const items: RequestEvent[] = [];
   let crossBoundaryObserved = 0;
   for (const [requestId, rows] of requests) {
-    const openings = rows.filter(({ event }) => question(event)).sort((a, b) => a.at - b.at || a.index - b.index);
+    const openings = rows.filter(({ event }) => opensRequest(event)).sort((a, b) => a.at - b.at || a.index - b.index);
     const first = openings[0];
     const window = rows.filter(({ event }) => inside(event.ts));
     if (window.length === 0) continue;
@@ -59,7 +59,7 @@ export function collectRequestEvents(
       (!first || tasks.size > 0 || row.event.t !== undefined || row.at === first.at) && !ordered(row));
     const ownerAnswered = !scopeConflict && answers.some((row) => row.event.by === "user" && ordered(row) && ownerAnswerEvidence(row.event));
     const coordinatorAnswered = !scopeConflict && answers.some((row) => row.event.by === "coordinator" && ordered(row));
-    const ownerSignal = rows.some(({ event }) => event.type === "answer" && event.by === "user" || question(event) && event.to !== "coordinator");
+    const ownerSignal = rows.some(({ event }) => event.type === "answer" && event.by === "user" || opensRequest(event) && event.to !== "coordinator");
     items.push({ requestId, rootAt: first?.at ?? null, ownerSignal, scopeConflict, attributionUnconfirmed, ownerAnswered, coordinatorAnswered,
       ...(!scopeConflict && !attributionUnconfirmed && opening
         ? { task: opening.event.t, taskOpenedAt: opening.at, taskOpeningLogOrder: opening.index }

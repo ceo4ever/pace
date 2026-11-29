@@ -1,14 +1,18 @@
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 
-/** 같은 디렉터리에 임시 파일을 쓴 뒤 rename — 동시 세션이 반쯤 쓴 파일을 읽지 않게 한다. */
-export function writeFileAtomic(path: string, content: string): void {
+/** 임시 파일에 다 쓴 뒤 공개한다. exclusive면 이미 있는 대상을 바꾸지 않는다. */
+export function writeFileAtomic(path: string, content: string, { exclusive = false } = {}): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = join(dirname(path), `.${randomBytes(6).toString("hex")}.tmp`);
   const fd = openSync(tmp, "wx");
   try {
     try { writeFileSync(fd, content, "utf8"); } finally { closeSync(fd); }
+    if (exclusive) {
+      linkSync(tmp, path);
+      return;
+    }
     // Windows에서 다른 프로세스가 대상을 교체 중이면 일시적인 공유 위반이 날 수 있다.
     for (let attempt = 0; ; attempt++) {
       try { renameSync(tmp, path); break; }

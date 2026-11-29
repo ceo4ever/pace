@@ -275,7 +275,7 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   assert.equal(finishOnMain.status, 1);
   assert.match(finishOnMain.stderr, /worktree에서 실행/);
 
-  assert.equal(runCli(home, main, "merge", "P001", "--yes").status, 1);
+  assert.equal(runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator").status, 1);
 
   // task (worktree)
   const task = runCli(home, wt, "task", "P001", "예약 저장");
@@ -449,6 +449,7 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   const preview = runCli(home, main, "merge", "P001");
   assert.equal(preview.status, 0, preview.stderr);
   assert.match(preview.stdout, /미리보기/);
+  assert.match(preview.stdout, /--by가 필수.*--yes --by coordinator.*--by user/);
   assert.match(preview.stdout, /환경 선언 변경/);
   assert.match(preview.stdout, /검사: true → false/);
   assert.match(preview.stdout, /보안 검사: true → false/);
@@ -471,9 +472,15 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   assert.equal(refreshed.status, 0, refreshed.stdout + refreshed.stderr);
   const finishEvent = readFileSync(join(proj, "log.jsonl"), "utf8").trim().split("\n")
     .map((line) => JSON.parse(line)).findLast((event) => event.type === "finish" && event.ok);
-  const merged = runCli(home, main, "merge", "P001", "--yes");
+  const missingActor = runCli(home, main, "merge", "P001", "--yes");
+  assert.equal(missingActor.status, 2, missingActor.stdout + missingActor.stderr);
+  assert.match(missingActor.stderr, /--by.*coordinator.*user/);
+  assert.equal(git(main, "rev-parse", "HEAD"), head);
+  assert.ok(existsSync(wt));
+  const merged = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator");
   assert.equal(merged.status, 0, merged.stderr);
   const mergeEvent = readFileSync(join(mainProject, "log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === "merge" && e.ok);
+  assert.equal(mergeEvent.by, "coordinator");
   const mergedMetrics = readFileSync(join(mainProject,"METRICS.md"),"utf8");
   assert.notEqual(mergedMetrics,generatedMetrics,"merge regenerates metrics");
   const mergedComparison=readFileSync(join(main,"projects","METRICS.md"),"utf8");
@@ -836,6 +843,21 @@ test("허가 범위: 도구가 쓰는 후속 원장(REVIEW-FOLLOWUPS.jsonl)은 �
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
 
+test("허가 범위: 현재 워크트리의 진행 상황은 태스크 관리 파일이다", () => {
+  const h = permissionFixture();
+  h.seed();
+  git(h.wt, "add", "-A");
+  git(h.wt, "commit", "-qm", "검토 자료 준비");
+  const status = runPace(["memory", "status", "--project", "--body", "태스크 확인 중"], { cwd: h.wt, home: h.home });
+  assert.equal(status.status, 0, status.stdout + status.stderr);
+  assert.ok(existsSync(join(h.wt, ".pace/memory/worktrees/P001/status.md")));
+  write(join(h.wt, ".pace/memory/worktrees/P002/status.md"), "다른 프로젝트 상태\n");
+  const result = h.gate("check");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stdout + result.stderr, /허가 범위 밖.*worktrees\/P001\/status\.md/);
+  assert.match(result.stdout, /허가 범위 밖.*worktrees\/P002\/status\.md/);
+});
+
 test("finish: 미완료 허가 후보의 범위 밖 일반 파일 변경은 알림으로 남긴다", () => {
   const h = permissionFixture();
   h.seed();
@@ -896,7 +918,7 @@ test("finish: 기준 브랜치 위로 rebase한 프로젝트를 마감하고 병
   const finished = runCli(h.home, h.wt, "finish", "P001");
   assert.equal(finished.status, 0, finished.stdout + finished.stderr);
   assert.doesNotMatch(finished.stdout + finished.stderr, /허가 범위 밖|허가 기준 커밋/);
-  const merged = runCli(h.home, h.main, "merge", "P001", "--yes");
+  const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator");
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   assert.equal(readFileSync(join(h.main, "src/probe.ts"), "utf8"), "export const probe = 2;\n");
   assert.equal(readFileSync(join(h.main, "elsewhere.txt"), "utf8"), "다른 세션의 변경\n");
@@ -909,7 +931,7 @@ test("finish: 기준 브랜치를 merge로 반영한 프로젝트를 마감하�
   const finished = runCli(h.home, h.wt, "finish", "P001");
   assert.equal(finished.status, 0, finished.stdout + finished.stderr);
   assert.doesNotMatch(finished.stdout + finished.stderr, /허가 범위 밖|허가 기준 커밋/);
-  const merged = runCli(h.home, h.main, "merge", "P001", "--yes");
+  const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator");
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   assert.equal(readFileSync(join(h.main, "src/probe.ts"), "utf8"), "export const probe = 2;\n");
 });
@@ -987,7 +1009,7 @@ test("finish: 결합 후보 검사에 실패하면 상태를 바꾸지 않아 me
   const gate = readFileSync(join(projectDir(h.wt), "log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.type === "gate" && e.data?.finish === 1).at(-1);
   assert.deepEqual([gate.ok, gate.msg], [false, "finish: checks"]);
   const mainHead = git(h.main, "rev-parse", "HEAD");
-  const merged = runCli(h.home, h.main, "merge", "P001", "--yes");
+  const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator");
   assert.equal(merged.status, 1, merged.stdout + merged.stderr);
   assert.equal(git(h.main, "rev-parse", "HEAD"), mainHead, "main은 그대로다");
 });
@@ -1045,7 +1067,7 @@ test("finish: PROJECT-CLOSE·정본 반영·브레인 행 지적은 알리고 �
   assert.equal(gate.data.notice_contract, 2, "PROJECT-CLOSE를 가리키는 지적은 contract로 분류한다");
   assert.ok(!JSON.stringify(events).includes("바뀌지 않았다"), "원문은 로그에 없다");
   // 알림으로 마감한 프로젝트도 병합된다
-  const merged = runCli(home, main, "merge", "P001", "--yes");
+  const merged = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator");
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   assert.ok(existsSync(join(main, "src", "a.ts")));
 });
@@ -1632,7 +1654,7 @@ test("new·start·merge 위치와 상태 규칙: 브랜치 번호, 하위 폴더
 
   // worktree가 더러우면 merge 거부 — 아무것도 바뀌지 않는다
   write(join(wt, "scratch.txt"), "임시");
-  const dirty = runCli(home, main, "merge", "P005", "--yes");
+  const dirty = runCli(home, main, "merge", "P005", "--yes", "--by", "coordinator");
   assert.equal(dirty.status, 1);
   assert.match(dirty.stderr, /worktree에 커밋하지 않은 변경/);
   assert.equal(git(main, "rev-parse", "HEAD"), mainBeforeDirty);
@@ -2618,7 +2640,7 @@ test("P025 실패 복구: 병합 최종 커밋 거부는 FF 뒤 진행 상태를
   const wtHead = git(wt, "rev-parse", "HEAD");
   if (branchOnly) git(main, "worktree", "remove", wt);
   const hook = join(main, ".git/hooks/commit-msg"); write(hook, '#!/bin/sh\ncase "$(cat "$1")" in *"병합 완료"*) exit 1;; esac\nexit 0\n'); chmodSync(hook, 0o755);
-  const result = runCli(home, main, "merge", "P001", "--yes");
+  const result = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator");
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /fast-forward는 완료/);
   assert.equal(git(main, "rev-parse", "HEAD"), wtHead);
@@ -2640,7 +2662,7 @@ test("P025 실패 복구: 병합 최종 커밋 거부는 FF 뒤 진행 상태를
     assert.equal(readFileSync(join(projectDir(wt), "log.jsonl"), "utf8").split('"type":"start"').length, startCount + 1);
   }
   const recovered = runCli(home, wt, "finish", "P001"); assert.equal(recovered.status, 0, recovered.stdout + recovered.stderr);
-  const merged = runCli(home, main, "merge", "P001", "--yes"); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+  const merged = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator"); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   const payload = JSON.parse(/^window\.PACE_DATA = (.+);$/m.exec(readFileSync(join(main, "backlogs/dashboard/data.js"), "utf8"))![1]!) as { files: Record<string, string> };
   assert.equal(payload.files["backlogs/BL261108_01_병합/BACKLOG.md"], readFileSync(bl, "utf8"));
   assert.match(readFileSync(bl, "utf8"), /상태: 완료/);  }
@@ -2790,7 +2812,7 @@ test("P025 v2: 병합 기록 EIO는 소유 임시 파일을 정리하고 복구 
     if (branchOnly) git(main, "worktree", "remove", wt);
     const injection = join(home, "fault.mjs");
     write(injection, `import fs from 'node:fs';\nimport { syncBuiltinESMExports } from 'node:module';\nconst original = fs.renameSync; let fired = false;\nfs.renameSync = function(src, dest) {\n const complete = (() => { try { return fs.readFileSync(process.env.P025_FAULT_BACKLOG, 'utf8').includes('- 상태: 완료'); } catch { return false; } })();\n const matches = process.env.P025_FAULT_MODE === 'metrics' ? String(dest).endsWith('METRICS.md') : String(dest).endsWith('data.js') && complete;\n if (!fired && matches) { fired = true; const error = new Error('P025_INJECTED_EIO'); error.code = 'EIO'; throw error; }\n return original.call(this, src, dest);\n};\nsyncBuiltinESMExports();\n`);
-    const failed = runPace(["project", "merge", "P001", "--yes"], { home, cwd: main, timeout: 60_000, env: { NODE_OPTIONS: `--import=${pathToFileURL(injection).href}`, P025_FAULT_MODE: mode, P025_FAULT_BACKLOG: bl } });
+    const failed = runPace(["project", "merge", "P001", "--yes", "--by", "coordinator"], { home, cwd: main, timeout: 60_000, env: { NODE_OPTIONS: `--import=${pathToFileURL(injection).href}`, P025_FAULT_MODE: mode, P025_FAULT_BACKLOG: bl } });
     assert.equal(failed.status, 1, failed.stdout + failed.stderr); assert.match(failed.stderr, /P025_INJECTED_EIO/);
     assert.match(failed.stderr, /pace project finish P001/); assert.match(readFileSync(bl, "utf8"), /상태: 진행/);
     assert.deepEqual(readdirSync(projectDir(main)).filter((n) => /^\.[0-9a-f]{12}\.tmp$/.test(n)), []);
@@ -2800,7 +2822,7 @@ test("P025 v2: 병합 기록 EIO는 소유 임시 파일을 정리하고 복구 
       const restarted = (await runDirect(home, main, "start", "P001")); assert.equal(restarted.status, 0, restarted.stdout + restarted.stderr);
     }
     const recovered = (await runDirect(home, wt, "finish", "P001")); assert.equal(recovered.status, 0, recovered.stdout + recovered.stderr);
-    const merged = (await runDirect(home, main, "merge", "P001", "--yes")); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+    const merged = (await runDirect(home, main, "merge", "P001", "--yes", "--by", "coordinator")); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
     const data = JSON.parse(/^window\.PACE_DATA = (.+);$/m.exec(readFileSync(join(main, "backlogs/dashboard/data.js"), "utf8"))![1]!) as { files: Record<string, string> };
     assert.equal(data.files["backlogs/BL261108_01_EIO/BACKLOG.md"], readFileSync(bl, "utf8"));
     assert.match(readFileSync(bl, "utf8"), /상태: 완료/);
@@ -2890,7 +2912,7 @@ test("BL 생명주기: finish와 실제 merge에서만 완료하며 미리보기
       assert.match(preview.stdout, /references\/finish\.md.*허브가 병합 대상을 검토.*--yes.*owner는 결과 보고를 읽고 푸시를 결정/);
       assert.equal(readFileSync(join(bl, "BACKLOG.md"), "utf8"), before);
       if (mode === "branch-only") git(main, "worktree", "remove", root);
-      const merged = (await runDirect(home, main, "merge", "P001", "--yes"));
+      const merged = (await runDirect(home, main, "merge", "P001", "--yes", "--by", "coordinator"));
       assert.equal(merged.status, 0, merged.stdout + merged.stderr);
       assert.match(readFileSync(join(bl, "BACKLOG.md"), "utf8"), /상태: 완료/);
     }
@@ -3067,7 +3089,7 @@ test('동시 프로젝트: 한쪽 병합 후 다른 쪽 finish는 생성 자료�
   assert.equal(runCli(home, main, 'list').status, 0);
   const preview2 = runCli(home, main, 'merge', 'P002'); assert.equal(preview2.status, 0, preview2.stdout + preview2.stderr);
   assert.equal(readFileSync(join(main, 'backlogs/dashboard/data.js'), 'utf8'), beforeRead);
-  const merge2 = runCli(home, main, 'merge', 'P002', '--yes'); assert.equal(merge2.status, 0, merge2.stdout + merge2.stderr);
+  const merge2 = runCli(home, main, 'merge', 'P002', '--yes', '--by', 'coordinator'); assert.equal(merge2.status, 0, merge2.stdout + merge2.stderr);
   const finish1 = runCli(home, wt1, 'finish', 'P001'); assert.equal(finish1.status, 0, finish1.stdout + finish1.stderr);
   assert.equal(git(wt1, 'status', '--porcelain'), '');
   assert.match(readFileSync(join(wt1, 'backlogs/dashboard/data.js'), 'utf8'), /병합 대기/);

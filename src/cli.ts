@@ -794,6 +794,9 @@ function projectCommand(args: string[]): number {
         if (actor !== undefined && actor !== "coordinator" && actor !== "user") {
           throw new UsageError("project merge --by는 coordinator 또는 user다");
         }
+        if (values.yes && actor === undefined) {
+          throw new UsageError("project merge --yes는 실행자 --by coordinator 또는 --by user가 필요하다");
+        }
         const r = repo();
         const plan = planMerge(r, positionals[0]!, values.yes);
         if (values.commit !== undefined && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(values.commit)) throw new UsageError("--commit은 미리보기의 전체 SHA다");
@@ -802,7 +805,7 @@ function projectCommand(args: string[]): number {
         if (values.commit !== undefined && values.commit !== plan.teamTarget) throw new UsageError("--commit은 팀 프로젝트 미리보기의 승인 SHA다: 현재 대상을 다시 확인한다");
         out(`${plan.ref.id} ${plan.ref.name} — 병합할 커밋 ${plan.commits.length}개\n${plan.commits.map((c) => `  ${c}`).join("\n")}${plan.summary ? `\n\n${plan.summary}` : ""}`);
         if (!values.yes) {
-          out(`\n(미리보기 — pace-project-dev의 references/finish.md에 따라 허브가 병합 대상을 검토한다. 실행은 ${command}. owner가 직접 실행하면 --by user를 쓴다. owner는 결과 보고를 읽고 푸시를 결정한다)`);
+          out(`\n(미리보기 — pace-project-dev의 references/finish.md에 따라 허브가 병합 대상을 검토한다. 실행에는 --by가 필수다. 허브 실행은 ${command}. owner가 직접 실행하면 --by user를 쓴다. owner는 결과 보고를 읽고 푸시를 결정한다)`);
           return 0;
         }
         out(`\n${applyMerge(r, plan, actor).map((d) => `- ${d}`).join("\n")}`);

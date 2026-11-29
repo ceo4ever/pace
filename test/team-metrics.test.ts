@@ -327,7 +327,7 @@ test("필수 역할 표지는 finish와 merge에서 비참여를 기록하고 �
   assert.equal(finished.status, 0, finished.stdout + finished.stderr);
   checkMetrics(readFileSync(join(dir, "METRICS.md"), "utf8"));
   const head = f.git("-C", worktree, "rev-parse", "HEAD").stdout.trim();
-  const merged = f.run("project", "merge", "P001", "--yes", "--commit", head);
+  const merged = f.run("project", "merge", "P001", "--yes", "--by", "coordinator", "--commit", head);
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   checkMetrics(readFileSync(join(f.dir, "METRICS.md"), "utf8"));
 });
@@ -389,15 +389,15 @@ for (const removeWorktree of [false, true]) test(`project-start-to-merge 선언 
     assert.equal(f.git("worktree", "remove", worktree).status, 0);
     const status = f.git("status", "--porcelain").stdout;
     assert.equal(f.git("update-ref", "refs/heads/project/P001", mainBefore.trim()).status, 0);
-    const sameRef = f.run("project", "merge", "P001", "--yes", "--commit", finishedHead); assert.notEqual(sameRef.status, 0);
+    const sameRef = f.run("project", "merge", "P001", "--yes", "--by", "coordinator", "--commit", finishedHead); assert.notEqual(sameRef.status, 0);
     assert.equal(f.git("status", "--porcelain").stdout, status); assert.equal(f.git("rev-parse", "HEAD").stdout, mainBefore);
     assert.equal(f.git("update-ref", "refs/heads/project/P001", finishedHead).status, 0);
   }
-  const unbound = f.run("project", "merge", "P001", "--yes"); assert.notEqual(unbound.status, 0); assert.match(unbound.stdout + unbound.stderr, /승인한 SHA/);
-  const stale = f.run("project", "merge", "P001", "--yes", "--commit", mainBefore.trim()); assert.notEqual(stale.status, 0);
+  const unbound = f.run("project", "merge", "P001", "--yes", "--by", "coordinator"); assert.notEqual(unbound.status, 0); assert.match(unbound.stdout + unbound.stderr, /승인한 SHA/);
+  const stale = f.run("project", "merge", "P001", "--yes", "--by", "coordinator", "--commit", mainBefore.trim()); assert.notEqual(stale.status, 0);
   assert.equal(f.git("rev-parse", "HEAD").stdout, mainBefore);
   const preview = f.run("project", "merge", "P001"); assert.equal(preview.status, 0, preview.stderr); assert.match(preview.stdout, new RegExp(`--yes --commit ${finishedHead}`)); assert.match(preview.stdout, /팀 마감 검사: 통과/);
-  const merge = f.run("project", "merge", "P001", "--yes", "--commit", finishedHead); assert.equal(merge.status, 0, merge.stdout + merge.stderr);
+  const merge = f.run("project", "merge", "P001", "--yes", "--by", "coordinator", "--commit", finishedHead); assert.equal(merge.status, 0, merge.stdout + merge.stderr);
   const after = JSON.parse(f.run("project", "stats", "P001", "--json").stdout); assert.equal(after.team.period.closed, true); assert.equal(after.team.period.end, after.project.merge);
 });
 
@@ -583,7 +583,7 @@ test("R27 finish와 Git merge는 동일한 채택 판정을 쓰며 review의 버
   assert.equal(JSON.parse(run("project", "stats", "P001", "--json").stdout).team, undefined);
   const finish = run("project", "finish", "P001"); assert.equal(finish.status, 0, finish.stdout + finish.stderr); assert.ok(readdirSync(dir).includes("TEAM-FINISH.json"));
   const preview = f.run("project", "merge", "P001"); assert.equal(preview.status, 0, preview.stdout + preview.stderr);
-  const merged = f.run("project", "merge", "P001", "--yes"); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+  const merged = f.run("project", "merge", "P001", "--yes", "--by", "coordinator"); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
 });
 
 test("R27 stats도 같은 영수증을 읽는 중 바뀌면 새 확인을 0 총량으로 승격하지 않는다", () => {
@@ -1345,7 +1345,7 @@ test("R31 팀 마감 뒤 채택 파일과 영수증을 뺀 커밋도 기존 프�
   const mainHead = f.git("rev-parse", "HEAD").stdout;
   for (const name of ["TEAM-MEASUREMENT.json", "TEAM-FINISH.json", "TEAM-RETROSPECTIVE.json"]) unlinkSync(join(dir, name)); // Owned fixture only.
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0); assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-remove-adoption-and-seal").status, 0);
-  for (const args of [[], ["--yes"]] as const) {
+  for (const args of [[], ["--yes", "--by", "coordinator"]] as const) {
     const blocked = f.run("project", "merge", "P001", ...args); assert.notEqual(blocked.status, 0); assert.match(blocked.stdout + blocked.stderr, /팀 finish 영수증/);
   }
   assert.equal(f.git("rev-parse", "HEAD").stdout, mainHead);
@@ -1862,7 +1862,7 @@ for (const command of ["finish", "merge"] as const) test(`R76 팀 ${command} 필
   if (command === "merge") {
     const finished = run("project", "finish", "P001");
     assert.equal(finished.status, 0, finished.stdout + finished.stderr);
-    args.push("--yes", "--commit", git("rev-parse", "project/P001").stdout.trim());
+    args.push("--yes", "--by", "coordinator", "--commit", git("rev-parse", "project/P001").stdout.trim());
   }
   const expected = command === "merge" ? args.at(-1) : git("rev-parse", "HEAD").stdout.trim();
   const preload = join(tempDir("pace-required-finish-event-"), "inject.mjs");
@@ -1967,7 +1967,7 @@ for (const protectionAfterFinish of [false, true]) test(`R80 새로 편입할 �
       register();
       const approved = f.git("-C", worktree, "rev-parse", "HEAD").stdout.trim();
       const main = f.git("rev-parse", "HEAD").stdout;
-      const result = f.run("project", "merge", "P001", "--yes", "--commit", approved);
+      const result = f.run("project", "merge", "P001", "--yes", "--by", "coordinator", "--commit", approved);
       assert.equal(f.git("rev-parse", "HEAD").stdout, main);
       return result;
     })()
@@ -2051,7 +2051,7 @@ test("R77 팀 병합 후 훅이 추가한 변경은 승인 SHA와 별도로 보�
   writeFileSync(hook, "#!/bin/sh\nprintf '%s' 'Synthetic post-merge staged bytes' > after-merge.txt\ngit add -- after-merge.txt\n");
   chmodSync(hook, 0o700);
   assert.equal(f.git("config", "core.hooksPath", hooks).status, 0);
-  const stopped = f.run("project", "merge", "P001", "--yes", "--commit", target);
+  const stopped = f.run("project", "merge", "P001", "--yes", "--by", "coordinator", "--commit", target);
   assert.notEqual(stopped.status, 0, stopped.stdout + stopped.stderr);
   assert.match(stopped.stdout + stopped.stderr, /fast-forward는 완료됐으나 상태 기록에 실패/);
   assert.equal(f.git("rev-parse", "HEAD").stdout.trim(), target);
@@ -2294,7 +2294,7 @@ test("R45 기존 병합도 판정한 커밋만 FF하고 그 뒤 진행된 팀 �
       return original(command,args,options);
     }; syncBuiltinESMExports();
   `);
-  const merged = runPace(["project", "merge", "P001", "--yes"], { cwd: f.root, home: f.home, env: { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` } });
+  const merged = runPace(["project", "merge", "P001", "--yes", "--by", "coordinator"], { cwd: f.root, home: f.home, env: { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` } });
   assert.equal(f.git("merge-base", "--is-ancestor", inspected, "HEAD").status, 0);
   assert.equal(f.git("merge-base", "--is-ancestor", late, "HEAD").status, 1);
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
@@ -2462,7 +2462,7 @@ test("R57 기존 병합은 pre-FF 거부 기록과 동일 SHA를 보존하며 ma
   const mainHead = f.git("rev-parse", "HEAD").stdout;
   const dirty = join(f.root, "pending.txt");
   writeFileSync(dirty, "SYNTHETIC uncommitted");
-  const reject = f.run("project", "merge", "P001", "--yes");
+  const reject = f.run("project", "merge", "P001", "--yes", "--by", "coordinator");
   assert.notEqual(reject.status, 0);
   assert.match(reject.stderr + reject.stdout, /main 작업 트리에 커밋하지 않은 변경/);
   assert.equal(f.git("rev-parse", "HEAD").stdout, mainHead);
@@ -2470,7 +2470,7 @@ test("R57 기존 병합은 pre-FF 거부 기록과 동일 SHA를 보존하며 ma
   assert.match(rejectedLog, /"type":"merge".*"msg":"merge: command"/);
   renameSync(dirty, join(f.home, "parked.txt"));
   assert.equal(f.git("rev-parse", "project/P001").stdout.trim(), target);
-  const retry = f.run("project", "merge", "P001", "--yes");
+  const retry = f.run("project", "merge", "P001", "--yes", "--by", "coordinator");
   assert.equal(retry.status, 0, retry.stdout + retry.stderr);
   assert.equal(f.git("merge-base", "--is-ancestor", target, "HEAD").status, 0);
   assert.equal(readFileSync(join(dir, "log.jsonl"), "utf8"), rejectedLog);
@@ -3007,7 +3007,7 @@ test("T04: 팀과 비팀 모두 결합 후보에서 전체 검사 한 번, 다�
       }
       assert.match(wt("show", `${secondChecked}:${dataPath}`), /manual-side/);
       assert.equal(main("config", "--get", "merge.pace-dashboard.driver"), "false");
-      const wrong = runMain("project", "merge", "P001", "--yes", "--commit", firstTarget);
+      const wrong = runMain("project", "merge", "P001", "--yes", "--by", "coordinator", "--commit", firstTarget);
       assert.notEqual(wrong.status, 0, wrong.stderr + wrong.stdout);
       assert.match(wrong.stderr + wrong.stdout, /승인한 SHA/);
       assert.equal(main("rev-parse", "HEAD"), secondBase);
@@ -3020,7 +3020,7 @@ test("T04: 팀과 비팀 모두 결합 후보에서 전체 검사 한 번, 다�
     wt("merge-base", "--is-ancestor", thirdBase, rejectedHead);
     assert.deepEqual(observations(fullLog), [[worktree, firstChecked]]);
     assert.deepEqual(observations(machineLog), [...secondChecks, [worktree, rejectedHead]]);
-    const merge = runMain("project", "merge", "P001", "--yes", ...(adopted ? ["--commit", rejectedHead] : []));
+    const merge = runMain("project", "merge", "P001", "--yes", "--by", "coordinator", ...(adopted ? ["--commit", rejectedHead] : []));
     assert.notEqual(merge.status, 0, merge.stderr + merge.stdout);
     assert.equal(main("rev-parse", "HEAD"), thirdBase);
   }
@@ -3045,12 +3045,21 @@ test("T04: 완료 전 태스크도 검사 후보의 경로 안전을 확인한�
 });
 
 for (const actor of [undefined, "user", "coordinator"] as const) test(`T05: 병합 사건의 실행 주체 (${actor ?? "미지정"})`, () => {
-  const { f, worktree, run } = mergeFixture();
+  const { f, worktree, run, dir } = mergeFixture();
   const finish = run("project", "finish", "P001");
   assert.equal(finish.status, 0, finish.stdout + finish.stderr);
   const target = f.git("-C", worktree, "rev-parse", "HEAD").stdout.trim();
   const before = f.git("rev-parse", "HEAD").stdout.trim();
-  const by = actor ? ["--by", actor] : [];
+  if (!actor) {
+    const omitted = f.run("project", "merge", "P001", "--yes", "--commit", target);
+    assert.equal(omitted.status, 2, omitted.stdout + omitted.stderr);
+    assert.match(omitted.stderr, /--by.*coordinator.*user/);
+    assert.equal(f.git("rev-parse", "HEAD").stdout.trim(), before);
+    assert.equal(f.git("-C", worktree, "rev-parse", "HEAD").stdout.trim(), target);
+    assert.equal(readEvents(dir).some((row) => row.type === "merge"), false);
+    return;
+  }
+  const by = ["--by", actor];
   const rejected = f.run("project", "merge", "P001", "--yes", "--commit", before, ...by);
   assert.notEqual(rejected.status, 0, rejected.stdout + rejected.stderr);
   assert.match(rejected.stderr + rejected.stdout, /승인한 SHA/);
@@ -3059,7 +3068,7 @@ for (const actor of [undefined, "user", "coordinator"] as const) test(`T05: 병�
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   const rows = readEvents(f.dir).filter((row) => row.type === "merge" && row.ok);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.by, actor ?? "cli");
+  assert.equal(rows[0]!.by, actor);
   assert.equal(rows[0]!.msg, "merge");
   const stats = f.run("project", "stats", "P001", "--json");
   assert.equal(stats.status, 0, stats.stdout + stats.stderr);

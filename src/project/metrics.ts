@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { readEvents, recordEvent, recordEvents } from "./event-log.ts";
 import type { ProjectEvent } from "./event-log.ts";
 import type { ProjectRef, Repo } from "./harness.ts";
+import { opensRequest } from "./request-events.ts";
 
 export type MetricCommand = "start" | "task" | "check" | "done" | "finish" | "merge";
 export interface MetricEvent {
@@ -79,23 +80,36 @@ function unionTime(intervals: WaitInterval[], start: number): number {
 }
 /** Only a paired answer establishes an observed end. Unanswered intervals show the possible additional wait. */
 export function questionWait(events: ProjectEvent[], start: number, end: number, task?: string): { answered: number; pending: number } {
-  const pending = new Map<string, number[]>();
+  const linked = new Map<string, number | null>();
+  const legacy = new Map<string, number[]>();
   const answered: WaitInterval[] = [];
-  for (const event of events) {
-    if (task && event.t !== task) continue;
-    const ts = Date.parse(event.ts); if (ts > end) continue;
-    // Existing unlinked rows use FIFO within their recorded scope. An explicit answer cannot close a different request.
-    const key = `${event.t ?? "project"}:${event.requestId ?? ""}`;
-    if (event.type === "question" || event.type === "escalation") {
-      const queue = pending.get(key) ?? [];
+  const rows = events.filter((event) => (!task || event.t === task) && (opensRequest(event) || event.type === "answer"))
+    .map((event) => ({ event, ts: Date.parse(event.ts) })).filter(({ ts }) => ts <= end);
+  for (const { event, ts } of rows.filter(({ event }) => event.requestId).sort((a, b) => a.ts - b.ts)) {
+    const key = `${event.t ?? "project"}:${event.requestId}`;
+    if (opensRequest(event)) {
+      if (!linked.has(key)) linked.set(key, ts);
+    } else {
+      const opened = linked.get(key);
+      if (typeof opened !== "number") continue;
+      answered.push([Math.max(start, opened), ts]);
+      linked.set(key, null);
+    }
+  }
+  for (const { event, ts } of rows) {
+    if (event.requestId) continue;
+    const scope = event.t ?? "project";
+    if (opensRequest(event)) {
+      const queue = legacy.get(scope) ?? [];
       queue.push(ts);
-      pending.set(key, queue);
-    } else if (event.type === "answer") {
-      const opened = pending.get(key)?.shift();
+      legacy.set(scope, queue);
+    } else {
+      const opened = legacy.get(scope)?.shift();
       if (opened !== undefined) answered.push([Math.max(start, opened), ts]);
     }
   }
-  const open = [...pending.values()].flatMap(([ts]): WaitInterval[] => ts === undefined ? [] : [[Math.max(start, ts), end]]);
+  const pending = [...linked.values(), ...[...legacy.values()].map(([ts]) => ts)];
+  const open = pending.flatMap((ts): WaitInterval[] => typeof ts === "number" ? [[Math.max(start, ts), end]] : []);
   const observed = unionTime(answered, start);
   return { answered: observed, pending: unionTime([...answered, ...open], start) - observed };
 }

@@ -24,7 +24,7 @@ function readRoleMemories(root: string, rel: string) {
     if (hasSecret(text)) throw new Error("역할 메모리에 비밀로 보이는 값이 있다 — 내용을 정리한 뒤 다시 시도하세요");
     const entry = parseEntry(assertSlug(file.slice(0, -3).normalize("NFC")), normalizeLines(text));
     assertMemoryType("role", entry.type);
-    return [entry];
+    return [{ entry, file }];
   });
 }
 
@@ -70,7 +70,7 @@ export function stageRoleMemory<T>(root: string, name: string, lock: string, act
   try {
     for (const [file, text] of before) writeFileAtomic(safeTeamPath(root, `${staging}/${file}`), text);
     const result = action(dir);
-    const memory = formatRoleMemory(root, name, staging);
+    const memory = roleMemoryContent(root, name, staging);
     const after = memoryFiles(root, staging);
     const changes: TeamFileChange[] = [...new Set([...before.keys(), ...after.keys()])].map((file) => ({
       path: `${rel}/${file}`, before: before.get(file) ?? null, after: after.get(file) ?? null,
@@ -80,13 +80,15 @@ export function stageRoleMemory<T>(root: string, name: string, lock: string, act
 }
 
 export function roleMemoryInstructions(root: string, name: string): string {
-  return formatRoleMemory(root, name, roleMemoryPath(name));
+  return roleMemoryContent(root, name).text;
 }
 
-function formatRoleMemory(root: string, name: string, rel: string): string {
+export function roleMemoryContent(root: string, name: string, rel = roleMemoryPath(name)): { text: string; sources: string[] } {
   const entries = readRoleMemories(root, rel);
   if (entries.length > ROLE_MEMORY_LIMIT) throw new Error(`역할 메모리 상한 ${ROLE_MEMORY_LIMIT}건 — ${name} 메모리를 정리하세요`);
-  if (!entries.length) return "";
-  return ["## 역할 메모리", ...entries.map(({ name, description, body }) =>
+  if (!entries.length) return { text: "", sources: [] };
+  const text = ["## 역할 메모리", ...entries.map(({ entry: { name, description, body } }) =>
     [`- **${name}** — ${description}`, ...(body ? [body.split("\n").map((line) => `  ${line}`).join("\n")] : [])].join("\n"))].join("\n\n");
+  const sourceDir = roleMemoryPath(name);
+  return { text, sources: entries.map(({ file }) => `${sourceDir}/${file}`) };
 }

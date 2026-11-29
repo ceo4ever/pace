@@ -1,10 +1,12 @@
 import { unlinkSync } from "node:fs";
+import { join } from "node:path";
 import { writeFileAtomic } from "../core/fsutil.ts";
 import { resolveTeamSettings, validateTeamSettings, type TeamExecutionSettings } from "../core/worker-tiers.ts";
 import { normalizeLines, sha256, teamDescription, teamSourcePath, type TeamMember } from "./model.ts";
 import { loadTeam, loadTeamMember, readTeamFile, safeTeamPath, teamFiles } from "./store.ts";
 import { roleContext, teamRoleInstructions } from "./instructions.ts";
-import { readRoleMemory, stageRoleMemory, withRoleMemoryLock, type TeamFileChange } from "../memory/role-memory.ts";
+import { assertMemoryVisibility, projectMemoryDir } from "../memory/memory.ts";
+import { readRoleMemory, roleMemoryContent, stageRoleMemory, withRoleMemoryLock, type TeamFileChange } from "../memory/role-memory.ts";
 
 export type TeamHost = "claude" | "codex";
 export interface TeamDifference { path: string; kind: "missing" | "source" | "settings" | "content" | "orphan" }
@@ -41,7 +43,8 @@ function metadata(text: string): { source: string; hash?: string; settings?: Tea
   } catch { /* 표지가 손상되면 내용 차이로 판정한다. */ }
   return result;
 }
-function planTeamMember(root: string, member: TeamMember, context: string, env?: NodeJS.ProcessEnv) {
+function planTeamMember(root: string, member: TeamMember, memory: ReturnType<typeof roleMemoryContent>, env?: NodeJS.ProcessEnv) {
+  const context = roleContext(root, member.name, memory.text);
   const differences: TeamDifference[] = [];
   const sources = [member.source];
   if (member.source === teamSourcePath(member.name)) sources.push(teamSourcePath(member.name, true));
@@ -62,6 +65,8 @@ function planTeamMember(root: string, member: TeamMember, context: string, env?:
     }
     return { path, before, after };
   });
+  assertMemoryVisibility(projectMemoryDir(root), changes.flatMap(({ path, before, after }) =>
+    before === after ? [] : memory.sources.map((source) => ({ source: join(root, source), destination: join(root, path) }))));
   return { changes, differences };
 }
 
@@ -96,7 +101,7 @@ export function withRoleMemory<T>(root: string, name: string, write: boolean, ac
   return withRoleMemoryLock(root, name, (lock) => {
     const candidate = stageRoleMemory(root, name, lock, action);
     const member = loadTeamMember(root, name);
-    const output = planTeamMember(root, member, roleContext(root, name, candidate.memory));
+    const output = planTeamMember(root, member, candidate.memory);
     applyTeamChanges(root, [...output.changes, ...candidate.changes]);
     return candidate.result;
   });
@@ -106,7 +111,7 @@ export function syncTeam(root: string, options: { check?: boolean; env?: NodeJS.
   const members = loadTeam(root);
   const plans = members.map((member) => ({
     name: member.name,
-    ...planTeamMember(root, member, roleContext(root, member.name), options.env),
+    ...planTeamMember(root, member, roleMemoryContent(root, member.name), options.env),
   }));
   const differences = plans.flatMap((plan) => plan.differences);
   const expected = new Set(plans.flatMap((plan) => plan.changes.map(({ path }) => path)));
@@ -125,7 +130,7 @@ export function syncTeam(root: string, options: { check?: boolean; env?: NodeJS.
     withRoleMemoryLock(root, name, () => {
       // 전체 사전 검사 뒤 다른 메모리 명령이 먼저 끝났을 수 있다.
       const member = loadTeamMember(root, name);
-      const latest = planTeamMember(root, member, roleContext(root, name), options.env);
+      const latest = planTeamMember(root, member, roleMemoryContent(root, name), options.env);
       applyTeamChanges(root, latest.changes);
     });
   }

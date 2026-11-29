@@ -48,6 +48,41 @@ test("team CLI: 첫 커밋 없는 저장소에서 세 역할을 만들고 두 �
   assert.equal(run("team", "sync", "--check").status, 0);
 });
 
+test("역할 메모리: Git에서 무시한 원문을 추적 가능한 호스트 생성물에 복제하지 않는다", () => {
+  const { root, run } = fixture();
+  assert.equal(run("team", "new", "builder", "--role", "maker").status, 0);
+  assert.equal(run("team", "sync").status, 0);
+  const source = ".pace/team/memory/builder/local-note.md";
+  const claude = ".claude/agents/builder.md";
+  const codex = ".codex/agents/builder.toml";
+  const outputPaths = [claude, codex].map((path) => join(root, path));
+  const before = outputPaths.map((path) => readFileSync(path, "utf8"));
+  const ignore = join(root, ".gitignore");
+  writeFileSync(ignore, `${source}\n${claude}\n`);
+  const add = ["memory", "add", "--role", "builder", "--name", "Local Note", "--description", "개인 맥락", "--body", "외부 기록 없이 보존할 역할 메모리"];
+  const blocked = run(...add);
+  assert.notEqual(blocked.status, 0);
+  assert.ok(blocked.stderr.includes(source), blocked.stderr);
+  assert.ok(blocked.stderr.includes(codex), blocked.stderr);
+  assert.equal(existsSync(join(root, source)), false);
+  assert.deepEqual(outputPaths.map((path) => readFileSync(path, "utf8")), before);
+
+  writeFileSync(ignore, `${source}\n${claude}\n${codex}\n`);
+  const local = run(...add);
+  assert.equal(local.status, 0, local.stderr);
+  for (const path of outputPaths) assert.match(readFileSync(path, "utf8"), /개인 맥락/);
+
+  // 동기화 대상이 추적 중이면 ignore 패턴이 있어도 Git이 변경을 기록한다.
+  assert.equal(spawnSync("git", ["-C", root, "add", "-f", "--", codex]).status, 0);
+  const target = join(root, codex);
+  writeFileSync(target, before[1]!);
+  const sync = run("team", "sync");
+  assert.notEqual(sync.status, 0);
+  assert.ok(sync.stderr.includes(source), sync.stderr);
+  assert.ok(sync.stderr.includes(codex), sync.stderr);
+  assert.equal(readFileSync(target, "utf8"), before[1]);
+});
+
 test("역할 메모리: 쓰기 원칙, 상한과 역할 격리, 기존 생성물 갱신", () => {
   const { root, home, run } = fixture();
   for (const name of ["builder", "quality"]) assert.equal(run("team", "new", name, "--role", "maker").status, 0);

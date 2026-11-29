@@ -190,6 +190,32 @@ test("project log: wait intervals union, task scope, unfinished question and mer
   assert.equal(events.filter((e) => e.type === "task_done").length, 2);
   assert.equal(s.project.gateFailures, 0);
 });
+test("project log: 한 요청의 질문과 에스컬레이션은 첫 유효 답으로 함께 닫힌다", () => {
+  const f = fixture();
+  recordMetric(f.dir, { ts: at(0), project: "P001", cmd: "start", ok: true });
+  recordMetric(f.dir, { ts: at(0), project: "P001", cmd: "task", task: "T01", ok: true });
+  for (const [type, second, requestId, task] of [
+    ["answer", 10, "request", "T01"],
+    ["question", 10, "request", "T01"],
+    ["escalation", 20, "request", "T01"],
+    ["answer", 25, "request", "T02"],
+    ["answer", 26, "other", "T01"],
+    ["answer", 30, "request", "T01"],
+  ] as const) assert.ok(recordEvent(f.dir, { p: "P001", t: task, type, ts: at(second), requestId, by: "coordinator", msg: type }));
+  const check = () => {
+    const stats = collectStats(f.repo, f.ref, at(60));
+    for (const item of [stats.project, stats.tasks[0]!]) {
+      assert.equal(item.questionWaitMs, 20_000);
+      assert.equal(item.pendingQuestionWaitMs, 0);
+    }
+  };
+  check();
+  for (const [type, second] of [["escalation", 40], ["answer", 50]] as const) {
+    assert.ok(recordEvent(f.dir, { p: "P001", t: "T01", type, ts: at(second), requestId: "request", by: "coordinator", msg: type }));
+  }
+  check();
+});
+
 test("project log: pending and answered requests use scoped IDs and offset-aware times", () => {
   const f = fixture();
   for (const [cmd, ts] of [["start", "2026-11-29T22:55:32.240+09:00"], ["finish", "2026-11-29T23:10:00.000+09:00"], ["merge", "2026-11-29T14:11:30.000Z"]] as const) {

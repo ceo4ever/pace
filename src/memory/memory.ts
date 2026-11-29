@@ -139,12 +139,13 @@ function ignoredMemoryFiles(dir: string, paths: string[], noIndex = false): Set<
   return new Set(paths.filter((_, i) => ignored.has(relativePaths[i]!)));
 }
 
-function assertMemoryVisibility(dir: string, moves: { source: string; destination: string }[]): void {
+export function assertMemoryVisibility(dir: string, moves: { source: string; destination: string }[]): void {
   const ignored = ignoredMemoryFiles(dir, moves.map((move) => move.source), true);
   const destinations = moves.filter((move) => ignored.has(move.source)).map((move) => move.destination);
   const safe = ignoredMemoryFiles(dir, destinations);
-  if (destinations.some((path) => !safe.has(path))) {
-    throw new Error("Git에서 무시되는 기억이 추적 가능한 위치로 바뀐다 — 두 위치의 Git 무시 규칙을 확인한다");
+  const blocked = moves.find(({ source, destination }) => ignored.has(source) && !safe.has(destination));
+  if (blocked) {
+    throw new Error(`Git에서 무시되는 기억이 추적 가능한 위치로 바뀐다 — ${blocked.source} → ${blocked.destination}`);
   }
 }
 
@@ -490,12 +491,19 @@ export function updateMemory(
     }
     assertMemoryVisibility(dir, [{ source, destination }]);
     assertOriginalProtection(dir);
-    writeEntry(target, next, `${fileSlug}.md`, scope);
+    try {
+      writeEntry(target, next, `${fileSlug}.md`, scope, { exclusive: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") throw new Error(`이미 있는 기억: ${location}:${fileSlug}`, { cause: error });
+      throw error;
+    }
     try {
       rmSync(source);
     } catch (error) {
-      rmSync(destination);
-      throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        rmSync(destination);
+        throw error;
+      }
     }
     next.slug = projectMemorySlug(location, fileSlug);
   }
@@ -875,7 +883,7 @@ function daysSince(date: string, now: Date): number {
 }
 
 /** file: 이미 있는 항목의 실제 파일 이름(NFD 등) — 없으면 slug로 만든다. */
-function writeEntry(dir: string, entry: MemoryEntry, file = `${entry.slug}.md`, scope?: Scope): void {
+function writeEntry(dir: string, entry: MemoryEntry, file = `${entry.slug}.md`, scope?: Scope, options?: { exclusive: boolean }): void {
   const data: Record<string, string> = {
     name: entry.name,
     description: entry.description,
@@ -886,7 +894,7 @@ function writeEntry(dir: string, entry: MemoryEntry, file = `${entry.slug}.md`, 
   if (entry.due) data.due = entry.due;
   const text = stringifyFrontmatter(data, `${entry.body}\n`);
   if (scope === "role" && Buffer.byteLength(text) > 65536) throw new Error("역할 메모리 파일은 64KiB 이하여야 한다");
-  writeFileAtomic(join(dir, file), text);
+  writeFileAtomic(join(dir, file), text, options);
 }
 
 export function parseEntry(slug: string, text: string): MemoryEntry {
