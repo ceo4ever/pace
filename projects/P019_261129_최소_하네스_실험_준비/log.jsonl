@@ -96,3 +96,4 @@
 {"ts":"2026-11-29T12:38:10.117Z","p":"P019","t":"T01","type":"decision","by":"agent","msg":"finish 비밀 노출 의심: T01 증거 post-review-diff.md·R1.json의 시험 고정 비밀 모양 값을 <가림>으로 바꿈. 검사는 그대로. R1 snapshot 지문은 이 값만큼 원장 hash와 달라짐(재검토 없음)"}
 {"ts":"2026-11-29T12:38:24.362Z","p":"P019","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-11-29T12:38:24.362Z","p":"P019","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:20af68355e27ee13c5f32706","data":{"finish":1}}
+{"ts":"2026-11-29T12:45:54.258Z","p":"P019","type":"merge","by":"cli","msg":"merge: 사용자 승인","ok":true,"data":{"approved":1,"commits":9}}
