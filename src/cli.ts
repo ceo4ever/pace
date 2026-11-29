@@ -179,8 +179,8 @@ const HELP = `pace — LLM CLI 세션에 올라오는 개인 비서 에이전트
   pace team handoff record|list|check|ready|send|prepare-external|receipt|reconcile-resource P### [ID]   참여 소통 — docs/HANDOFF.md
   pace project start <P###> [--model <모델>] [--effort <값|default>] [--agent <도구>] [--no-launch|--launch]   정의 커밋 + worktree(../<저장소>.wt/P###) (main). Orca 안이면 작업자 세션을 띄우고 이 세션이 코디네이터
   pace project task <P###> "<이름>"              태스크 폴더·TASK.md·태스크 표 행 (worktree)
-  pace project check <P###> <T##>                커밋 게이트 확인 — TASK-CLOSE (worktree)
-  pace project done <P###> <T##>                 check 통과 시 상태 완료 — TASK.md·태스크 표·같은 번호 브리프·빈 커밋 칸 (worktree, 커밋은 직접)
+  pace project check <P###> <T##>                TASK-CLOSE 검사 — 절차·형식은 알림, 경로 안전 거부는 실패 (worktree)
+  pace project done <P###> <T##>                 상태 갱신 — check 알림에도 계속, 경로 안전·상태 갱신 실패 시 중단 (worktree, 커밋은 직접)
   pace project finish <P###>                     마감 하네스 → 병합 대기 (worktree에서만)
   pace project merge <P###> [--yes --commit SHA] ff 병합·정리 (팀은 승인 SHA 필수, 기본 요약)
   pace project log <P###> [T##] --type <decision|change|review|question|answer|escalation|note> --msg <한 줄> [--to owner|coordinator] [--src 출처] [--ref 파일] [--request-id 식별자]
@@ -692,7 +692,7 @@ async function brain(args: string[]): Promise<number> {
 
 /**
  * pace project — 작업 하네스(new·start·task·check·done·finish·merge·list).
- * merge는 기본이 미리보기다. 사용자 승인 뒤 --yes로 실행한다.
+ * merge는 기본이 미리보기다. 허브는 미리보기 대상을 확인하고 --yes로 실행한다.
  */
 function projectCommand(args: string[]): number {
   const [sub, ...rest] = args;
@@ -757,7 +757,7 @@ function projectCommand(args: string[]): number {
               (orcaChatSession(process.env)
                 ? "이 세션은 코디네이터다 — Orca 채팅 세션: 작업자가 보고하면 Orca가 깨운다, 폴링하지 말고 턴을 끝낸다\n"
                 : "이 세션은 코디네이터다 — 질문을 기다려 답한다: orca orchestration check --wait --types worker_done,escalation,question --timeout-ms 900000 --json\n") +
-              "판단 규칙: pace-project-dev 스킬 references/coordinator.md (크리티컬한 것은 사용자에게)",
+              "허브 안내: pace-project-dev 스킬 references/coordinator.md. owner에게 올릴 결정은 references/decision-rights.md의 다섯 가지다.",
           );
         } else if (launch.status === "unknown") {
           out(`작업자 세션 상태를 알 수 없다: ${launch.detail}`);
@@ -801,7 +801,8 @@ function projectCommand(args: string[]): number {
         if (values.commit !== undefined && values.commit !== plan.teamTarget) throw new UsageError("--commit은 팀 프로젝트 미리보기의 승인 SHA다: 현재 대상을 다시 확인한다");
         out(`${plan.ref.id} ${plan.ref.name} — 병합할 커밋 ${plan.commits.length}개\n${plan.commits.map((c) => `  ${c}`).join("\n")}${plan.summary ? `\n\n${plan.summary}` : ""}`);
         if (!values.yes) {
-          out(plan.teamTarget ? `\n(미리보기 — 사용자 승인 뒤 --yes --commit ${plan.teamTarget} 로 병합한다)` : "\n(미리보기 — 아무것도 바꾸지 않았다. 사용자 승인 뒤 --yes로 병합한다)");
+          const command = plan.teamTarget ? `--yes --commit ${plan.teamTarget}` : "--yes";
+          out(`\n(미리보기 — pace-project-dev의 references/finish.md에 따라 허브가 병합 대상을 검토한다. 실행은 ${command}. owner는 결과 보고를 읽고 푸시를 결정한다)`);
           return 0;
         }
         out(`\n${applyMerge(r, plan).map((d) => `- ${d}`).join("\n")}`);

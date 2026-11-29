@@ -57,19 +57,20 @@ test("project role: no-role workerSpec matches the decision-rights golden", asyn
 /** 시작 한 장이 늘 담아야 하는 것 — 항목 제목과 검토·한도의 핵심 문장. 옛 절차 줄은 없어야 한다. */
 const ONE_PAGE = [
   /\[목표\] projects\/\S+\/PROJECT\.md의 목적.*백로그의 목표·정의.*작업 위치\(worktree\)/,
-  /\[완료 정의\] .*"항상 ~이다".*실제 사용 경로.*TASK\.md.*링크.*pace project finish P\d{3}.*worker_done/,
-  /\[넘지 않을 선\] 검사 코드·테스트를 지우지 않고.*보안 검사를 약하게 하지 않는다.*새 양식·검사·명령·프로젝트별 스위치.*로그와 팀 역할.*\(푸시·배포·삭제·외부 전송\)은 하지 않는다.*병합·설치.*사람이 승인.*AGENTS\.md/,
-  /\[방법\] 순서와 방법은 PM.*팀 에이전트.*목표·완료 정의·넘지 않을 선만.*병렬.*그 태스크의 파일만/,
-  /\[검토\] 태스크마다 구현 전에 계약 검토를 한 번.*보안·데이터 손실 지적은 항상 처리.*PM이 고칠지 정하고 이유를 pace project log.*지적 0건은 목표가 아니다.*다른 제공자의 AI로 전체 변경을 한 번 독립 검토.*지적별로 한 일을 기록/,
-  /\[한도\] 프로젝트 예산\(허브가 정한 시간과 작업자 출력 토큰.*pace project stats P\d{3}.*닿으면 멈추고.*허브에 보고.*두 번째로 돌아오면 반복.*부류를 없앤다.*한계를 적고 끝낸다.*문제 해결 담당을 부른다/,
-  /\[로그\] 결정과 이유는 pace project log.*--type question --by agent --to coordinator.*--type answer --by agent.*--type escalation --by agent --to coordinator.*원문·비밀은 남기지 않는다.*한 일·막힌 곳·다음에 바꿀 것.*--type note --by agent/,
-  /\[허브에 올릴 것\] 목적을 바꾸거나 버리는 일, 보안·데이터 손실 위험, 새 비용·권한, 사람만 할 수 있는 일.*PM이 정하고 기록.*ask 명령.*"\(main 판단\)"/,
+  /\[완료 정의\] .*"항상 ~이다".*실제 사용 경로.*TASK\.md.*링크.*pace project finish P\d{3} 성공 후.*worker_done/,
+  /\[넘지 않을 선\] AGENTS\.md.*검사 코드·테스트와 비밀·보안 검사.*새 양식·검사·명령·프로젝트별 스위치.*로그와 팀 역할.*푸시·배포·삭제·외부 전송·main 병합·설치를 하지 않는다.*허브에 인계/,
+  /\[방법\] 태스크의 선택·순서·방법과 병렬 실행은 PM.*팀 에이전트.*목표·완료 정의·넘지 않을 선.*다른 파일.*그 태스크의 파일만/,
+  /\[검토\] 태스크마다 구현 전 계약 검토 한 번과 구현 후 테스터·검토자 각 한 번이 기본.*배정·재호출은 PM.*사전 판정과 태스크별 검토 횟수는 구현·완료의 조건이 아니다.*보안·데이터 손실 지적.*병합 대상의 허브 검토.*references\/finish\.md/,
+  /\[한도\] .*프로젝트 예산\(시간 우선.*pace project stats P\d{3}.*허브.*계정 사용 한도에 닿으면 멈추고 알린다.*유료 초과 사용은 하지 않는다.*두 번째로 돌아오면.*설계로 없애기.*한계를 기록하고 끝내기.*문제 해결자 호출/,
+  /\[마감\] main을 워크트리에 반영한 결합본에서 전체 검사를 한 번.*같은 충돌이 커밋마다 반복되면 main을 merge.*현재 마감 명령의 검사 순서.*병합 뒤 허브가 main에/,
+  /\[로그\] 결정과 이유를 사건 로그.*보고하기 전에 로그의 자체 판단.*합의된 목적·기준·범위와 대조.*한 일·막힌 곳·다음에 바꿀 것.*역할 이름.*원문·비밀은 사건 로그에 남기지 않는다.*references\/commands\.md/,
+  /\[허브에 올릴 것\] 새 유료 비용·계정·권한 또는 비밀 노출.*릴리즈·배포·외부 전송·저장소 밖 삭제.*프로젝트 목적 변경·포기.*보안·데이터 손실 위험을 안은 병합 또는 보안 검사 생략.*사람만 할 수 있는 일.*마감 때 모아 요청.*references\/decision-rights\.md.*그 밖은 허브가 결정하고 기록.*ask 명령.*"main 판단"/,
 ];
 function assertOnePage(spec: string, label: string): void {
   for (const item of ONE_PAGE) assert.match(spec, item, label);
   assert.doesNotMatch(spec, /TASK\.md → 구현 → 테스트/, label);
   for (const old of ["upper_review", "budget_exhausted", "test_failures", "reviewer.md#"]) assert.equal(spec.includes(old), false, `${label}: ${old}`);
-  assert.match(spec, /pace-project-dev 스킬의 절차보다 먼저/, label);
+  assert.match(spec, /pace-project-dev 스킬에서 명령과 파일 위치/, label);
 }
 
 test("project role: workerSpec is one page of goal, done, limits — not the procedure", async () => {
@@ -79,7 +80,7 @@ test("project role: workerSpec is one page of goal, done, limits — not the pro
   assertOnePage(spec, "no role");
   const lines = spec.split("\n");
   const heads = lines.slice(1).map((line) => /^\[([^\]]+)\]/.exec(line)?.[1]);
-  assert.deepEqual(heads, ["목표", "완료 정의", "넘지 않을 선", "방법", "검토", "한도", "로그", "허브에 올릴 것"], "항목 하나당 한 줄");
+  assert.deepEqual(heads, ["목표", "완료 정의", "넘지 않을 선", "방법", "검토", "한도", "마감", "로그", "허브에 올릴 것"], "항목 하나당 한 줄");
 });
 
 test("project role: every start path hands the one page — role/no-role × Orca/--no-launch", () => {
@@ -105,9 +106,9 @@ test("project role: workerSpec and all team sources apply the same decision and 
   const ref = { id: "P123", dir: "P123_261124_role-test", name: "role-test", branch: "project/P123", worktree: "/fixture/app.wt/P123" };
   const spec = workerSpec(ref, ref.worktree);
   const prohibited = "푸시·배포·삭제·외부 전송";
-  assert.ok(spec.includes(`(${prohibited})은 하지 않는다`));
-  assert.match(spec, /owner 결정은 A 항목에 해당할 때만 코디네이터를 통해 요청/);
-  assert.match(spec, /B에 따라 코디네이터에게 증거와 재현 조건.*재검증한 뒤 태스크를 이어간다/);
+  assert.ok(spec.includes(`${prohibited}·main 병합·설치를 하지 않는다. 필요하면 허브에 인계한다.`));
+  assert.match(spec, /owner 결정 정본은 pace-project-dev의 references\/decision-rights\.md다\. 그 밖은 허브가 결정하고 기록/);
+  assert.match(spec, /막힌 결정이나 장애는 근거와 함께 허브에 보낸다/);
 
   const root = join(import.meta.dirname, "..");
   const sourceDir = join(root, ".pace/team/agents");
@@ -148,7 +149,7 @@ test("project role: workerSpec and all team sources apply the same decision and 
     else assert.match(receiver ?? "", /^(?:pace-project-lead|호출자)$/, filename);
   }
   const decision = readFileSync(join(root, "skills/pace-project-dev/references/decision-rights.md"), "utf8");
-  assert.match(decision, /A-2 복구·외부 영향[^\n]*저장소 밖 데이터 삭제/);
+  assert.match(decision, /릴리즈, 배포, 외부 전송, 저장소 밖 삭제/);
   assert.ok(decision.includes(`워크트리는 ${prohibited}을 수행하지 않고`));
 });
 function projectPath(root: string): string {
@@ -290,7 +291,7 @@ for (const host of ["claude", "codex"]) test(`project role ${host}: argv overrid
     assert.equal(value("--agent"), host);
     assert.match(value("--spec")!, /^먼저 \.pace\/team\/agents\/builder\.md를 읽고/);
     assert.match(value("--spec")!, /적재하지 못하면.*보류/);
-    assert.match(value("--spec")!, /decision-rights\.md.*owner 결정은 A 항목에 해당할 때만/);
+    assertOnePage(value("--spec")!, host);
     const event = starts(f.worktree).at(-1)!;
     assert.equal(event.role.name, "builder"); assert.equal(event.role.source, "option");
     assert.equal(event.role.definition, ".pace/team/agents/builder.md"); assert.match(event.role.hash, /^[a-f0-9]{64}$/);

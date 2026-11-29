@@ -13,7 +13,7 @@
 
 ### 독립 검토
 
-`pace agent verify`는 다른 제공자의 새 읽기 전용 맥락으로 검토한다. `REVIEW-LOG.jsonl`과 `review-records/`에는 판정·원문·대상 스냅숏이 남는다. 기록은 대상과 같은 범위에 공유되므로 비밀을 넣지 않는다. 종료 10은 교차 실행 미실행이며 [B1](../skills/pace-project-dev/references/decision-rights.md#a-결정-주체)로 복구한다. Claude 교차 검토는 제공자를 확인할 수 있는 `-p`를 쓴다.
+`pace agent verify`는 다른 제공자의 새 읽기 전용 맥락으로 검토한다. `REVIEW-LOG.jsonl`과 `review-records/`에는 판정·원문·대상 스냅숏이 남는다. 기록은 대상과 같은 범위에 공유되므로 비밀을 넣지 않는다. 종료 10은 교차 실행 미실행이며 [교차 검증의 미실행 안내](../skills/pace-project-dev/references/cross-verify.md)로 복구한다. Claude 교차 검토는 제공자를 확인할 수 있는 `-p`를 쓴다.
 
 | 확인할 동작 | 구현 |
 |---|---|
@@ -24,11 +24,11 @@
 
 구현 후 단계는 TASK와 구현 diff를 받아 세 묶음 12항목(`RA`·`RB`·`RC`)을 묻는다. 대상은 첫 비공백 줄이 `diff --git `이고 헝크가 있는 diff여야 하며, 비-diff는 예약 전에 거부한다(문서·결과물 확인은 tester 경로). 같은 대상·같은 해시의 fail 재요청도 예약 전에 거부하되 owner 결정 회차는 허용한다. 외부 검토의 `review-hand`도 같은 질문과 거부를 쓴다. 고정 뒤 대상이 바뀌면 `review-record`는 원문을 보존하고 stale `unknown`으로 기록한다.
 
-다음 조치는 명령 출력의 `followup`·`escalation`과 [독립 리뷰어](../skills/pace-project-dev/references/reviewer.md#반복-실패-진단과-사용자-결정)를 따른다. 재검증은 기존 기준으로 진행하며, 실제 합의 변경(A-1)과 필수 검증 생략·완화(A-3)의 승인 원문과 범위는 [결정 권한](../skills/pace-project-dev/references/decision-rights.md#a-결정-주체)으로 대조한다.
+다음 조치는 명령 출력의 `followup`·`escalation`과 [독립 리뷰어](../skills/pace-project-dev/references/reviewer.md#반복-실패-진단과-사용자-결정)를 따른다. 재검증은 기존 기준으로 진행한다. 출력의 상태 표지와 owner에게 올릴 결정의 범위는 [결정 권한](../skills/pace-project-dev/references/decision-rights.md#실행-전-승인-확인)을 참고한다.
 
 실행된 실패 기록이 검토 도구 오류로 무효라면 `review-note --void`를 사용한다. 명령 출력에서 적용할 상태와 대상, 근거를 확인한다.
 
-태스크·백로그에서 A-3을 실제로 요청할 때는 `review-note --request-waiver skip|weaken`으로 열고 `followup`을 확인한다. 해당 요청의 owner 승인 원문은 현재 대상·해시·선택지와 대조한 뒤 `review-note --decision --by user`로 연결한다. 재검토를 재개하는 결정에는 `--resume`(1회) 또는 승인 회차의 `--rounds <회차>`를 함께 기록한다. 합격 판정은 그 뒤 실제 검토 결과로 확인한다.
+태스크·백로그에서 도구의 검증 예외 요청을 열 때는 `review-note --request-waiver skip|weaken`으로 열고 `followup`을 확인한다. 해당 요청의 owner 승인 원문은 현재 대상·해시·선택지와 대조한 뒤 `review-note --decision --by user`로 연결한다. 재검토를 재개하는 결정에는 `--resume`(1회) 또는 승인 회차의 `--rounds <회차>`를 함께 기록한다. 합격 판정은 그 뒤 실제 검토 결과로 확인한다.
 
 ### 외부 검토의 고정 및 사전 검토 기록
 

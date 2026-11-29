@@ -199,8 +199,8 @@ function harnessLines(project: ProjectInfo, deadline: number): string[] {
       (p) => `- ${p.id} ${p.name} · ${p.state}${p.task ? ` · ${p.task} 진행` : ""}${here(p) ? " · ← 지금 이 worktree" : p.worktree ? ` · ${p.worktree}` : ""}`,
     );
     const current = active.find(here);
-    if (current) lines.push(`- 이 세션은 ${current.id}의 worktree다 — pace-project-dev 스킬로 태스크 표의 다음 태스크부터 이어서 한다`);
-    else if (active.some((p) => p.state === "병합 대기")) lines.push("- 병합 대기는 main 체크아웃에서 `pace project merge <P###>`로 요약을 보고 사용자 승인 뒤 병합한다");
+    if (current) lines.push(`- 이 세션은 ${current.id}의 worktree다 — 프로젝트 목표와 완료 정의는 PROJECT.md, 명령과 파일 위치는 pace-project-dev 스킬에서 찾는다`);
+    else if (active.some((p) => p.state === "병합 대기")) lines.push("- 병합 대기는 허브가 main에서 `pace project merge <P###>`로 대상을 미리 보고 pace-project-dev의 references/finish.md에 따라 검토·병합한다. owner는 결과 보고를 읽고 푸시를 결정한다");
     return ["", "## 하네스 프로젝트 (pace project)", ...lines];
   } catch {
     return ["", "## 하네스 프로젝트 (pace project)", "- 하네스 프로젝트 상태를 확인하지 못했다."];

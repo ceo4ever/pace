@@ -7,7 +7,7 @@ LLM CLI 세션 시작 훅으로 올라오는 개인 비서 에이전트. TypeScr
 ## 명령
 
 - 검사: `npm run check` (타입 검사 `tsc` + `node --test`)
-- 개발 중 빠른 검사: `pace test changed` — 커밋되지 않은 변경과 기준 브랜치의 `.pace/test-map.json`·`checks`를 사용한다. 구성 채택 전/공통·미분류 변경은 선언된 전체 검사로 전환한다. finish는 기준 브랜치를 반영하기 전에 전체 검사(`검사`)를 한 번 돌려 실패하면 막고, 반영 뒤에는 선언된 기계 검사만 돌린다. worktree 안의 check·done·태그 커밋은 절차·형식 지적을 알리기만 한다(`docs/README.md`, 사용자 예시는 `README.md`).
+- 개발 중 빠른 검사: `pace test changed` — 커밋되지 않은 변경과 기준 브랜치의 `.pace/test-map.json`·`checks`를 사용한다. 구성 채택 전/공통·미분류 변경은 선언된 전체 검사로 전환한다. 마감 검사의 대상은 main을 반영한 worktree다. 현재 동작과 P020 T04 의존은 pace-project-dev의 `references/finish.md`를 본다. worktree 안의 check·done·태그 커밋은 절차·형식 지적을 알리기만 한다(`docs/README.md`, 사용자 예시는 `README.md`).
 - 실행: `./bin/pace.ts <명령>` — 개발·테스트는 `PACE_HOME`을 임시 폴더로 지정한다. `~/.pace`은 설치 때 복사한 설치본이다 — 소스 변경은 `bash scripts/install.sh`를 다시 실행해야 반영된다
 
 ## 꼭 지킬 것
@@ -19,7 +19,7 @@ LLM CLI 세션 시작 훅으로 올라오는 개인 비서 에이전트. TypeScr
 - `scripts/install.ps1`은 UTF-8 BOM을 유지한다 — PowerShell 5.1이 BOM 없는 파일의 한글을 깨뜨린다. 스크립트로 고친 뒤 `head -c3`로 `efbbbf` 확인.
 - 설치 스크립트는 설치까지만 한다 — 성공하면 결과 한 줄만, 실패할 때만 상세 출력. 온보딩 실행·안내 없음.
 - 백로그(`BL{YYMMDD}_{NN}_이름/`) → 프로젝트, 브리프(영어 brief, `BR{NN}_이름.md`) → 같은 번호 태스크. 상태를 바꾸면 `BACKLOG.md` 현황 표도 고친다(`pace project done`은 함께 갱신). 완료 백로그에는 덧붙이지 않고 새 백로그·메모리 `idea`로 발의한다.
-- 작은 일이 아니면 프로젝트(`pace project`)로 한다 — worktree에서 태스크마다 check 통과·done 뒤 커밋, 병합은 main에서 사람 승인 뒤. 작은 일은 main 직접 커밋, 설치(`scripts/install.*`)는 main에서만. 절차는 `pace-project-dev` 스킬.
+- 작은 일이 아니면 프로젝트(`pace project`)로 한다. worktree 관리 명령과 파일 위치는 `pace-project-dev` 스킬. 허브가 main에서 병합하고, owner가 결과 보고를 읽고 푸시를 결정한다. 작은 일은 main 작업본에서 검사 통과 뒤 직접 커밋한다. 설치(`scripts/install.*`)는 main에서만 한다.
 - `docs/README.md` 환경의 하네스 라벨(`검사`·`보안 검사`·`worktree 준비`)은 이름을 바꾸지 않는다 — `pace project`가 읽는다.
 
 ## 더 보기

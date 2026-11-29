@@ -6,25 +6,22 @@
 
 문서 템플릿은 개발 업무의 예시다. 업무별 형식·추적과 명령용 최소 구조는 [문서 형식과 추적](../skills/pace-project-dev/references/document-shape.md)을 따른다.
 
-독립 검토는 [목표 대조 절차](../skills/pace-project-dev/references/goal-review.md)의 첫 판단을 받은 뒤 작업 문서를 대조한다. 구현 후 reviewer는 예외로 1단계 없이 TASK와 구현 diff를 함께 받는다(Q1). tester와 백로그·큰 산출물 검토의 1단계는 그대로다. 마감의 목표 달성 판정은 기준 대조와 별도로 남긴다.
-
-팀 측정을 채택한 프로젝트는 검토한 변경과 회고 자료를 먼저 커밋하고 깨끗한 worktree에서 finish를 실행한다. finish는 검사한 커밋의 자료와 하네스가 생성한 최종 Git tree를 대조한다. main에서 미리보기를 확인한 뒤 `pace project merge P### --yes --commit <표시된 전체 SHA>`로 승인 대상을 고정한다. finish 뒤 내용이 바뀌면 재마감·재확인이 필요하다. 채택 이력과 검증 근거는 [팀 측정](TEAM-METRICS.md)을 따른다. 팀 없는 기존 프로젝트는 `--yes`를 유지한다.
+검토·실행 근거를 대조할 때 쓰는 자료는 [검증 근거](../skills/pace-project-dev/references/verification.md)에 있다. 병합 전 검토와 대상 고정은 [마감 명령](../skills/pace-project-dev/references/finish.md#merge-요약), 팀 측정의 검토 변경·회고 자료 커밋과 깨끗한 worktree 요건은 [팀 측정](TEAM-METRICS.md)을 참고한다.
 
 ## 백로그 상태 전환
 
-상태 원본은 BR 파일, BACKLOG.md 현황 표는 함께 갱신한다(`done` 자동). BACKLOG.md 전체 상태는 start 성공 시 진행, worktree 프로젝트는 실제 merge 성공 시 완료, main 직접 프로젝트는 finish 성공 시 완료로 갱신한다. 전체 백로그가 보류면 자동 전환을 거부하고 개별 보류 BR은 그대로 둔다. 보류 해제는 사용자가 결정해 백로그 원본을 갱신하고 대시보드를 새로 생성한 뒤 명령을 다시 실행한다. 마감 때 BR·태스크·현황의 번호와 완료/보류 상태가 일치하지 않으면 멈춘다. 완료 백로그에는 덧붙이지 않고 새 백로그 또는 메모리 `idea`로 발의한다.
+상태 원본은 BR 파일, BACKLOG.md 현황 표는 함께 갱신한다(`done` 자동). BACKLOG.md 전체 상태는 start 성공 시 진행, worktree 프로젝트는 실제 merge 성공 시 완료, main 직접 프로젝트는 finish 성공 시 완료로 갱신한다. 전체 백로그가 보류면 자동 전환을 거부하고 개별 보류 BR은 그대로 둔다. 보류 해제는 사용자가 결정해 백로그 원본을 갱신하고 대시보드를 새로 생성한 뒤 명령을 다시 실행한다. 번호·상태 불일치의 마감 동작은 [마감 명령](../skills/pace-project-dev/references/finish.md)을 참고한다. 완료 백로그에는 덧붙이지 않고 새 백로그 또는 메모리 `idea`로 발의한다.
 
 ## 지표와 사건 기록
 
 프로젝트 작업자 역할은 `start --role <팀 구성원 이름>` > PROJECT 머리의 `작업자 역할` > 없음으로 고른다. 기존 worktree에 명시 역할을 적용하려면 `--launch`가 필요하다. 원본 적재와 tier 인자·시작 기록의 요청/관측 구별·재개/복구 경계는 [TEAM의 프로젝트 작업자 역할](TEAM.md#프로젝트-작업자-역할)을 따른다. `pace project new`는 커밋된 팀 원본에 role `lead`가 정확히 하나면 새 PROJECT의 `작업자 역할` 칸을 그 이름으로 채운다(그 밖과 `--no-lazy-fetch`를 모르는 구형 Git은 빈칸). 역할 미지정은 기존 경로이고 start가 숨겨 고르는 자동 lead는 없다.
 
 - 지표: `pace project stats P### [--json]` — 프로젝트·태스크 시간, 도구별 토큰, 게이트 실패, 리뷰 지적 수·개선 후보. main에서도 소유 worktree를 조회한다. `projects/P###_…/log.jsonl`은 커밋하는 사건 기록(`{ts,p,t?,type,by,msg,ok?,src?,ref?,data?,to?,requestId?}` — 시간대 포함 ISO·작성자 cli/agent/coordinator/user·짧은 메시지·수치 data)이며 기록 오류는 명령을 막지 않는다. finish·merge는 프로젝트의 `METRICS.md`(프로젝트 기준·태스크 기준·태스크 밖 집계)와 `projects/METRICS.md`(비교표)를 자동 생성한다. PROJECT-CLOSE `## 지표`는 METRICS.md 링크와 에이전트 해석 1~3줄이며 누락은 finish 알림이다. 개선 후보를 메모리·브레인으로 올릴지는 사람이 고른다
-- 새 TASK의 `TASK 형식: v2`는 증명 범위와 비어 있지 않은 판정 주체, 증명 범위 안의 `구현 후 reviewer: 필요|생략 — 이유` 한 줄을 요구한다(줄 형식은 check·done·사전 verify·review-hand가 예약 전에 확인하고, 판단 내용은 사전 reviewer가 판정한다. 구현 후 배정은 [태스크 단계](../skills/pace-project-dev/references/task-steps.md) 4단계)(기준·테스트 앞 배치는 템플릿 관례이며 게이트의 순서 검사는 아니다). 게이트·verify·수동 reviewer는 같은 표지로 나누며 표지 없는 옛 TASK에는 새 규칙을 강제하지 않는다. 구조 검사와 의미 판정의 경계는 reviewer.md의 TASK 증명 범위 절을 따른다. 표지 제거·허위 기록의 우회와 의미·진정성은 기계가 보증하지 않는다.
-- 새 태스크의 `사전 검토: v1`은 `PRE-REVIEW.json`의 마지막 판정·대상 해시·증거를 check/done/finish에서 확인한다. 작성법과 교차 대체 조건은 `skills/pace-project-dev/references/reviewer.md`의 사전 검토 기록 v1을 따른다. 과거 마커 없는 태스크는 기존 방식이며, 마커와 기록 삭제·허위 기록 우회 및 검토 의미·실제 선행 시점은 기계가 보증하지 않는다.
+- 기록에 `TASK 형식: v2`가 있으면 증명 범위와 판정 주체, `구현 후 reviewer` 줄을 도구가 읽는다. `사전 검토: v1`에 연결되는 `PRE-REVIEW.json`의 판독·해시 대조는 [사전 검토 기록 v1](../skills/pace-project-dev/references/reviewer.md#사전-검토-기록-v1)에 있다.
 - 검토 원장 decision의 `by: pm|user`는 프로젝트 사건의 `by: agent|coordinator|user`와 별개다. 옛 결정의 주체는 unknown이다. 도구 계약은 [AGENT-CALL](AGENT-CALL.md), 영향 분류·허브의 장애 대응·승인 원문 확인은 [결정 권한 정본](../skills/pace-project-dev/references/decision-rights.md)을 따른다.
-- 사건 작성: `pace project log P### [T##] --type decision|change|review|question|answer|escalation|note --msg "한 줄" [--src "사용자 결정|main 판단|자체 판단"] [--ref 프로젝트의_상대파일] [--by agent|coordinator|user] [--to owner|coordinator]`. decision/change는 PROJECT 결정 표도 자동 반영하므로 손으로 두 번 쓰지 않는다. review 메시지는 `tester pass blocking 0 should_fix 0` 또는 `reviewer fail blocking 1 should_fix 2`처럼 판정·지적 수를 적는다. start는 도구·선택 출처·launch 결과 및 PROJECT 출처 기반 착수 결정을, merge는 사용자 승인·커밋 수를 함께 기록한다. 출력 원문·세션 내용·코드 diff·비밀은 남기지 않는다
+- 사건 작성: `pace project log P### [T##] --type decision|change|review|question|answer|escalation|note --msg "한 줄" [--src "사용자 결정|main 판단|자체 판단"] [--ref 프로젝트의_상대파일] [--by agent|coordinator|user] [--to owner|coordinator]`. decision/change는 PROJECT 결정 표도 자동 반영하므로 손으로 두 번 쓰지 않는다. review 메시지는 `tester pass blocking 0 should_fix 0` 또는 `reviewer fail blocking 1 should_fix 2`처럼 판정·지적 수를 적는다. start는 도구·선택 출처·launch 결과 및 PROJECT 출처 기반 착수 결정을, merge는 커밋 수를 남긴다. 현재 코드의 기록 문구는 `merge: 사용자 승인`이며 실제 실행 주체를 기록하는 변경은 P020 T05 범위다. 출력 원문·세션 내용·코드 diff·비밀은 남기지 않는다
 - 질문 수신자: question·escalation에만 선택값 --to owner|coordinator를 쓴다. 작업자는 coordinator, 사용자에게 전달한 코디네이터는 owner으로 기록하고 --ref의 프로젝트 내부 파일에서 원질문을 연결한다. 생략은 기존 입력으로 허용하고 비교에서는 미확인으로 분리한다. 잘못된 값·다른 사건과의 조합은 기록 전에 거부한다. 사용자 답을 받은 코디네이터는 같은 범위의 answer를 기록해 전달 질문의 대기를 닫은 뒤 reply하고, 작업자는 원질문의 answer를 별도로 한 번 기록한다. 전달 예시는 질문 사건 2·답 사건 2·owner 수신 행1이다. 수신자 행만으로 사용자 도달을 확정하지 않는다. 같은 요청을 묶어 사용자 답 근거→to:owner 성공 전송 근거→실패 전송만→그 밖 미확인 순으로 판정하고, 앞의 두 경우만 도달로 센다. 실패 재시도는 시도 수로 따로 남긴다. 기존 stats는 요청 수가 아닌 사건 수·대기 구간 합집합 의미를 유지한다.
-- 대기 구분: 질문·에스컬레이션→같은 태스크(또는 프로젝트)의 답변까지 구간을 겹침 없이 합쳐 질의 대기로 보고 러닝 시간에서 빼 작업 경과를 계산한다. finish→merge(미병합이면 조회 시각)는 병합 승인 대기다. 결정/변경/리뷰 사건 수는 log 도입 후 기준이고 미도입 태스크의 리뷰 등급은 TASK-CLOSE로 보완한다. 착수는 출처(백로그 지시·확정된 대화)를 결정으로 기록하고 승인 대기 없이 바로 수행한다. 과거 계약 승인 사건은 기존 지표에서 계속 읽는다
+- 대기 구분: 질문·에스컬레이션→같은 태스크(또는 프로젝트)의 답변까지 구간을 겹침 없이 합쳐 질의 대기로 보고 러닝 시간에서 빼 작업 경과를 계산한다. finish→merge(미병합이면 조회 시각)는 병합 대기다. 결정/변경/리뷰 사건 수는 log 도입 후 기준이고 미도입 태스크의 리뷰 등급은 TASK-CLOSE로 보완한다. 착수는 출처(백로그 지시·확정된 대화)를 결정으로 기록하고 승인 대기 없이 바로 수행한다. 과거 계약 승인 사건은 기존 지표에서 계속 읽는다
 - 측정 범위: 사건 시간 우선, 과거 기록은 git author 시각 근사(rebase가 바꾸는 committer 시각은 쓰지 않음). 태스크 토큰 구간은 Codex [착수, done], Claude/Gemini (착수, done], 진행 중은 조회 시각까지. Claude 주/서브 세션, Codex rollout별 첫 메타로 세션을 고정한 마지막 누적값−착수 전 마지막 누적값(없으면 0), Gemini 메시지별 수치를 읽기만 한다. 계정별 홈·설정 경로·Orca Codex 홈을 찾고, 기록 없는 도구는 상세 METRICS.md에서 행을 생략한다. 작업자는 PROJECT 헤더 worktree 경로(삭제 후에도 문자열 귀속), 코디네이터는 main 경로의 start→merge 구간으로 따로 집계하며 같은 시간의 다른 대화 혼입 가능성이 있다. 캐시·추론은 도구마다 의미가 달라 필드를 더해 공통 총량을 만들지 않는다. 파일 삭제·형식 변경에 따라 일부 사용량은 빠질 수 있다
 
 ### 에이전트 호출 원장
@@ -68,7 +65,7 @@
 ## 선언 명령과 커밋 게이트
 
 - 선언 명령: `검사`·`보안 검사`·`worktree 준비`·`의존성 감사`는 실행 전에 명령을 출력한다. `의존성 감사`(선택)는 finish가 보안 검사 뒤, 잠금 파일(`package-lock.json`·`pnpm-lock.yaml`·`yarn.lock`·`poetry.lock`·`uv.lock`·`Cargo.lock`·`go.sum` 등)이 base 대비 바뀐 브랜치에서만 실행하고 실패하면 멈춘다 — 같은 잠금을 다시 조회하지 않는다. 기존 패키지의 새 취약점은 main 주기 점검이 맡는다(하네스 밖). worktree 선언이 main과 다르면 main 선언을 쓰며 차이를 알린다. main에 선언이 없으면 worktree 선언을 사용한다. 명령이 부르는 작업본 스크립트까지 격리하는 기능은 아니다.
-- 커밋 게이트: start가 저장소 git 내부에 PACE commit-msg 훅(`# PACE commit gate v1`)을 멱등 설치한다. 사용자 훅·링크·외부 또는 상대 hooksPath는 덮어쓰지 않고 경고한다. project/P### 브랜치의 `(P###/T##)` 태그마다 check를 돌려 절차·형식 지적은 알림으로 보이고 커밋을 허용하며, 경로 안전 거부만 커밋을 거부한다. pace 부재는 경고 후 허용한다. 훅 검사는 로그를 쓰지 않는다. finish는 완료 태스크의 태그 커밋 존재를 확인하므로 무태그 우회 이력도 마감에서 드러난다.
+- 커밋 게이트: start가 저장소 git 내부에 PACE commit-msg 훅(`# PACE commit gate v1`)을 멱등 설치한다. 사용자 훅·링크·외부 또는 상대 hooksPath는 덮어쓰지 않고 경고한다. project/P### 브랜치의 `(P###/T##)` 태그마다 check를 돌려 절차·형식 지적은 알림으로 보이고 커밋을 허용하며, 경로 안전 거부만 커밋을 거부한다. pace 부재는 경고 후 허용한다. 훅 알림의 현재 기록 위치와 P020 T04 의존은 [명령 동작](../skills/pace-project-dev/references/commands.md#태스크-마감-명령의-동작)에 있다. finish는 완료 태스크의 태그 커밋 존재를 확인하므로 무태그 우회 이력도 마감에서 드러난다.
 
 ## 작업자 모델 설정
 

@@ -406,11 +406,11 @@ test("하네스 프로젝트: 진행·병합 대기만 한 줄씩, worktree면 �
   const atMain = buildBootContext({ home, cwd: main, env: {}, userHome });
   assert.match(atMain, /## 하네스 프로젝트 \(pace project\)\n- P001 예약 · 진행 · T02 발송 진행 · .*app\.wt\/P001\n- P002 알림 · 병합 대기\n/);
   assert.doesNotMatch(atMain, /P003 끝남|P004 정의만/);
-  assert.match(atMain, /병합 대기는 main 체크아웃에서 `pace project merge/);
+  assert.match(atMain, /병합 대기는 허브가 main에서 `pace project merge <P###>`로 대상을 미리 보고 pace-project-dev의 references\/finish\.md에 따라 검토·병합한다\. owner는 결과 보고를 읽고 푸시를 결정한다/);
 
   const atWorktree = buildBootContext({ home, cwd: wt, env: {}, userHome });
   assert.match(atWorktree, /- P001 예약 · 진행 · T02 발송 진행 · ← 지금 이 worktree/);
-  assert.match(atWorktree, /이 세션은 P001의 worktree다 — pace-project-dev 스킬/);
+  assert.match(atWorktree, /이 세션은 P001의 worktree다 — 프로젝트 목표와 완료 정의는 PROJECT\.md, 명령과 파일 위치는 pace-project-dev 스킬/);
 
   // 깨진 프로젝트 폴더(PROJECT.md 없음)는 그것만 빠지고, git 없는 폴더에서도 부트는 계속된다
   mkdirSync(join(main, "projects", "P005_261023_깨짐"));

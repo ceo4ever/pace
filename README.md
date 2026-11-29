@@ -16,7 +16,7 @@
 - **한 에이전트, 여러 도구**: 세션 시작 훅이 `pace boot`를 호출해 정체성·규칙·메모리를 주입한다. 어느 LLM 도구에서 열어도 같은 에이전트다.
 - **프로필 = 독립 에이전트**: 프로필마다 정체성(`SOUL.md`), 사용자 정보(`USER.md`), 메모리(개인 규칙 포함), 스킬, 설정을 따로 가진다. 운영 규칙(`RULES.md`)은 모든 프로필에 같고 PACE와 함께 갱신된다.
 - **기본 구성만**: 실행은 각 LLM 도구의 기능(계획 모드, 서브에이전트, 스킬, MCP)을 그대로 쓴다(제공자가 다른 에이전트가 필요할 때만 `pace agent`).
-- **작업 하네스**: 업무를 프로젝트(`projects/P###`)와 태스크로 수행한다. `pace project`가 번호·worktree·게이트(태스크 check, 마감 finish, 병합 merge)를, `pace-project-dev` 스킬이 계약(목적·재료·기준)과 테스트·리뷰·보안 기준을 맡는다. Orca 안에서는 worktree 작업자 세션을 띄우고 main 세션이 코디네이터가 된다.
+- **작업 하네스**: 업무를 프로젝트(`projects/P###`)와 태스크로 수행한다. `pace project`는 번호·worktree·사건 기록·마감 검사를 맡고, `pace-project-dev` 스킬은 명령과 파일 위치를 안내한다. Orca 안에서는 worktree PM 세션을 띄우고 시작 세션이 허브가 된다.
 - **저장소 팀**: `pace team new athena --role lead`로 `.pace/team` 원본을 만들고 `team list`, `team sync`, `team sync --check --json`으로 Claude·Codex 정의를 관리한다. `pace project start P123 --role athena`로 프로젝트 작업자의 팀 구성원을 지정한다. `pace team verify --all`은 원본 읽기와 고정 질문으로 적재를 빠르게 점검하며 의역은 확인 필요로 남긴다. `pace team lock <자원> --by P123 -- <명령>`은 참여 작업의 공유 자원을 잠그고 소유자·자원 종료 미확인 시 보류한다. 등급 매핑·재시작·사용자 파일 보존·권한 경계는 [팀 사용법](docs/TEAM.md)을 따른다. 실제 업무·권한 집행은 별도 실측 대상이다.
 - **Canvas 읽기·와이어프레임**: Canvas Studio가 배포한 묶음을 `skills/pace-canvas-skills/` 경로로 통째 설치하고, 에이전트에는 `canvas-read`(Canvas 문서에서 프레임·요소를 정보와 이미지로 꺼냄)·`canvas-wireframe`(좌표 없는 명세로 편집 가능한 `.canvas.json`을 만들고 겹침·잘림을 검사) 두 스킬 입구가 보인다. 묶음 본문·배포 식별자·해시는 Canvas Studio 배포본 그대로 두고 설치 경로만 PACE 이름을 쓴다. 도구는 Node 22 이상과 렌더에 설치된 Google Chrome(또는 `CHROME_PATH`)이 필요하다. 앱 확인과 사람 편집은 수행 여부를 구분해 보고한다.
 - **의도 파악 기획**: `pace-intent` 스킬이 한 줄 요청이나 아이디어에서 목적을 찾아(프로젝트 문서·메모리·브레인·URL·검색 수집 → 한 번에 한 질문 인터뷰) 빈틈 없는 기획으로 만들고, 크기에 맞게 대화·프로젝트·백로그로 넘긴다. 화면 기획은 편집 가능한 Canvas와 유스케이스·IA·흐름·시퀀스·기능 명세 HTML을 사용하며 `pace intent verify`로 의미 연결을 검사한다. `pace intent preview <폴더> [--root <제품 저장소>]`는 Canvas 제품 프레임과 명시한 이동으로 이미지 미리보기를 만들고, `--verify`는 그 출처와 파일이 최신인지 확인한다.
@@ -100,14 +100,18 @@ pace workspace register /path/to/repo --name "내 프로젝트"  # 정의를 확
 pace workspace list                     # 유효한 등록 워크스페이스
 pace workspace move <ID> /new/path      # 같은 정의의 새 위치로 변경
 pace adopt opal [--apply]                # OPAL(.opal) 프로젝트 정의 가져오기 — 기본 미리보기 (아래 "OPAL에서 넘어올 때")
-pace project new "예약 발송"           # 프로젝트 정의 (main) → 계약 승인 뒤 start로 worktree
+pace project new "예약 발송"           # 프로젝트 정의 (main)
 pace project start P001                # worktree ../<저장소>.wt/P001 (Orca 안이면 작업자 세션)
-pace project task P001 "저장"          # 태스크 TASK.md (worktree) → 구현·테스트 → TASK-CLOSE
-pace project check P001 T01            # 커밋 게이트 확인
-pace project done P001 T01             # 게이트 통과 시 상태 완료(태스크·백로그·커밋 칸) → 커밋 · finish P001 (마감) · merge P001 (main, 승인 뒤)
+pace project task P001 "저장"          # 태스크 TASK.md 생성 (worktree)
+pace project check P001 T01            # 태스크 형식·절차 알림 확인
+pace project done P001 T01             # 태스크·백로그 상태를 완료로 갱신
+pace project finish P001               # worktree에서 마감 검사 및 병합 대기
+pace project merge P001                # 허브가 main에서 병합 대상을 미리 봄
 pace project list                      # 프로젝트 상태·진행 태스크·worktree
 pace brain init && pace brain search "부트 훅"
 ```
+
+허브가 main에서 미리보기의 대상을 검토해 병합하고 결과를 보고합니다. owner는 보고를 읽고 푸시를 결정합니다. 프로젝트 중 owner에게 올릴 결정의 범위는 별도 문서에서 확인할 수 있습니다. [병합 전 검토](skills/pace-project-dev/references/finish.md#merge-요약) · [결정 권한](skills/pace-project-dev/references/decision-rights.md)
 
 워크스페이스 등록부는 `PACE_HOME/projects/`에 있고 `.pace/AGENT.md`의 v2 표지·ID와 연결됩니다. `AGENTS.md`는 저장소 작업 규칙이며, Git worktree의 작업 관리는 `pace project`가 맡습니다. 정의가 없으면 등록 때 생성하고, 미지원 형식은 덮어쓰지 않습니다.
 
@@ -166,7 +170,7 @@ checks는 신뢰하는 프로젝트가 명시하는 코드 실행 선언입니�
 
 공통·미분류·삭제·이름 변경·충돌·모드·submodule·구성 변경 등은 보수적으로 전체 검사로 전환합니다. staged 삭제 뒤 같은 경로가 untracked로 남아 있어도 삭제로 처리합니다. 인덱스에 assume-unchanged 또는 skip-worktree 플래그가 있거나 sparse checkout/sparse-index 설정이 켜져 있으면 작업본 누락 가능성 때문에 전체 검사로 전환하며 플래그나 인덱스를 바꾸지 않습니다.
 
-map은 수동 의존성 선언이므로 공유 helper·설정·생성 입력을 common에 넣고 관련 단위를 모두 등록하세요. ignored 입력은 자동 검증되지 않습니다. Python 러너에는 실제 Python이 필요하며, Windows Store 별칭이 시작된 뒤 실패하는 경우는 실행 실패1로 처리합니다. 빠른 검사 이후 태스크와 finish의 전체 회귀를 계속 수행합니다.
+map은 수동 의존성 선언이므로 공유 helper·설정·생성 입력을 common에 넣고 관련 단위를 모두 등록하세요. ignored 입력은 자동 검증되지 않습니다. Python 러너에는 실제 Python이 필요하며, Windows Store 별칭이 시작된 뒤 실패하는 경우는 실행 실패1로 처리합니다. 빠른 검사는 전체 회귀를 대신하지 않습니다. worktree 프로젝트의 검사 대상은 main을 반영한 작업본입니다. 현재 명령의 순서와 P020 T04 의존은 [마감 명령](skills/pace-project-dev/references/finish.md)에 있습니다.
 
 ## OPAL에서 넘어올 때
 

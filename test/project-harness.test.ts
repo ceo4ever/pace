@@ -1553,9 +1553,11 @@ test("done: 상태·백로그·커밋 칸을 한 번에 맞추고, 절차 지적
   assert.match(read(join(wt2, "backlogs", "261001_알림", "03_받기.md")), /- 상태: 대기/);
 });
 
-test("도움말에 project done이 있다", () => {
+test("도움말은 project check·done의 알림과 실패 경계를 설명한다", () => {
   const help = runPace(["--help"], { home: tempDir("pace-home-") });
-  assert.match(help.stdout, /pace project done <P###> <T##>/);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /pace project check <P###> <T##>.*절차·형식은 알림, 경로 안전 거부는 실패/);
+  assert.match(help.stdout, /pace project done <P###> <T##>.*check 알림에도 계속, 경로 안전·상태 갱신 실패 시 중단/);
 });
 
 test("new·start·merge 위치와 상태 규칙: 브랜치 번호, 하위 폴더, 준비 명령, ff 불가·더러운 작업 트리", () => {
@@ -1664,10 +1666,11 @@ test("Orca 안이면 start가 작업자 세션을 띄우고, 다시 start·--no-
   assert.match(worker, /--model claude-opus-5-5/);
   assert.doesNotMatch(worker, /--effort/);
   assert.match(worker, /P001 알림 프로젝트를 이어서 수행한다/);
-  assert.match(worker, /\(main 판단\)/);
+  assert.match(worker, /"main 판단"/);
   assert.match(worker, /worker_done/);
   assert.match(started.stdout, /이 세션은 코디네이터다/);
-  assert.match(started.stdout, /coordinator\.md/);
+  assert.match(started.stdout, /coordinator\.md.*owner에게 올릴 결정은 references\/decision-rights\.md의 다섯 가지/);
+  assert.doesNotMatch(started.stdout, /크리티컬한 것은 사용자에게/);
 
   // 이미 있는 worktree는 다시 띄우지 않는다
   assert.match(startIn("P001").stdout, /이미 있음/);
@@ -1703,6 +1706,7 @@ test("Orca 채팅 세션에서도 작업자를 띄우고, 현재 run(runId)이 �
   assert.equal(started.status, 0, started.stderr);
   assert.deepEqual(calls(orca.log).map((l) => l.split(" ").slice(0, 2).join(" ")), ["orchestration run-current", "orchestration worker-start"]);
   assert.match(started.stdout, /Orca 채팅 세션: 작업자가 보고하면 Orca가 깨운다/);
+  assert.match(started.stdout, /coordinator\.md.*decision-rights\.md의 다섯 가지/);
   assert.doesNotMatch(started.stdout, /check --wait/);
 });
 
@@ -2805,7 +2809,9 @@ test("BL 생명주기: finish와 실제 merge에서만 완료하며 미리보기
     assert.match(readFileSync(overview, "utf8"), direct ? /상태: 완료/ : /상태: 진행/);
     if (!direct) {
       const before = readFileSync(join(bl, "BACKLOG.md"), "utf8");
-      assert.equal((await runDirect(home, main, "merge", "P001")).status, 0);
+      const preview = await runDirect(home, main, "merge", "P001");
+      assert.equal(preview.status, 0, preview.stderr);
+      assert.match(preview.stdout, /references\/finish\.md.*허브가 병합 대상을 검토.*--yes.*owner는 결과 보고를 읽고 푸시를 결정/);
       assert.equal(readFileSync(join(bl, "BACKLOG.md"), "utf8"), before);
       if (mode === "branch-only") git(main, "worktree", "remove", root);
       const merged = (await runDirect(home, main, "merge", "P001", "--yes"));

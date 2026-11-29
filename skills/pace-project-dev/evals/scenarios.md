@@ -1,5 +1,8 @@
 # pace-project-dev 행동 시나리오
 
+> P020 이전 지시의 기준선이다. 현행 프로젝트 수행 지시는 SKILL.md와 시작 한 장에 있다.
+
+
 스킬 문서를 바꾼 뒤 에이전트 행동이 그대로인지 확인한다. 구조 검사는 `test/project-dev-skill.test.ts`(`npm run check`), 이 문서는 수동·필요 시 실행한다(CI 자동 실행 아님).
 
 ## 실행 방법

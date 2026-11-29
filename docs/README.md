@@ -70,7 +70,7 @@
 | Windows 에이전트 | OS 기본 Windows PowerShell 5.1과 .NET Add-Type이 필요하다. 감시자 프로세스에만 실행 정책 Bypass를 적용하며 그룹 정책이나 제한 언어 모드가 준비를 막으면 에이전트를 실행하지 않고 오류를 안내한다 | Windows 실측 |
 | 설치 | `npm install` (devDependencies만) | ✅ |
 | 검사 | `npm run check` — `tsc` 타입 검사 + Node 테스트; Windows는 파일 동시성 4, macOS·Linux는 Node 기본 동시성을 사용. 명시 변경은 `npm test -- --test-concurrency=2` | ✅ 2026-11-19 · P004 T03 전체 5회 연속 실패 0 |
-| 기계 검사 | `npm run typecheck` — 타입 검사. finish가 기준 브랜치를 반영한 뒤 돌린다(전체 검사 `검사`는 finish가 반영 전에 한 번 돌린다). 선언이 없는 저장소는 반영 뒤 검사를 생략한다 | ✅ 2026-11-29 |
+| 기계 검사 | `npm run typecheck` — 타입 검사. 마감의 실행 순서와 P020 T04 의존은 [마감 명령](../skills/pace-project-dev/references/finish.md)에 있다 | 명령 확인 ✅ 2026-11-29 · 변경 순서는 T04에서 검증 |
 | 보안 검사 | `node scripts/secret-scan.ts` — 커밋될 파일의 비밀 원문(제외 목록은 [TESTING](TESTING.md#보안-검사)) | ✅ 2026-10-23 |
 | worktree 준비 | `npm ci --no-audit --no-fund` (새 worktree에 `node_modules`가 없어 `tsc`가 없다. 취약점 조회는 main과 같은 잠금이라 생략 — `의존성 감사`가 맡는다) | ✅ 2026-11-13 |
 | 의존성 감사 | `npm audit --omit=dev` (finish가 잠금 파일이 base 대비 바뀐 브랜치에서만 실행. 런타임 의존성 0이라 보통 생략된다) | ✅ 2026-11-13 |
@@ -91,9 +91,9 @@
 
 - 관리 방식: 백로그(기획) + 프로젝트(실행)
 - 백로그: `backlogs/BL{YYMMDD}_{NN}_{이름}/BACKLOG.md`·`BR{NN}_{이름}.md`. 백로그 → 프로젝트, 브리프(영어 brief) → 같은 번호 태스크. `pace backlog new·brief`로 만들고 `pace project new --from <BL 폴더 또는 앞부분>`으로 착수한다.
-- 프로젝트: `projects/P{NNN}_{YYMMDD}_{이름}/` — `pace project new·start·task·check·done·finish·merge·stats`, 절차는 `pace-project-dev` 스킬.
+- 프로젝트: `projects/P{NNN}_{YYMMDD}_{이름}/` — `pace project new·start·task·check·done·finish·merge·stats`, 명령과 파일 위치는 `pace-project-dev` 스킬.
 - 브랜치: 작은 일(버그·문구·단발 수정)은 main 직접 커밋. 프로젝트는 worktree(`../pace.wt/P###`, 브랜치 `project/P###`). Orca 안이면 start가 작업자 세션을 띄우고 main 세션이 코디네이터
-- 병합: finish(worktree) → main에서 사용자 승인 뒤 `pace project merge` — rebase 뒤 fast-forward, 태스크 커밋 유지. 미리보기는 환경 선언 변경과 worktree 제거 때 함께 지워질 무시 항목(무시된 폴더는 한 줄, 낱개 파일은 이름 — 앞 20곳·총수)을 보여 준다. 설치(`bash scripts/install.sh`)는 병합 뒤 main에서만
+- 병합: 허브가 main에서 `pace project merge`로 대상을 확인해 병합한다. owner는 결과 보고를 읽고 푸시를 결정한다. 병합은 fast-forward이며 태스크 커밋을 유지한다. 미리보기는 환경 선언 변경과 worktree 제거 때 함께 지워질 무시 항목(무시된 폴더는 한 줄, 낱개 파일은 이름 — 앞 20곳·총수)을 보여 준다. 설치(`bash scripts/install.sh`)는 병합 뒤 main에서만
 - 상태 값: 태스크·브리프 대기 · 진행 · 완료 · 보류 / 프로젝트 정의 · 진행 · 병합 대기 · 완료
 - 진행 상황·이슈·할 일: 프로젝트 메모리 (`pace memory list --project`)
 - 결정의 이유·실측 결과·함정: 프로젝트 브레인 (`.pace/brain/`) — 백로그가 닫혀도 남길 지식

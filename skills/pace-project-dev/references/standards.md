@@ -1,6 +1,6 @@
 # 기준 문서 고르기 (D3)
 
-SKILL.md §5에서 옮긴 문서다. 이번에 바꿀 경로에 적용할 기준 문서와 우선순위를 정한다.
+이번에 바꿀 경로의 기준 문서는 저장소 정의서에서 찾을 수 있다.
 
 - 고정 이름은 `docs/README.md`(저장소 정의서)뿐이다. 그 **문서 표**의 용도(`convention`·`security`·`architecture`·`api`·`test`·`e2e`·`ops`)와 적용 범위(경로 패턴)로, 이번에 바꿀 경로에 맞는 문서만 읽는다. 정의서가 아직 `docs/PROJECT.md`인 저장소는 그것을 쓴다. 문서 표가 없거나 맞는 문서가 없으면 기준 문서 없이 `AGENTS.md`·주변 코드로 판단한다.
 - 우선순위: 기계 설정(린터·타입·포매터·CI) > `AGENTS.md` > 기준 문서 > 주변 코드 > `pace-tech-handbook` 교본 > PACE 기본값(이 스킬의 references).
