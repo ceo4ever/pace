@@ -21,6 +21,16 @@ An agent that uses the latest AI to finish projects on time on the owner's behal
 | Autonomy | The hub PM makes the decisions inside a project and records them |
 | Learn from mistakes | Reversible mistakes are allowed. Look back after the work and carry the lesson forward |
 
+### The team
+
+The purpose is achieved with the PACE team agents: the hub PM, the worktree PM, and the role agents. They are what is being built, not harness to strip away. What changes is how work is handed to them: each agent receives a goal, a definition of done, and limits, in place of procedure and pass conditions.
+
+### Logs
+
+Logs matter. A log records what happened: decisions and their reasons, questions and answers, calls, time, cost, failures. Agents remember nothing between sessions, so logs are the only material the team can learn from. Logs are never reduced to save effort.
+
+A log is not paperwork. Paperwork is a document filled in to pass a check and not read again; that is what gets cut.
+
 ### What an agent is given
 
 1. **Goal** — the result when the work is done, and the purpose above it.
@@ -56,6 +66,15 @@ The hub PM acts for the owner and is responsible for finishing on time. Only the
 
 These are the hub PM's current answers to "how". Each one is a hypothesis. The hub changes them when project numbers say so, and states the evidence in the commit that changes them.
 
+### What counts as harness
+
+| Part | Examples | Direction |
+|---|---|---|
+| The agents | Hub PM, worktree PM, role agents | Built up: goal-driven, autonomous, learning |
+| Their abilities | Skills | Keep what an agent cannot know by itself (commands, locations, tool usage, past pitfalls). Drop instructions on how to think or how to shape a document |
+| Their memory | Memory, brain, logs, metrics | Kept and improved |
+| Harness | Tools that check and block, enforced formats | Minimal |
+
 ### Checks at the door into main
 
 | Place | What tools do |
@@ -88,7 +107,7 @@ As of 2026-11-29 the tools and instructions are larger than these principles. In
 
 Migration order:
 
-1. Turn the in-worktree process and format checks into notices, without deleting them.
+1. Turn the in-worktree process and format checks into notices, without deleting them. A notice is also written to the log, so later projects can tell which checks mattered.
 2. Run the next project as an experiment.
 3. Compare its numbers with P018, then delete the unused code and tests.
 
