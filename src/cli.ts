@@ -6,8 +6,8 @@ import { generateDashboard, refreshDashboard } from "./project/dashboard.ts";
 import { initDashboard, isProtectedInitTarget } from "./project/dashboard-init.ts";
 import { readWorkerSettings, resolveWorkerSettings, setWorkerSettings } from "./core/worker-settings.ts";
 import { setWorkerTier, teamTierTable } from "./core/worker-tiers.ts";
-import { createTeamMember, loadTeam, teamRoot } from "./team/store.ts";
-import { syncTeam } from "./team/sync.ts";
+import { createTeamMember, loadTeam, loadTeamMember, teamRoot } from "./team/store.ts";
+import { syncTeam, withRoleMemory } from "./team/sync.ts";
 import { verifyTeam, verifyTable } from "./team/verify.ts";
 import { resourceCommand } from "./team/resource-cli.ts";
 import { handoffCommand } from "./team/handoff-cli.ts";
@@ -84,6 +84,7 @@ import {
   type Scope,
 } from "./memory/memory.ts";
 import { projectRootForMemory } from "./project/situation.ts";
+import { safeRoleName } from "./project/role-record.ts";
 import {
   addTask,
   applyMerge,
@@ -137,6 +138,7 @@ const HELP = `pace — LLM CLI 세션에 올라오는 개인 비서 에이전트
   pace memory done <slug> [--project] [--result <결과>]     이슈·할 일·아이디어 닫기 (이력에 기록)
   pace memory status --project [--body <내용>]             진행 상황 보기·갱신
   pace memory remove|show <slug> [--project] · list [--project] · index [--project]
+  pace memory add|update|remove|show|list|index --role <팀 이름>   역할 메모리 (note, 최대 7건)
   pace brain search "<질의>" [--list] [--type T] [--tag X] [--limit N] [--budget 글자수]   관련 절을 모아 돌려줌
   pace brain add --type <종류> --title <제목> --summary <한 줄> --body …   페이지 추가 (검사 통과해야 씀)
   pace brain update <페이지> [--summary --body --append-sources …]         페이지 수정 (created 보존)
@@ -448,6 +450,7 @@ async function memory(args: string[]): Promise<number> {
     options: {
       project: { type: "boolean" },
       profile: { type: "string" },
+      role: { type: "string" },
       cwd: { type: "string" },
       type: { type: "string" },
       name: { type: "string" },
@@ -458,84 +461,99 @@ async function memory(args: string[]): Promise<number> {
       force: { type: "boolean" },
     },
   });
-  const guard = { force: values.force === true };
-  const scope: Scope = values.project ? "project" : "profile";
-  const home = paceHome();
-  const dir =
-    scope === "project"
-      ? projectMemoryDir(projectRootForMemory(values.cwd ?? process.cwd()))
-      : profileMemoryDir(loadProfile(home, requireProfileName(home, values.profile)).dir);
-  const flag = scope === "project" ? " --project" : "";
   // 에이전트 셸에서 표준입력이 열린 채 남을 수 있으므로 `--body -`일 때만 읽는다.
+  const role = values.role;
+  if (role !== undefined && (values.project || values.profile !== undefined)) {
+    throw new UsageError("--role은 --project 또는 --profile과 함께 쓸 수 없다");
+  }
   const body = values.body === "-" ? await readStdin(0) : values.body;
-  switch (sub) {
-    case "add": {
-      if (!values.type || !values.name || !values.description) {
-        throw new UsageError(`pace memory add${flag} --type ${memoryTypes(scope).join("|")} --name <제목> --description <요약> [--body <내용>|-] [--due YYYY-MM-DD] [--force]`);
-      }
-      const entry = addMemory(dir, scope, {
-        type: assertMemoryType(scope, values.type),
-        name: values.name,
-        description: values.description,
-        due: values.due,
-        body,
-      }, guard);
-      process.stdout.write(`기억 추가: ${entry.slug}\n`);
-      return 0;
-    }
-    case "update": {
-      const slug = requireArg(positionals[0], "pace memory update <slug> [...]");
-      const entry = updateMemory(dir, scope, slug, {
-        name: values.name,
-        description: values.description,
-        type: values.type === undefined ? undefined : assertMemoryType(scope, values.type),
-        due: values.due,
-        body,
-      }, guard);
-      process.stdout.write(`기억 수정: ${entry.slug}\n`);
-      return 0;
-    }
-    case "done": {
-      const slug = requireArg(positionals[0], `pace memory done${flag} <slug> [--result <결과>]`);
-      const entry = completeMemory(dir, scope, slug, values.result);
-      process.stdout.write(`완료 처리: ${entry.name} (이력에 기록)\n`);
-      return 0;
-    }
-    case "status": {
-      if (scope !== "project") throw new UsageError("진행 상황은 프로젝트 메모리다: pace memory status --project [--body <내용>]");
-      if (body === undefined) {
-        try {
-          process.stdout.write(`${readMemory(dir, "status").body}\n`);
-        } catch {
-          process.stdout.write("진행 상황 없음\n");
+  if (role !== undefined) {
+    if (!safeRoleName(role)) throw new UsageError("--role에는 유효한 팀 구성원 이름이 필요하다");
+    const root = teamRoot(values.cwd ?? process.cwd());
+    const member = loadTeamMember(root, role);
+    const write = sub === "add" || sub === "update" || sub === "remove" || sub === "index";
+    const messages: string[] = [];
+    const result = withRoleMemory(root, member.name, write, (dir) =>
+      execute("role", dir, ` --role ${member.name}`, write ? (text) => { messages.push(text); } : undefined));
+    for (const message of messages) process.stdout.write(message);
+    return result;
+  }
+  if (values.project) return execute("project", projectMemoryDir(projectRootForMemory(values.cwd ?? process.cwd())), " --project");
+  const home = paceHome();
+  return execute("profile", profileMemoryDir(loadProfile(home, requireProfileName(home, values.profile)).dir), "");
+
+  function execute(scope: Scope, dir: string, flag: string, print: (text: string) => void = (text) => { process.stdout.write(text); }): number {
+    const guard = { force: values.force === true, role };
+    switch (sub) {
+      case "add": {
+        const type = values.type ?? (scope === "role" ? "note" : undefined);
+        if (!type || !values.name || !values.description) {
+          throw new UsageError(`pace memory add${flag} --type ${memoryTypes(scope).join("|")} --name <제목> --description <요약> [--body <내용>|-] [--due YYYY-MM-DD] [--force]`);
         }
+        const entry = addMemory(dir, scope, {
+          type: assertMemoryType(scope, type),
+          name: values.name,
+          description: values.description,
+          due: values.due,
+          body,
+        }, guard);
+        print(`기억 추가: ${entry.slug}\n`);
         return 0;
       }
-      setStatus(dir, body);
-      process.stdout.write("진행 상황 갱신\n");
-      return 0;
+      case "update": {
+        const slug = requireArg(positionals[0], "pace memory update <slug> [...]");
+        const entry = updateMemory(dir, scope, slug, {
+          name: values.name,
+          description: values.description,
+          type: values.type === undefined ? undefined : assertMemoryType(scope, values.type),
+          due: values.due,
+          body,
+        }, guard);
+        print(`기억 수정: ${entry.slug}\n`);
+        return 0;
+      }
+      case "done": {
+        const slug = requireArg(positionals[0], `pace memory done${flag} <slug> [--result <결과>]`);
+        const entry = completeMemory(dir, scope, slug, values.result);
+        process.stdout.write(`완료 처리: ${entry.name} (이력에 기록)\n`);
+        return 0;
+      }
+      case "status": {
+        if (scope !== "project") throw new UsageError("진행 상황은 프로젝트 메모리다: pace memory status --project [--body <내용>]");
+        if (body === undefined) {
+          try {
+            process.stdout.write(`${readMemory(dir, "status").body}\n`);
+          } catch {
+            process.stdout.write("진행 상황 없음\n");
+          }
+          return 0;
+        }
+        setStatus(dir, body);
+        process.stdout.write("진행 상황 갱신\n");
+        return 0;
+      }
+      case "remove": {
+        const slug = requireArg(positionals[0], "pace memory remove <slug>");
+        removeMemory(dir, scope, slug);
+        print(`기억 삭제: ${slug}\n`);
+        return 0;
+      }
+      case "show": {
+        const entry = readMemory(dir, requireArg(positionals[0], "pace memory show <slug>"));
+        process.stdout.write(`# ${entry.name} (${entry.type})\n${entry.description}${entry.due ? ` · 마감 ${entry.due}` : ""}\n\n${entry.body}\n`);
+        return 0;
+      }
+      case "list": {
+        for (const e of listMemories(dir)) process.stdout.write(`${e.slug}\t${e.type}\t${e.description}\n`);
+        return 0;
+      }
+      case "index": {
+        print(rebuildMemoryIndex(dir, scope));
+        return 0;
+      }
+      default:
+        throw new UsageError("pace memory add|update|done|status|remove|show|list|index [--project | --role <팀 이름>]");
     }
-    case "remove": {
-      const slug = requireArg(positionals[0], "pace memory remove <slug>");
-      removeMemory(dir, scope, slug);
-      process.stdout.write(`기억 삭제: ${slug}\n`);
-      return 0;
-    }
-    case "show": {
-      const entry = readMemory(dir, requireArg(positionals[0], "pace memory show <slug>"));
-      process.stdout.write(`# ${entry.name} (${entry.type})\n${entry.description}${entry.due ? ` · 마감 ${entry.due}` : ""}\n\n${entry.body}\n`);
-      return 0;
-    }
-    case "list": {
-      for (const e of listMemories(dir)) process.stdout.write(`${e.slug}\t${e.type}\t${e.description}\n`);
-      return 0;
-    }
-    case "index": {
-      process.stdout.write(rebuildMemoryIndex(dir, scope));
-      return 0;
-    }
-    default:
-      throw new UsageError("pace memory add|update|done|status|remove|show|list|index [--project]");
   }
 }
 

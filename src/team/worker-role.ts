@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { LEGACY_TEAM_DIR, parseTeamSource, TEAM_AGENTS_DIR, type TeamMember } from "./model.ts";
 import { findTeamSource, readTeamFile } from "./store.ts";
+import { roleContext } from "./instructions.ts";
 import { resolveTeamSettings } from "../core/worker-tiers.ts";
 import { resolveWorkerSettings } from "../core/worker-settings.ts";
 import { safeRoleName, safeRoleSetting, validStartRole, type StartRoleRecord } from "../project/role-record.ts";
@@ -10,6 +11,7 @@ export interface WorkerRole {
   member: TeamMember;
   source: StartRoleRecord["source"];
   settings: { model: string; effort?: string };
+  context?: string;
 }
 /** Definitions are strict. PROJECT discovery preserves legacy reads until a role is selected. */
 /** `git` = leading global options; `project new` passes its lazy-fetch policy, start keeps the default. */
@@ -155,10 +157,13 @@ export function resolveWorkerRole(root: string, projectPath: string, options: { 
   const member = parseTeamSource(source.text, name, source.path), tier = resolveTeamSettings(agent, member.tier, options.env);
   const resolved = resolveWorkerSettings(agent, options.model ?? tier.model, options.effort ?? tier.effort, options.env);
   if (!safeRoleSetting(resolved.model) || (resolved.effort !== undefined && !safeRoleSetting(resolved.effort))) throw new Error("역할 model·effort는 비밀·선행 대시·제어문자 없는 1024자 이하 문자열이어야 한다");
-  return { member, source: options.role === undefined ? "project" : "option", settings: { model: resolved.model, ...(resolved.effort !== undefined ? { effort: resolved.effort } : {}) } };
+  // ref 검사는 시작 후보를 확인한다. 실행 직전 실제 checkout에서 컨텍스트도 읽는다.
+  const context = options.ref ? undefined : roleContext(root, name);
+  return { member, source: options.role === undefined ? "project" : "option", settings: { model: resolved.model, ...(resolved.effort !== undefined ? { effort: resolved.effort } : {}) }, context };
 }
 export function roleInstruction(role: WorkerRole): string {
-  return `먼저 ${role.member.source}를 읽고 팀 구성원 ${role.member.name}의 정의대로 일한다(시작 검증은 CRLF를 LF로 정규화한 UTF-8 텍스트의 SHA256 ${role.member.hash}). 원본을 읽을 수 없거나 이 정규화 지문이 다르거나 역할을 적재하지 못하면 일반 역할로 대신 수행하지 말고 보류하여 코디네이터에게 올린다. model/effort는 실행 인자로 별도 전달한 요청값이며 tools는 안내이고 권한 제한이 적용된 것은 아니다.`;
+  const definition = `먼저 ${role.member.source}를 읽고 팀 구성원 ${role.member.name}의 정의대로 일한다(시작 검증은 CRLF를 LF로 정규화한 UTF-8 텍스트의 SHA256 ${role.member.hash}). 원본을 읽을 수 없거나 이 정규화 지문이 다르거나 역할을 적재하지 못하면 일반 역할로 대신 수행하지 말고 보류하여 코디네이터에게 올린다. model/effort는 실행 인자로 별도 전달한 요청값이며 tools는 안내이고 권한 제한이 적용된 것은 아니다.`;
+  return role.context ? `${definition}\n\n${role.context}\n` : definition;
 }
 export function startRoleRecord(role: WorkerRole, status: StartRoleRecord["settingsStatus"]): StartRoleRecord {
   const record: StartRoleRecord = { name: role.member.name, source: role.source, definition: role.member.source, hash: role.member.hash, method: "prompt", ...role.settings, settingsStatus: status, toolsPermissionApplied: false, runtimeObserved: false };

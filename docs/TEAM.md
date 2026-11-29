@@ -104,9 +104,11 @@ pace worker set claude tier.xhigh.effort high
 
 ## 생성물과 검사
 
-Claude는 `.claude/agents/<name>.md`, Codex는 `.codex/agents/<name>.toml`이다. 문자열은 인용/이스케이프해 내보내고 두 형식의 지침 본문에 같은 role/stage/tier/resources/tools 및 원문을 넣는다. 관리 표지는 Claude frontmatter의 YAML 주석과 TOML 머리 주석에만 둔다. 본문 속 비슷한 줄을 관리 소유권으로 인정하지 않는다.
+Claude는 `.claude/agents/<name>.md`, Codex는 `.codex/agents/<name>.toml`이다. 두 형식의 본문은 role/stage/tier/resources/tools, 저장소 역할 정의, PACE 배포본의 [팀 공통 지시](../templates/team/common.md), 그 구성원의 역할 메모리를 담는다. PACE 자체 팀은 현재 역할 원본을 한 번 정리해 인계 절에서 중복 공통 문장을 덜어냈다. 맞춤 지시는 역할 원본에 남겼고, 실행 시 [역할 지시 조합](../src/team/instructions.ts)이 원본 본문에 공통 지시와 역할 메모리를 붙인다. 관리 표지는 Claude frontmatter의 YAML 주석과 TOML 머리 주석에만 둔다. 본문 속 비슷한 줄을 관리 소유권으로 인정하지 않는다.
 
-생성 입력은 **원본과 해당 host×멤버 tier의 유효 model/effort**다. 표지에는 상대 POSIX 원본 경로, LF 원본 SHA256, 매핑 값과 SHA256을 기록하며 절대 경로·시각·사용자명을 넣지 않는다. 사용하지 않는 등급 변경은 다른 생성물에 영향을 주지 않는다.
+표지에는 상대 POSIX 원본 경로, LF 원본 SHA256, 해당 host×멤버 tier의 유효 model/effort와 매핑 SHA256을 기록한다. 실행한 PACE의 공통 지시가 바뀌었거나 역할 메모리를 수동으로 복구하면 역할 원본 지문이 같아도 `pace team sync --check`가 생성물의 `content` 차이를 알릴 수 있다. 생성물을 직접 편집했거나 중단된 쓰기로 생성물과 메모리가 어긋난 경우도 이 명령으로 확인한다. 현재 입력을 확인한 뒤 `pace team sync`로 생성물을 맞추고 새 Claude·Codex 세션에서 사용한다.
+
+공통 지시는 명령을 실행한 PACE의 패키지에 들어 있다. 소스 체크아웃의 `./bin/pace.ts`는 그 체크아웃을 읽고, 이미 설치된 명령·훅은 연결된 설치본의 동작과 공통 지시를 사용한다. 소스를 고친 뒤 설치 경로에서 새 동작을 쓰려면 [PACE를 업데이트](SETUP.md)하고 갱신된 명령으로 동기화한다. 갱신된 native 지시는 새 호스트 세션에서 확인한다.
 
 native model/effort는 의도 매핑의 스냅숏이다. T01에서는 Claude native model 별칭은 반영됐으나 선언 effort high는 실제 medium이었다. 전체 모델 ID와 생성된 effort의 **실제 적용은 미확인**이며 T03·T04에서 실행 인자 및 호스트 실측으로 구별한다. Codex custom subagent 정의가 최상위 Orca 작업자를 선택한다는 의미도 아니다.
 
@@ -131,6 +133,38 @@ native model/effort를 생략해 부모 설정을 상속하는 방법은 환경 
 따라서 native 정의를 링크로 공유하거나 64KiB를 넘는 파일을 같은 agents 폴더에 둔 저장소에서는 검사·동기화가 거부된다. 관리 고아 검출을 건너뛰지 않기 위한 보수적 정책이며 기존 파일을 자동 변환하지 않는다. 원본 이름을 바꾸면 이전 관리 생성물을 검토해 별도로 정리한 뒤 sync한다.
 
 관리 표지는 진위 서명이 아니다. 사용자가 같은 표지를 붙인 파일은 관리 파일로 취급될 수 있으므로 표지를 위조하지 않는다. 팀 파일에는 비밀을 넣지 않는다.
+
+## 역할 메모리
+
+허브 PM은 프로젝트 사건 로그의 교훈을 골라 해당 구성원의 `.pace/team/memory/<name>/`에 올린다. 에이전트는 자기 회고를 사건 로그에 남긴다. 구성원 이름은 `pace team list`에서 확인할 수 있다.
+
+```sh
+pace memory add --role pace-implementer --name '시험 출력 보존' --description '시험을 시작할 때부터 출력을 파일에 받는다.'
+pace memory list --role pace-implementer
+pace memory show 시험-출력-보존 --role pace-implementer
+pace memory update 시험-출력-보존 --role pace-implementer --body '실행한 명령과 전체 결과를 함께 보관한다.'
+pace memory remove 시험-출력-보존 --role pace-implementer
+```
+
+항목은 `note`이며 역할마다 최대 7건이다. 기존 중복·길이·가변값 검사를 쓰며 비밀과 8번째 항목은 `--force`로도 거부한다. 여덟 번째 교훈을 올릴 때는 기존 항목 중 뺄 것을 먼저 고른다. 역할 메모리의 조상·항목 경로는 링크를 거부한다. 메모리의 본문까지 전달되므로 길게 남길 근거나 프로젝트별 이름은 사건 로그에 둔다.
+
+`add`·`update`·`remove`가 성공하면 역할별 쓰기 잠금 안에서 항목과 목차를 반영하고 해당 역할의 Claude·Codex 관리 생성물도 자동으로 맞춘다. 빠진 생성물은 다시 만든다. 같은 경로에 사용자 소유 출력이 있거나 기존 파일·새 생성물이 64KiB 상한을 넘거나 경로 검사에 걸리면 메모리 쓰기도 거부한다. 바뀌어야 할 출력에 쓸 수 없는 경우에도 명령은 실패한다. 중간 쓰기 오류가 발생하면 이미 바꾼 파일의 복원을 시도한다. 복원 실패 진단이 나오거나 명령이 강제 종료됐다면 아래 절에서 원본과 출력을 대조한다. [메모리 쓰기와 생성물 갱신](../src/team/sync.ts)
+
+PACE 자체 팀의 첫 항목은 [P018 돌아보기](../backlogs/BL261129_03_최소_하네스_실험_준비/evidence/p018-lookback-2026-11-29.md#역할별--다음에-다르게-할-것-근거가-있는-역할만)와 [P019 돌아보기](../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/evidence/p019-lookback-2026-11-29.md#역할별--역할-메모리-후보)에서 골랐다.
+
+| 구성원 | 건수 | 출처 |
+|---|---:|---|
+| `pace-project-lead` | 4 | P018의 반복 지적 경계, P019의 차단·지시 확인·검토 자료 |
+| `pace-implementer` | 4 | P019의 기대값 변경 전 검사·작업본·출력·한도 |
+| `pace-tester` | 2 | P019의 회귀 입력, P018·P019의 반례 재발 |
+| `pace-reviewer` | 2 | P018·P019의 같은 부류 위치, P019의 읽기 전용 검토 |
+| `pace-troubleshooter` | 1 | P018의 계약 경계 조정 |
+
+### 역할 메모리 쓰기 실패 뒤 확인
+
+- 잠금 진단이 나오면 `.pace/team/memory/<role>/.write-lock`을 확인한다. 강제 종료 시 이 디렉터리가 남을 수 있고, 준비 단계에서 중단됐다면 그 안의 `candidate/`에 항목과 목차의 후보가 남을 수 있다. 역할 메모리 쓰기나 동기화를 실행 중이거나 종료 여부를 확인할 수 없으면 잠금과 후보를 그대로 둔다. 관련 작업이 끝났고 남은 잠금이 그 작업의 잔여물임을 확인한 뒤에만 잠금 디렉터리 전체를 저장소 밖의 로컬 위치에 보관한다. 후보를 항목으로 승격하거나 Git에 추가하지 않는다.
+- 역할 메모리 항목이 경로·내용 검사에서 거부되면 같은 역할의 `list`·`show`·`remove`와 동기화가 실패하고 원본 파일은 유지된다. 병합 등으로 9건 이상이 생겨 `remove` 한 번 뒤에도 7건을 넘으면 그 삭제도 반영되지 않으며, 상한 초과 상태에서는 동기화가 실패한다. 진단에 파일명이 없으면 저장소 루트에서 `.pace/team/memory/<role>/` 아래의 실제 항목 파일과 해당 경로의 Git 상태·변경 이력·마지막 정상본을 대조한다. 비밀 의심 내용은 출력이나 로그로 옮기지 않는다. 작업이 끝난 상태에서 정상본으로 복원하거나 원본을 로컬에 보관하고 유효한 항목을 7건 이하로 정리한다. 수동 복원 뒤 목차가 어긋났다면 다음 메모리 쓰기가 성공할 때 재생성된다.
+- 강제 종료 시 관리 생성물이 메모리보다 먼저 바뀌었을 수 있다. 복구할 때는 Git에서 확인한 역할 원본과 역할 메모리 항목을 기준으로 `pace team sync --check`의 차이와 오류를 확인하고, 유효한 입력으로 `pace team sync`한 뒤 다시 점검한다. `--check`는 내용을 비교하며 잠금 소유 작업의 종료 여부를 확인해 주지 않는다. [역할 메모리 검증과 잠금](../src/memory/role-memory.ts) · [생성물 비교와 복원](../src/team/sync.ts)
 
 ## 필수 역할 표지
 
@@ -158,7 +192,7 @@ native model/effort를 생략해 부모 설정을 상속하는 방법은 환경 
 
 새 branch의 역할은 체크아웃될 HEAD의 커밋된 원본에서 읽는다. main의 커밋되지 않은 역할 편집은 자동 반영하지 않는다. 기존 branch 복구는 그 ref의 원본·PROJECT를 미리 검사하고, 기존 worktree 재실행은 실제 실행 checkout의 원본·PROJECT를 쓴다. 도구 선택은 기존 main PROJECT/저장소/세션 규칙을 유지하므로 도구와 역할의 출처가 다를 수 있다. 준비·병합이 끝난 실행 직전에 원본/선택/설정을 다시 확인한다. 달라지면 실행을 보류하고 worktree를 보존하므로 원본/커밋을 확인한 뒤 `start --launch`로 재시도한다. 역할 원본과 역할 필드를 실제로 선택한 PROJECT는 64KiB 이하 UTF-8 일반 파일이어야 한다. 역할 필드가 없으면 PROJECT 탐색은 기존 읽기 방식을 유지해 큰 파일·하드링크에 이 제한을 새로 적용하지 않는다. 명시 role은 PROJECT 역할 필드보다 우선한다.
 
-두 호스트 모두 시작 지시 첫 줄에서 실제 원본 경로를 읽는다. 원본은 `.pace/team/agents/<이름>.md`다. 시작 지문은 CRLF를 LF로 정규화한 UTF-8 텍스트의 SHA256이며 지시문에도 계산 기준을 넣는다. native subagent는 최상위 Orca 작업자 선택과 다르고, 공유 settings 교체는 동시 실행에 간섭하므로 쓰지 않는다(T01 실측). 각 model/effort 필드는 명시 start 옵션 → [해당 등급 매핑](#모델과-effort-대응표) 순이다. `xhigh`는 일반 worker 설정을 거치지 않고 `(host,xhigh)` override와 도구별 배포값을 사용한다. 명시 `--effort default`는 기존 의미대로 effort 인자를 생략한다. 값은 비밀·선행 대시·Unicode 제어/서식 문자 없는 well-formed 문자열(1024자 이하)이며, 공백·셸 메타문자는 한 argv 값으로 전달하고 직접 안내에서는 인용한다. 시작 구성원 이름도 비밀 후보를 거부해 진단·기록에 넣지 않는다. 모델별 실제 지원은 호스트 결과로 확인한다.
+두 호스트 모두 시작 지시 첫 줄에서 실제 원본 경로를 읽는다. 시작 프롬프트에도 공통 지시와 역할 메모리를 넣으며, 메모리는 실행 직전에 실제 worktree에서 읽는다. 원본은 `.pace/team/agents/<이름>.md`다. 시작 지문은 CRLF를 LF로 정규화한 UTF-8 텍스트의 SHA256이며 지시문에도 계산 기준을 넣는다. native subagent는 최상위 Orca 작업자 선택과 다르고, 공유 settings 교체는 동시 실행에 간섭하므로 쓰지 않는다(T01 실측). 각 model/effort 필드는 명시 start 옵션 → [해당 등급 매핑](#모델과-effort-대응표) 순이다. `xhigh`는 일반 worker 설정을 거치지 않고 `(host,xhigh)` override와 도구별 배포값을 사용한다. 명시 `--effort default`는 기존 의미대로 effort 인자를 생략한다. 값은 비밀·선행 대시·Unicode 제어/서식 문자 없는 well-formed 문자열(1024자 이하)이며, 공백·셸 메타문자는 한 argv 값으로 전달하고 직접 안내에서는 인용한다. 시작 구성원 이름도 비밀 후보를 거부해 진단·기록에 넣지 않는다. 모델별 실제 지원은 호스트 결과로 확인한다.
 
 start 사건의 선택 `role` 객체에는 name/source(option 또는 project), definition(상대 경로), hash(시작 검증 지문), method(prompt), model/effort, settingsStatus, toolsPermissionApplied(false), runtimeObserved(false)를 기록한다. settingsStatus는 planned(직접 안내/미실행), arguments(Orca 인자 전달), unconfirmed(실행 응답 불명), rejected(실행 실패)다. **전달은 실제 적용이 아니다.** 런타임 model/effort·적재 행동은 별도 세션 관측으로 확인하고 불일치·미확인은 이슈와 후속 검증으로 남긴다. 시작 지문은 이후의 동시 편집까지 고정하지 않는다. 도구 권한은 적용하지 않으며 역할 정의 자체도 보안 경계가 아니다.
 

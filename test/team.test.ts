@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
 import { parseTeamSource, teamDescription } from "../src/team/model.ts";
 import { loadTeamMember } from "../src/team/store.ts";
+import { roleContext, teamRoleInstructions } from "../src/team/instructions.ts";
 import { readWorkerTiers, resolveTeamSettings, setWorkerTier, WORKER_TIERS } from "../src/core/worker-tiers.ts";
 import { resolveWorkerSettings, setWorkerSettings } from "../src/core/worker-settings.ts";
 
@@ -45,6 +46,173 @@ test("team CLI: 첫 커밋 없는 저장소에서 세 역할을 만들고 두 �
   assert.notEqual(run("team", "sync", "--check").status, 0);
   assert.equal(run("team", "sync").status, 0);
   assert.equal(run("team", "sync", "--check").status, 0);
+});
+
+test("역할 메모리: 쓰기 원칙, 상한과 역할 격리, 기존 생성물 갱신", () => {
+  const { root, home, run } = fixture();
+  for (const name of ["builder", "quality"]) assert.equal(run("team", "new", name, "--role", "maker").status, 0);
+  assert.equal(run("team", "sync").status, 0);
+  const paths = [".claude/agents/builder.md", ".codex/agents/builder.toml"].map((path) => join(root, path));
+  const other = join(root, ".codex/agents/quality.toml");
+  const untouched = "user-owned unrelated fixture\n";
+  const sources = ["builder", "quality"].map((name) => join(root, `.pace/team/agents/${name}.md`));
+  const sourceBefore = sources.map((path) => readFileSync(path, "utf8"));
+  const add = (name: string, description: string, ...args: string[]) => run("memory", "add", "--role", "builder", "--name", name, "--description", description, ...args);
+  const descriptions = ["violet orbit", "wind shear", "paper trail", "granite tower", "steady flame", "broken prism", "drifting comet"];
+  const otherBefore = readFileSync(other, "utf8");
+  writeFileSync(other, untouched);
+  assert.equal(add("Memory 1", descriptions[0]!, "--body", "설명 본문").status, 0);
+  for (const path of paths) assert.match(readFileSync(path, "utf8"), /violet orbit/);
+  assert.equal(readFileSync(other, "utf8"), untouched);
+  writeFileSync(other, otherBefore);
+  assert.match(add("Duplicate", descriptions[0]!).stderr, /중복.*--role builder/);
+  assert.match(add("Too long", "x".repeat(161)).stderr, /길이/);
+  const large = runPace(["memory", "add", "--role", "builder", "--name", "Huge body",
+    "--description", "too large even with force", "--body", "-", "--force"], { cwd: root, home, input: "x".repeat(65536) });
+  assert.match(large.stderr, /64KiB/);
+  const secret = "gh" + "p_" + "x".repeat(36);
+  const denied = add("Secret", secret, "--force");
+  assert.equal(denied.status, 1);
+  assert.match(denied.stderr, /비밀/);
+  assert.ok(!denied.stderr.includes(secret));
+  for (const [i, description] of descriptions.slice(1).entries()) assert.equal(add(`Memory ${i + 2}`, description).status, 0);
+  const before = run("memory", "list", "--role", "builder").stdout;
+  assert.equal(before.trim().split("\n").length, 7);
+  const count = add("Overflow", "overflow landmark", "--force");
+  assert.equal(count.status, 1);
+  assert.match(count.stderr, /상한 7건.*--role builder/);
+  assert.equal(run("memory", "list", "--role", "builder").stdout, before);
+  assert.match(run("memory", "show", "memory-1", "--role", "builder").stdout, /설명 본문/);
+  assert.equal(run("memory", "list", "--role", "quality").stdout, "");
+  assert.equal(run("memory", "list", "--role", "builder", "--project").status, 2);
+  assert.equal(run("memory", "update", "memory-1", "--role", "builder", "--description", "rose quartz").status, 0);
+  assert.equal(run("team", "sync", "--check").status, 0);
+  for (const path of paths) {
+    assert.match(readFileSync(path, "utf8"), /rose quartz/);
+    assert.doesNotMatch(readFileSync(path, "utf8"), /violet orbit/);
+  }
+  assert.deepEqual(sources.map((path) => readFileSync(path, "utf8")), sourceBefore);
+  unlinkSync(paths[1]!);
+  assert.equal(run("memory", "remove", "memory-1", "--role", "builder").status, 0);
+  for (const path of paths) assert.doesNotMatch(readFileSync(path, "utf8"), /rose quartz/);
+  assert.equal(add("Replacement", "distant waterfall").status, 0);
+});
+
+test("역할 메모리: 생성물 초과·소유권·경로 오류에서 기존 기억과 두 출력을 보존한다", () => {
+  const { root, run } = fixture();
+  assert.equal(run("team", "new", "builder", "--role", "maker").status, 0);
+  const add = (name: string, description: string, ...args: string[]) => run("memory", "add", "--role", "builder", "--name", name, "--description", description, ...args);
+  assert.equal(add("Keep note", "existing lesson").status, 0);
+  const source = join(root, ".pace/team/agents/builder.md");
+  const claude = join(root, ".claude/agents/builder.md");
+  const codex = join(root, ".codex/agents/builder.toml");
+  assert.equal(run("team", "sync").status, 0);
+  const pad = 65450 - readFileSync(codex).length - 2;
+  writeFileSync(source, readFileSync(source, "utf8") + "\n" + "a".repeat(pad) + "\n");
+  assert.equal(run("team", "sync").status, 0);
+  assert.equal(run("team", "sync", "--check").status, 0);
+
+  const dir = join(root, ".pace/team/memory/builder");
+  const kept = [join(dir, "keep-note.md"), join(dir, "INDEX.md"), claude];
+  const before = kept.map((path) => readFileSync(path, "utf8"));
+  const codexBefore = readFileSync(codex, "utf8");
+  const rejected = (result: ReturnType<typeof run>, reason: RegExp) => {
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, reason);
+    assert.equal(result.stdout, "");
+    assert.deepEqual(kept.map((path) => readFileSync(path, "utf8")), before);
+    assert.deepEqual(readdirSync(dir).sort(), ["INDEX.md", "keep-note.md"]);
+  };
+  rejected(add("One short note", "One ordinary role-note description.", "--body", "An ordinary fixture body smaller than the advisory limit."), /생성물 크기 초과: \.codex/);
+  assert.equal(readFileSync(codex, "utf8"), codexBefore);
+  assert.equal(run("team", "sync", "--check").status, 0);
+
+  const lock = join(dir, ".write-lock");
+  mkdirSync(lock);
+  writeFileSync(claude, before[2]! + "\n");
+  assert.match(run("team", "sync").stderr, /역할 메모리 쓰기가 진행 중/);
+  assert.equal(readFileSync(claude, "utf8"), before[2]! + "\n");
+  assert.equal(readFileSync(codex, "utf8"), codexBefore);
+  assert.match(run("memory", "remove", "keep-note", "--role", "builder").stderr, /역할 메모리 쓰기가 진행 중/);
+  assert.equal(readFileSync(kept[0]!, "utf8"), before[0]);
+  writeFileSync(claude, before[2]!);
+  // 기존 잠금은 두 명령 모두 회수하지 않는다.
+  assert.deepEqual(readdirSync(lock), []);
+  rmdirSync(lock);
+
+  const foreign = "user-owned output\n";
+  writeFileSync(codex, foreign);
+  rejected(run("memory", "remove", "keep-note", "--role", "builder"), /사용자 소유/);
+  assert.equal(readFileSync(codex, "utf8"), foreign);
+
+  unlinkSync(codex);
+  mkdirSync(codex);
+  rejected(run("memory", "update", "keep-note", "--role", "builder", "--description", "changed lesson"), /일반 파일/);
+  assert.deepEqual(readdirSync(codex), []);
+});
+
+test("역할 메모리: 저장소 밖을 가리키는 디렉터리·항목 링크를 읽거나 갱신하지 않는다", { skip: process.platform === "win32" }, () => {
+  const { root, run } = fixture();
+  assert.equal(run("team", "new", "builder", "--role", "maker").status, 0);
+  assert.equal(run("team", "sync").status, 0);
+  const output = join(root, ".codex/agents/builder.toml");
+  const before = readFileSync(output, "utf8");
+  const outside = tempDir(), target = join(outside, "entry.md");
+  const outsideText = "# outside fixture\n";
+  writeFileSync(target, outsideText);
+  const parent = join(root, ".pace/team/memory"), dir = join(parent, "builder");
+  rmdirSync(dir);
+  symlinkSync(outside, dir, "dir");
+  const inspect = () => {
+    assert.notEqual(run("memory", "list", "--role", "builder").status, 0);
+    assert.notEqual(run("memory", "add", "--role", "builder", "--name", "No write", "--description", "new entry").status, 0);
+    assert.notEqual(run("team", "sync").status, 0);
+    assert.equal(readFileSync(output, "utf8"), before);
+    assert.deepEqual(readdirSync(outside), ["entry.md"]);
+    assert.equal(readFileSync(target, "utf8"), outsideText);
+  };
+  inspect();
+  unlinkSync(dir);
+  mkdirSync(dir);
+  const file = join(dir, "entry.md");
+  symlinkSync(target, file, "file");
+  inspect();
+  unlinkSync(file);
+  linkSync(target, file);
+  inspect();
+});
+
+test("역할 공통 지시 갱신은 원본 지문을 유지하고 두 호스트 생성물 차이로 드러난다", () => {
+  const { root, home, run } = fixture();
+  assert.equal(run("team", "new", "builder", "--role", "maker").status, 0);
+  const source = join(root, ".pace/team/agents/builder.md");
+  const common = readFileSync(new URL("../templates/team/common.md", import.meta.url), "utf8");
+  const originalLine = "완료 보고에는 수행 내용·검증 근거·남은 일을 기록한다.";
+  const original = readFileSync(source, "utf8").replace("## 도구 안내", `${originalLine}\n\n## 도구 안내`);
+  writeFileSync(source, original);
+  assert.equal(run("team", "sync").status, 0);
+  const destinations = [".claude/agents/builder.md", ".codex/agents/builder.toml"].map((path) => join(root, path));
+  const before = destinations.map((path) => readFileSync(path, "utf8"));
+  for (const text of before) assert.ok(text.includes(originalLine));
+  const installed = tempDir("pace-team-update-");
+  for (const path of ["src", "bin", "templates", "package.json"]) cpSync(new URL(`../${path}`, import.meta.url), join(installed, path), { recursive: true });
+  const updated = "공통 갱신 식별 문장";
+  writeFileSync(join(installed, "templates/team/common.md"), common.replace(originalLine, "") + "\n" + updated + "\n");
+  const next = (...args: string[]) => spawnSync(process.execPath, [join(installed, "bin/pace.ts"), "team", "sync", ...args], {
+    cwd: root, env: { ...sessionFreeEnv(), PACE_HOME: home }, encoding: "utf8", timeout: 15000,
+  });
+  const check = next("--check", "--json");
+  assert.equal(check.status, 1, check.stderr);
+  assert.deepEqual(JSON.parse(check.stdout).differences.map(({ kind }: { kind: string }) => kind), ["content", "content"]);
+  assert.deepEqual(destinations.map((path) => readFileSync(path, "utf8")), before);
+  assert.equal(next().status, 0);
+  assert.equal(next("--check").status, 0);
+  for (const path of destinations) {
+    const text = readFileSync(path, "utf8");
+    assert.ok(text.includes(updated));
+    assert.ok(text.includes(originalLine));
+  }
+  assert.equal(readFileSync(source, "utf8"), original);
 });
 
 test("worker tier CLI: 별도 파일에 등급을 저장하고 일반 worker 설정은 보존한다", () => {
@@ -154,7 +322,7 @@ test("team schema: 필수/중복/타입/이름/절을 검증하고 설명은 첫
   const source = readFileSync(join(root, ".pace/team/agents/schema.md"), "utf8");
   const member = parseTeamSource(source, "schema");
   assert.deepEqual([member.role, member.stage, member.tier, member.resources, member.tools], ["lead", [], "high", [], []]);
-  assert.match(member.body, /결정 요청에는 요청 내용·결정 주체·근거·선택지/);
+  assert.match(teamRoleInstructions(member, roleContext(root, "schema")), /결정 요청에는 요청 내용·결정 주체·근거·선택지/);
   for (const invalid of [
     source.replace("role: lead", "role: nope"), source.replace("tier: high", "tier: standard"),
     source.replace("name: schema", "name: other"), source.replace("role: lead", "role: lead\nrole: maker"),

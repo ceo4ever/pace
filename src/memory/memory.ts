@@ -6,9 +6,9 @@ import { hasSecret, redactSecrets } from "../project/secrets.ts";
 
 /**
  * 메모리 저장소. 한 파일에 한 항목, 목차·이력은 파일 목록에서 만든다.
- * 프로필 메모리(사용자·개인 규칙·개인 할 일)와 프로젝트 메모리(진행 상황·규칙·이슈·할 일·메모·아이디어)가 같은 코드를 쓴다.
+ * 프로필·프로젝트·팀 역할의 메모리가 같은 코드를 쓴다.
  */
-export type Scope = "profile" | "project";
+export type Scope = "profile" | "project" | "role";
 
 /** 부트 때 보여 주는 방식: brief=굵은 제목+요약(본문은 show) · open=열린 항목 목록 · index=제목만 · count=개수만 · status=본문만 */
 type BootMode = "brief" | "open" | "index" | "count" | "status";
@@ -35,8 +35,10 @@ const SCHEMES: Record<Scope, TypeSpec[]> = {
     { type: "note", title: "메모 (사실·결정)", boot: "index", completable: false },
     { type: "idea", title: "개선 아이디어", boot: "count", completable: true },
   ],
+  role: [{ type: "note", title: "역할 메모리", boot: "brief", completable: false }],
 };
 
+export const ROLE_MEMORY_LIMIT = 7;
 const INDEX_FILE = "INDEX.md";
 const HISTORY_FILE = "history.md";
 const STATUS_SLUG = "status";
@@ -72,7 +74,8 @@ export function memoryTypes(scope: Scope): string[] {
 
 export function assertMemoryType(scope: Scope, type: string): string {
   if (!memoryTypes(scope).includes(type)) {
-    throw new Error(`${scope === "project" ? "프로젝트" : "프로필"} 메모리 type은 ${memoryTypes(scope).join(" | ")} 중 하나: "${type}"`);
+    const label = { profile: "프로필", project: "프로젝트", role: "역할" }[scope];
+    throw new Error(`${label} 메모리 type은 ${memoryTypes(scope).join(" | ")} 중 하나: "${redactSecrets(type)}"`);
   }
   return type;
 }
@@ -91,6 +94,7 @@ export const MEMORY_LIMITS = { description: 160, body: 400 } as const;
 export interface GuardOptions {
   /** 가드 위반이어도 저장한다(사용자가 예외를 확인했을 때, v1 전환처럼 옮겨 오는 내용). */
   force?: boolean;
+  role?: string;
 }
 
 type GuardFields = Partial<Pick<MemoryEntry, "name" | "description" | "body">> & { type: string };
@@ -146,10 +150,10 @@ function nearlySame(a: string, b: string): boolean {
  * 메모리 쓰기 원칙 검사(RULES·pace-memory 스킬과 같은 기준). 주어진 필드만 본다 — update는 바꾸는 필드만,
  * 기존 항목은 소급 검사하지 않는다. 위반마다 "이유 → 고칠 방법" 한 줄.
  */
-export function memoryProblems(dir: string, scope: Scope, fields: GuardFields, selfSlug?: string): string[] {
+export function memoryProblems(dir: string, scope: Scope, fields: GuardFields, selfSlug?: string, options: GuardOptions = {}): string[] {
   if (fields.type === STATUS_SLUG) return [];
   const problems: string[] = [];
-  const flag = scope === "project" ? " --project" : "";
+  const flag = scope === "project" ? " --project" : options.role ? ` --role ${options.role}` : "";
   const texts = [fields.name, fields.description, fields.body].filter((t): t is string => typeof t === "string").map((t) => t.slice(0, SCAN_LIMIT));
   for (const { pattern, label } of VOLATILE) {
     const hit = texts.map((t) => pattern.exec(t)?.[0]).find(Boolean);
@@ -248,6 +252,12 @@ function assertNoSecret(fields: Record<string, string | undefined>): void {
   throw new Error(`기억을 저장하지 않았다: 비밀로 보이는 값(${hits.join("·")}) → 키·토큰은 빼고 보관 위치(환경 변수 이름 등)만 적는다. --force로도 저장하지 않는다`);
 }
 
+export function assertRoleMemoryText(text: string): void {
+  if (!text.isWellFormed() || /[\x00-\x08\x0b-\x1f\x7f]/.test(text.replaceAll("\r\n", "\n"))) {
+    throw new Error("역할 메모리는 올바른 UTF-8 텍스트여야 한다");
+  }
+}
+
 function assertGuard(problems: string[], options: GuardOptions): void {
   if (problems.length === 0 || options.force) return;
   throw new Error(`기억을 저장하지 않았다(메모리 쓰기 원칙):\n${problems.map((p) => `- ${p}`).join("\n")}\n정말 예외면 --force`);
@@ -255,14 +265,19 @@ function assertGuard(problems: string[], options: GuardOptions): void {
 
 export function addMemory(dir: string, scope: Scope, input: MemoryInput, options: GuardOptions = {}): MemoryEntry {
   const type = assertMemoryType(scope, input.type);
+  if (scope === "role") assertRoleMemoryText([input.name, input.description, input.body].join("\n"));
   assertNoSecret({ name: input.name, description: input.description, body: input.body });
   assertDue(input.due);
   if (type === STATUS_SLUG) return setStatus(dir, input.body ?? input.description, input.description);
   const slug = slugify(input.name);
   if (isReservedSlug(slug)) throw new Error(`예약된 이름: "${input.name}" — 목차·이력·진행 상황 파일과 겹친다. 다른 제목으로`);
   const path = join(dir, `${slug}.md`);
-  if (existsSync(path) || slug === STATUS_SLUG) throw new Error(`이미 있는 기억: ${slug} — 고치려면 \`pace memory update ${slug}\``);
-  assertGuard(memoryProblems(dir, scope, { type, name: input.name, description: input.description, body: input.body }), options);
+  const roleFlag = options.role ? ` --role ${options.role}` : "";
+  if (existsSync(path) || slug === STATUS_SLUG) throw new Error(`이미 있는 기억: ${slug} — 고치려면 \`pace memory update ${slug}${roleFlag}\``);
+  if (scope === "role" && listMemories(dir).length >= ROLE_MEMORY_LIMIT) {
+    throw new Error(`역할 메모리 상한 ${ROLE_MEMORY_LIMIT}건 — \`pace memory list${roleFlag}\`에서 무엇을 뺄지 고르세요`);
+  }
+  assertGuard(memoryProblems(dir, scope, { type, name: input.name, description: input.description, body: input.body }, undefined, options), options);
   const entry: MemoryEntry = {
     slug,
     name: input.name,
@@ -273,7 +288,7 @@ export function addMemory(dir: string, scope: Scope, input: MemoryInput, options
     ...(input.due ? { due: input.due } : {}),
     body: input.body?.trim() ?? "",
   };
-  writeEntry(dir, entry);
+  writeEntry(dir, entry, undefined, scope);
   rebuildMemoryIndex(dir, scope);
   return entry;
 }
@@ -306,6 +321,7 @@ export function updateMemory(
   options: GuardOptions = {},
 ): MemoryEntry {
   const current = readMemory(dir, slug);
+  if (scope === "role") assertRoleMemoryText([patch.name, patch.description, patch.body].join("\n"));
   assertNoSecret({ name: patch.name, description: patch.description, body: patch.body });
   assertDue(patch.due);
   const next: MemoryEntry = {
@@ -327,10 +343,11 @@ export function updateMemory(
         body: patch.body,
       },
       slug,
+      options,
     ),
     options,
   );
-  writeEntry(dir, next, entryFile(dir, slug) ?? undefined);
+  writeEntry(dir, next, entryFile(dir, slug) ?? undefined, scope);
   rebuildMemoryIndex(dir, scope);
   return next;
 }
@@ -514,7 +531,7 @@ function daysSince(date: string, now: Date): number {
 }
 
 /** file: 이미 있는 항목의 실제 파일 이름(NFD 등) — 없으면 slug로 만든다. */
-function writeEntry(dir: string, entry: MemoryEntry, file = `${entry.slug}.md`): void {
+function writeEntry(dir: string, entry: MemoryEntry, file = `${entry.slug}.md`, scope?: Scope): void {
   const data: Record<string, string> = {
     name: entry.name,
     description: entry.description,
@@ -523,10 +540,12 @@ function writeEntry(dir: string, entry: MemoryEntry, file = `${entry.slug}.md`):
     updated: entry.updated,
   };
   if (entry.due) data.due = entry.due;
-  writeFileAtomic(join(dir, file), stringifyFrontmatter(data, `${entry.body}\n`));
+  const text = stringifyFrontmatter(data, `${entry.body}\n`);
+  if (scope === "role" && Buffer.byteLength(text) > 65536) throw new Error("역할 메모리 파일은 64KiB 이하여야 한다");
+  writeFileAtomic(join(dir, file), text);
 }
 
-function parseEntry(slug: string, text: string): MemoryEntry {
+export function parseEntry(slug: string, text: string): MemoryEntry {
   const { data, body } = parseFrontmatter(text);
   return {
     slug,

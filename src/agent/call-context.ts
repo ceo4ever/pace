@@ -6,6 +6,7 @@ import { AgentCallError, callIdentifier, recordAgentCall, unknownCallValue, type
 import { findProject, openRepo, statsRepo, type Repo } from "../project/harness.ts";
 import { validTeamName } from "../team/model.ts";
 import { loadTeamMember, safeTeamPath } from "../team/store.ts";
+import { roleContext, teamRoleInstructions } from "../team/instructions.ts";
 import { resolveTeamSettings, type TeamExecutionSettings } from "../core/worker-tiers.ts";
 
 const projectId = /^P\d{3}$/;
@@ -74,7 +75,7 @@ export interface CallAgent {
   name: string;
   /** SHA256 of the LF-normalised definition — the same value as the start fingerprint. */
   hash: string;
-  /** Definition body after the frontmatter. */
+  /** Delivered role definition, common instructions, and role memory. */
   body: string;
   settings: Record<AgentName, TeamExecutionSettings>;
 }
@@ -92,7 +93,7 @@ export function resolveCallAgent(value: string | undefined, target: CallTarget |
   if (!validTeamName(value) || !target) rejectCall("--call-agent에는 호출 범위와 유효한 팀 구성원 이름이 필요하다");
   try {
     const member = loadTeamMember(target.root, value);
-    return { name: member.name, hash: member.hash, body: member.body,
+    return { name: member.name, hash: member.hash, body: teamRoleInstructions(member, roleContext(target.root, member.name)),
       settings: { claude: resolveTeamSettings("claude", member.tier), codex: resolveTeamSettings("codex", member.tier) } };
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);

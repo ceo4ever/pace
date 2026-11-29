@@ -8,6 +8,7 @@ import { normalizeLines, validTeamName, type TeamMember } from "../team/model.ts
 import { commonGitDirectory } from "../team/resource-lock.ts";
 import { loadTeamMember, readTeamFile, safeTeamPath, teamRoot } from "../team/store.ts";
 import { renderTeamMember } from "../team/sync.ts";
+import { roleContext } from "../team/instructions.ts";
 import { automaticCallTarget } from "./call-context.ts";
 
 type JsonObject = Record<string, unknown>;
@@ -76,7 +77,7 @@ function generatedRequest(root: string, member: TeamMember): { model: CallValue<
     const { data } = parseFrontmatter(content);
     const { model, effort } = data;
     if (!callIdentifier(model) || !callIdentifier(effort)) return null;
-    if (normalizeLines(content) !== renderTeamMember(member, "claude", { model, effort })) return null;
+    if (normalizeLines(content) !== renderTeamMember(member, "claude", { model, effort }, roleContext(root, member.name))) return null;
     return { model: textValue(model, "requested"), effort: textValue(effort, "requested") };
   } catch { return null; }
 }

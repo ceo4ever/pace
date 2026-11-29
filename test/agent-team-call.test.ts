@@ -22,6 +22,7 @@ const TIERS = {
 const INPUT = "USER-LINE-1\nUSER-LINE-2\n";
 const PURPOSE = "synthetic fixture";
 const UNUSED = "참여/선언 기록 없음은 역할 미사용의 증명이 아니다";
+const COMMON = readFileSync(new URL("../templates/team/common.md", import.meta.url), "utf8").trim();
 const MEMBERS = [["pace-tester", "reviewer"], ["pace-reviewer", "reviewer"], ["pace-implementer", "maker"], ["pace-late", "maker"], ["pace-slow", "maker"], ["pace-early", "maker"]] as const;
 
 interface Seen { cmd: string; argv: string[]; stdin: string; system: string | null }
@@ -83,7 +84,8 @@ function fixture(options: { linked?: boolean } = {}) {
   const seen = (): Seen[] => existsSync(log) ? readFileSync(log, "utf8").trimEnd().split("\n").map((s) => JSON.parse(s) as Seen) : [];
   const member = (name: string, root = cwd) => {
     const text = readFileSync(join(root, ".pace", "team", "agents", `${name}.md`), "utf8");
-    return { body: parseTeamSource(text, name).body, hash: createHash("sha256").update(text.replace(/\r\n?/g, "\n")).digest("hex") };
+    const body = parseTeamSource(text, name).body;
+    return { body: withBody(body, COMMON) + "\n", hash: createHash("sha256").update(text.replace(/\r\n?/g, "\n")).digest("hex") };
   };
   // Fake executors record which binary ran, argv, stdin and the appended system file, then answer like the real CLI.
   const cli = (name: string, output: string) => {
@@ -111,6 +113,25 @@ ${output}`);
 
 const scope = ["--call-scope", "P001", "--call-task", "T01"];
 const verifyArgs = (target: string, ...extra: string[]) => ["agent", "verify", "--target", target, "--author-agent", "claude", "--purpose", PURPOSE, ...extra];
+
+test("run과 verify가 현재 역할의 메모리를 읽고 다른 역할의 메모리는 싣지 않는다", POSIX, () => {
+  const f = fixture();
+  const add = f.run(["memory", "add", "--role", "pace-reviewer", "--name", "Fresh memory", "--description", "violet-orbit-fixture", "--body", "본문 전달 표지"]);
+  assert.equal(add.status, 0, add.stderr);
+  const foreign = f.run(["memory", "add", "--role", "pace-tester", "--name", "Other memory", "--description", "orange-basin-fixture"]);
+  assert.equal(foreign.status, 0, foreign.stderr);
+  const call = ["--call-agent", "pace-reviewer", ...scope];
+  const run = f.run(["agent", "run", "--agent", "codex", "--mode", "p", ...call], INPUT);
+  assert.equal(run.status, 0, run.stderr || run.stdout);
+  assert.match(f.seen().at(-1)!.stdin, /## 역할 메모리\n\n- \*\*Fresh memory\*\* — violet-orbit-fixture\n  본문 전달 표지/);
+  const updated = f.run(["memory", "update", "fresh-memory", "--role", "pace-reviewer", "--description", "silver-forest-fixture"]);
+  assert.equal(updated.status, 0, updated.stderr);
+  const verify = f.run(verifyArgs(f.artifact, "--call-agent", "pace-reviewer"));
+  assert.equal(verify.status, 0, verify.stderr || verify.stdout);
+  assert.match(f.seen().at(-1)!.stdin, /silver-forest-fixture/);
+  assert.doesNotMatch(f.seen().at(-1)!.stdin, /violet-orbit-fixture|orange-basin-fixture/);
+  assert.equal(f.rows().at(-1)?.definition, f.member("pace-reviewer").hash, "원본 지문은 메모리 갱신과 관계없이 유지한다");
+});
 
 test("P018 T02 S-1: run은 구성원 정의 본문과 그 등급 model·effort를 싣고 명시값이 필드별로 이긴다", POSIX, () => {
   const f = fixture();

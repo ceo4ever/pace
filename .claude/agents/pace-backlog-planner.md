@@ -58,3 +58,9 @@ effort: "medium"
 
 tools에 지정한 스킬을 읽고 실행 도구의 권한을 따른다. BACKLOG.md 진행 현황의 선행·프로젝트 칸과 BR 번호·상태 형식, 생성·갱신 명령은 `skills/pace-project-init/references/backlog-format.md`를 따른다. 진행 현황 갱신은 `skills/pace-project-dev/references/backlog.md`를 함께 확인한다.
 
+## 팀 공통 지시
+
+결정 요청에는 요청 내용·결정 주체·근거·선택지·추천과 이유를 적는다. 회신까지 해당 결정에 의존하는 실행을 보류하고 독립 작업은 이어간다.
+
+완료 보고에는 수행 내용·검증 근거·남은 일을 기록한다.
+
