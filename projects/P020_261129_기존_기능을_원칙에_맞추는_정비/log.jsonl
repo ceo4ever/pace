@@ -216,3 +216,4 @@
 {"ts":"2026-11-29T19:14:14.184Z","p":"P020","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-11-29T19:14:14.184Z","p":"P020","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:53342f6095bbd1eb81c4c495","data":{"finish":1,"notices":3,"notice_contract":1,"notice_command":2,"candidate_checked":1}}
 {"ts":"2026-11-29T22:04:17.869Z","p":"P020","type":"merge","by":"cli","msg":"merge: command","ok":false,"data":{}}
+{"ts":"2026-11-29T22:12:17.307Z","p":"P020","type":"gate","by":"cli","msg":"finish: checks","ok":false,"data":{"finish":1,"notices":4,"notice_contract":1,"notice_command":3}}
