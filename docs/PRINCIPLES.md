@@ -29,7 +29,17 @@ The purpose is achieved with the PACE team agents: the hub PM, the worktree PM, 
 
 Logs matter. A log records what happened: decisions and their reasons, questions and answers, calls, time, cost, failures. Agents remember nothing between sessions, so logs are the only material the team can learn from. Logs are never reduced to save effort.
 
+A log has two parts. Events are recorded by the tools. The agent's own account is written by the agent when its job ends, in a few lines without a format: what it did, where it got stuck, what it would change next time. Full transcripts stay on the local machine and are not committed.
+
 A log is not paperwork. Paperwork is a document filled in to pass a check and not read again; that is what gets cut.
+
+### How the team learns
+
+What a project teaches goes back into the agents. The hub PM revises the role definitions of the team agents from the project's logs, and states in the project report what was changed and why. The owner sees it in the report before the push and may have it reverted. The next project's numbers show whether the change worked.
+
+### On time
+
+"On time" needs a number. When a project starts, the hub PM writes an estimate of its time and cost from the logs of past projects. When it ends, the hub compares the estimate with the result; the gap is material for the next estimate. The owner sets the number only when there is an outside deadline.
 
 ### What an agent is given
 
