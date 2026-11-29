@@ -170,3 +170,5 @@
 {"ts":"2026-11-29T05:57:14.936Z","p":"P018","type":"question","by":"agent","msg":"finish 2회차 사전 허가 조상 문제 반환(rebase 뒤 허가 base 불일치, harness.ts:1662·1271) — 허브 B 도구 수정 추천"}
 {"ts":"2026-11-29T05:58:47.517Z","p":"P018","type":"answer","by":"coordinator","msg":"허브 회신 msg_950caa71aec3: 사전 허가 조상 문제는 도구 결함 — 허브가 main에서 수정·재설치 후 알림, 그때까지 브랜치 32420a7 유지·finish 재실행 없음"}
 {"ts":"2026-11-29T06:43:40.792Z","p":"P018","type":"answer","by":"coordinator","msg":"허브 지시 msg_3d9ef4edf2f1: 마감 도구 수정(main 5c517a9, 재설치) — finish는 허가 범위 이력 재검사 없이 기계 검사만, 기준 반영 방법은 PM 선택. main 반영 후 finish"}
+{"ts":"2026-11-29T06:43:56.596Z","p":"P018","type":"finish","by":"cli","msg":"finish","ok":true}
+{"ts":"2026-11-29T06:43:56.596Z","p":"P018","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:ca094c1afe6a49917428060a","data":{"finish":1}}
