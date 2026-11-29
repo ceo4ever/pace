@@ -43,6 +43,10 @@ Each role has its own memory, beside the profile memory and the project memory. 
 
 "On time" needs a number. When a project starts, the hub PM writes an estimate of its time and cost from the logs of past projects. When it ends, the hub compares the estimate with the result; the gap is material for the next estimate. The owner sets the number only when there is an outside deadline.
 
+### Remodeling PACE
+
+Before changing PACE, review what already exists: skills, tools, commands, templates. Reuse it, or remove it. Something new is built only when what exists cannot do the job, and the reason is recorded. A proposal for a new mechanism comes with what was checked first.
+
 ### What an agent is given
 
 1. **Goal** — the result when the work is done, and the purpose above it.
