@@ -100,9 +100,15 @@ The one independent review is the hub PM's step, not a tool block: the hub runs 
 
 Independent work runs in parallel when that finishes sooner: tasks that touch different files, a tester and a reviewer on the same finished change, the hub's own work while a worktree PM is busy. The PM decides what to split and how. Two agents never edit the same file at once, and each task's commit holds only that task's files.
 
+Parallel work trades tokens for time. The purpose is finishing on time, so that trade is taken: the budget is set for the project, time first and cost second, and the cost side is set high enough that parallel work is not penalised. A per-task token cap is not used; under parallel work it cannot even be measured.
+
+The cost side has one hard edge: the usage allowance of the accounts in use. Running out stalls the project, which costs time. Going past it into paid usage is the owner's decision.
+
 ### Stopping endless loops
 
-Time and money cannot be undone, so they are outside "learn from mistakes". Each task has a cost limit, stated in a unit the project records already measure. No tool enforces it; the PM watches it. When a task reaches it, the PM stops, picks one of three, and records the choice: finish with the limits written down, cut the scope, or call the troubleshooter.
+Time and money cannot be undone, so they are outside "learn from mistakes". A loop is recognised by repetition, not by a token count: when the same class of finding comes back a second time, the agent stops patching case by case and the PM decides. The PM picks one of four and records the choice: remove the class by design, narrow the definition of done, finish with the limits written down, or call the troubleshooter.
+
+The project budget is the backstop. When the project reaches its time or cost estimate, the PM tells the hub where it stands and what is left, and the hub decides whether to continue.
 
 ### Learning loop
 
