@@ -62,7 +62,7 @@ main에서 worktree 파일을 절대 경로로 고치지 않는다 — 프로젝
 ## 4. finish → merge
 
 1. 모든 태스크가 `완료`(또는 `보류`)면 PROJECT-CLOSE.md를 쓴다 — 기준 대조와 별도 **목표 달성 판정**([goal-review.md](references/goal-review.md)). 목표 미달/미확인은 게이트 통과로 덮지 않고 해당 위 단계 보완·합의 변경 질문으로 올린다. 구성·보안·지표는 [finish.md](references/finish.md).
-2. `pace project finish P###` — 검사 항목은 [finish.md](references/finish.md). 실패를 고치고 다시 실행한다. 목차 외 rebase 충돌은 중지하고 허브와 [A·B·C](references/decision-rights.md)에 따라 해결·보고한다.
+2. `pace project finish P###` — 검사 항목은 [finish.md](references/finish.md). 실패를 고치고 다시 실행한다. 기준 브랜치가 앞서 있으면 finish 전에 PM이 반영한다: 먼저 rebase, 충돌이 반복되거나 풀기 어려우면 기준 브랜치를 merge한다(어느 쪽인지는 PM이 상황을 보고 정한다). finish는 반영 방법을 묻지 않고, 반영 뒤에는 선언된 `기계 검사`만 돌린다 — 전체 검사와 허가 범위 확인은 태스크 완료 때 받는다.
    `finish` 직전·직후에 같은 검사를 따로 반복하지 않는다([verification.md](references/verification.md)).
 3. **자체 판단 대조** — finish가 통과한 뒤 `worker_done`·완료 보고 전에 워크트리 PM이 log.jsonl의 `자체 판단` 결정을 백로그·PROJECT.md 합의(목적·기준·범위)와 대조한다. 합의를 바꾼 것이 있으면 보고 전에 §6으로 올리고, 없으면 "대조: 변경 없음"을 보고에 적는다.
 4. 지표(`pace project stats`)·남은 일·브레인 정리는 [finish.md](references/finish.md).

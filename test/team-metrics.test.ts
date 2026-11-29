@@ -459,7 +459,7 @@ for (const removeWorktree of [false, true]) test(`project-start-to-merge 선언 
   const unbound = f.run("project", "merge", "P001", "--yes"); assert.notEqual(unbound.status, 0); assert.match(unbound.stdout + unbound.stderr, /승인한 SHA/);
   const stale = f.run("project", "merge", "P001", "--yes", "--commit", mainBefore.trim()); assert.notEqual(stale.status, 0);
   assert.equal(f.git("rev-parse", "HEAD").stdout, mainBefore);
-  const preview = f.run("project", "merge", "P001"); assert.equal(preview.status, 0, preview.stderr); assert.match(preview.stdout, new RegExp(`--yes --commit ${finishedHead}`)); assert.match(preview.stdout, /팀 전체 검사: 통과/);
+  const preview = f.run("project", "merge", "P001"); assert.equal(preview.status, 0, preview.stderr); assert.match(preview.stdout, new RegExp(`--yes --commit ${finishedHead}`)); assert.match(preview.stdout, /팀 마감 검사: 통과/);
   const merge = f.run("project", "merge", "P001", "--yes", "--commit", finishedHead); assert.equal(merge.status, 0, merge.stdout + merge.stderr);
   const after = JSON.parse(f.run("project", "stats", "P001", "--json").stdout); assert.equal(after.team.period.closed, true); assert.equal(after.team.period.end, after.project.merge);
 });
@@ -3756,7 +3756,7 @@ test("R62 검사 명령이 없는 팀 finish는 병합 미리보기에 전체 �
   assert.equal(seal.checkStatus, "not-run");
   const preview = f.run("project", "merge", "P001");
   assert.equal(preview.status, 0, preview.stdout + preview.stderr);
-  assert.match(preview.stdout, /팀 전체 검사: 미실행/);
+  assert.match(preview.stdout, /팀 마감 검사: 미실행/);
 });
 
 test("R64 비교는 수집 확인 상태와 무관하게 모든 명시 영수증 경로를 검사한다", () => {

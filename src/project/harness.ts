@@ -415,7 +415,7 @@ function commandInDocument(text: string, label: string): string | null {
 }
 
 export const DEFINITION_FILES = ["docs/README.md", "docs/PROJECT.md"] as const;
-const COMMAND_LABELS = ["검사", "보안 검사", "worktree 준비", "의존성 감사"];
+const COMMAND_LABELS = ["검사", "기계 검사", "보안 검사", "worktree 준비", "의존성 감사"];
 
 /** 의존성 잠금 파일 — 이 중 하나라도 base 대비 바뀌었을 때만 `의존성 감사`를 돌린다(같은 잠금이면 main과 같은 패키지라 다시 조회할 필요가 없다). */
 export const LOCK_FILES = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", "poetry.lock", "uv.lock", "Pipfile.lock", "Cargo.lock", "go.sum", "Gemfile.lock", "composer.lock"];
@@ -1337,7 +1337,8 @@ function checkEvidencePaths(dir: string, text: string, label: string, issues: st
   return seen.size;
 }
 
-function checkTaskRaw(repo: Repo, id: string, taskId: string, candidate?: TaskCandidateFiles): Report {
+/** scopeVerified: 완료 처리 때 허가 범위를 이미 확인한 태스크를 마감에서 다시 볼 때 — 이력으로 범위를 다시 검사하지 않는다. */
+function checkTaskRaw(repo: Repo, id: string, taskId: string, candidate?: TaskCandidateFiles, scopeVerified = false): Report {
   const ref = findProject(repo, id);
   requireOwnWorktree(repo, ref, "check");
   const dir = taskDir(repo, ref, taskId);
@@ -1376,6 +1377,7 @@ function checkTaskRaw(repo: Repo, id: string, taskId: string, candidate?: TaskCa
   if (contract === null) return { ok: false, issues: [`${label}: 검사 후보의 TASK.md가 없다`], notes: [] };
   const reader = candidate ? candidateReviewAt(dir, candidate) : working;
   const gate: PermissionCheck = { required, checkScope: (permission) => {
+    if (scopeVerified) return [];
     let range = candidate;
     if (candidate?.head) {
       const task = taskId.toUpperCase();
@@ -1696,7 +1698,8 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
     if (state !== "완료") issues.push(`${taskId}: 상태가 완료가 아니다 (${state || "빈칸"})`);
     else {
       const useCandidate = initialTeamRequired || hasPermissionReview(candidateReviewAt(taskDir(repo, ref, taskId!), taskCandidate));
-      issues.push(...checkTaskRaw(repo, id, taskId!, useCandidate ? taskCandidate : undefined).issues);
+      // 허가 범위는 태스크 완료 때 확인했다. 마감은 기준 브랜치를 반영한 뒤(rebase·merge)의 이력으로 다시 검사하지 않는다.
+      issues.push(...checkTaskRaw(repo, id, taskId!, useCandidate ? taskCandidate : undefined, true).issues);
       // 승인된 선반영 뒤에도 태스크 커밋은 HEAD의 조상이다. 다른 브랜치의 태그는 인정하지 않는다.
       const commits = git(repo.root, ["log", "-1", "--format=%h", "-F", `--grep=(${ref.id}/${taskId})`, "HEAD"]);
       if (commits === "") issues.push(`${taskId}: 태스크 커밋이 없다 — (${ref.id}/${taskId})`);
@@ -1833,7 +1836,9 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
   }
   // 7. 검사 명령(회귀)
   const checkedHead = initialTeamRequired ? candidateHead : git(repo.root, ["rev-parse", "HEAD"]);
-  const check = executionCommand(repo, repo.root, "검사");
+  // 전체 검사는 태스크 완료 때 받는다. 기준 브랜치를 반영한 뒤의 마감은 선언된 기계 검사만 돌리고, 선언이 없으면 검사를 돌린다.
+  // 기준 브랜치의 선언이 먼저다 — worktree에서 새로 선언한 기계 검사가 기준 브랜치의 검사를 대신하지 못한다.
+  const check = committedCommand(repo, repo.base, "기계 검사") ?? executionCommand(repo, repo.root, "검사") ?? declaredCommand(repo.root, "기계 검사");
   if (check === null) notes.push("경고: 검사 명령이 선언되지 않았다 (docs/README.md 환경)");
   else {
     const r = run(repo.root, check, CHECK_TIMEOUT_MS);
@@ -2000,7 +2005,7 @@ function planMergeRaw(repo: Repo, id: string): MergePlan {
   }
   if (teamFinish) {
     const checkLabels = { passed: "통과", "not-run": "미실행", unrecorded: "기록 없음" } as const;
-    summary += `\n\n팀 finish 검증 대상: ${teamFinish.target}\n팀 전체 검사: ${checkLabels[teamFinish.checkStatus]}`;
+    summary += `\n\n팀 finish 검증 대상: ${teamFinish.target}\n팀 마감 검사: ${checkLabels[teamFinish.checkStatus]}`;
   }
   return { ref, target, worktree, commits, summary, ...(teamTarget ? { teamTarget } : {}) };
 }

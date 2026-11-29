@@ -777,6 +777,82 @@ test("허가 범위: 작업본·실제 index·중간 커밋에 범위 밖 변경
   assert.match(intermediate.stdout + intermediate.stderr, /허가 범위 밖.*src\/feature\.ts/);
 });
 
+// 마감은 기준 브랜치를 반영한 방법(rebase·merge)을 묻지 않는다 — 허가 범위는 태스크 완료 때만 확인한다.
+function finishedPermissionProject() {
+  const h = permissionFixture();
+  h.seed();
+  git(h.wt, "add", "-A");
+  git(h.wt, "commit", "-qm", "검토 자료 준비");
+  write(join(h.wt, "src/probe.ts"), "export const probe = 2;\n");
+  const done = h.gate("done");
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  git(h.wt, "add", "-A");
+  const tagged = gitRun(h.wt, ["commit", "-qm", "feat(P001/T01): 허가"]);
+  assert.equal(tagged.status, 0, tagged.stdout + tagged.stderr);
+  const contract = join(h.project, "PROJECT.md");
+  writeFileSync(contract, readFileSync(contract, "utf8").replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 범위 | CLI |"));
+  write(join(h.project, "PROJECT-CLOSE.md"), "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 변경 없음 |\n## 지표\n[집계](METRICS.md)\n작업 시간을 확인했다.\n");
+  git(h.wt, "add", "-A");
+  git(h.wt, "commit", "-qm", "docs: 마감 문서");
+  // 기준 브랜치가 다른 일로 앞서 나간다 — 이 태스크가 허가받지 않은 파일을 포함한다.
+  write(join(h.main, "src/feature.ts"), "export const feature = 9;\n");
+  write(join(h.main, "elsewhere.txt"), "다른 세션의 변경\n");
+  git(h.main, "add", "-A");
+  git(h.main, "commit", "-qm", "main의 다른 변경");
+  return h;
+}
+
+test("finish: 기준 브랜치 위로 rebase한 프로젝트를 마감하고 병합한다", () => {
+  const h = finishedPermissionProject();
+  git(h.wt, "rebase", "-q", "main");
+  const finished = runCli(h.home, h.wt, "finish", "P001");
+  assert.equal(finished.status, 0, finished.stdout + finished.stderr);
+  assert.doesNotMatch(finished.stdout + finished.stderr, /허가 범위 밖|허가 기준 커밋/);
+  const merged = runCli(h.home, h.main, "merge", "P001", "--yes");
+  assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+  assert.equal(readFileSync(join(h.main, "src/probe.ts"), "utf8"), "export const probe = 2;\n");
+  assert.equal(readFileSync(join(h.main, "elsewhere.txt"), "utf8"), "다른 세션의 변경\n");
+});
+
+test("finish: 기준 브랜치를 merge로 반영한 프로젝트를 마감하고 병합한다", () => {
+  const h = finishedPermissionProject();
+  git(h.wt, "merge", "-q", "--no-edit", "main");
+  assert.match(git(h.wt, "log", "-1", "--format=%P"), / /, "merge 커밋이어야 한다");
+  const finished = runCli(h.home, h.wt, "finish", "P001");
+  assert.equal(finished.status, 0, finished.stdout + finished.stderr);
+  assert.doesNotMatch(finished.stdout + finished.stderr, /허가 범위 밖|허가 기준 커밋/);
+  const merged = runCli(h.home, h.main, "merge", "P001", "--yes");
+  assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+  assert.equal(readFileSync(join(h.main, "src/probe.ts"), "utf8"), "export const probe = 2;\n");
+});
+
+test("finish: 선언된 기계 검사만 돌리고, 선언이 없으면 검사를 돌린다", () => {
+  for (const mechanical of [true, false, "worktree-only"] as const) {
+    const { home, main } = repoFixture();
+    writeFileSync(join(main, "docs", "README.md"), `# app\n- 검사: \`false\`\n${mechanical === true ? "- 기계 검사: `true`\n" : ""}- 보안 검사: \`true\`\n`);
+    git(main, "commit", "-qam", "declarations");
+    assert.equal(runCli(home, main, "new", "기계").status, 0);
+    const contract = join(projectDir(main), "PROJECT.md");
+    writeFileSync(contract, readFileSync(contract, "utf8").replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 기계 | CLI |"));
+    assert.equal(runCli(home, main, "start", "P001").status, 0);
+    const wt = join(dirname(main), "app.wt", "P001");
+    write(join(projectDir(wt), "PROJECT-CLOSE.md"), "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 변경 없음 |\n## 지표\n[집계](METRICS.md)\n작업 시간을 확인했다.\n");
+    // 기준 브랜치에 검사만 있을 때 worktree에서 새로 선언한 기계 검사는 그 검사를 대신하지 못한다.
+    if (mechanical === "worktree-only") writeFileSync(join(wt, "docs", "README.md"), "# app\n- 검사: `false`\n- 기계 검사: `true`\n- 보안 검사: `true`\n");
+    git(wt, "add", "-A"); git(wt, "commit", "-qm", "docs: 마감 문서");
+    const result = runCli(home, wt, "finish", "P001");
+    if (mechanical === true) {
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.ok(result.stdout.includes("검사 통과: true"), result.stdout);
+      assert.doesNotMatch(result.stderr, /실행: false/);
+    } else {
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+      assert.ok(result.stdout.includes("검사 실패: false"), result.stdout);
+    }
+  }
+});
+
+
 test("허가 범위: 최신 원본과 대조해 여러 줄의 작은 수정만 진행하고 다음 검토에 보존한다", async () => {
   const h = permissionFixture();
   h.seed();
