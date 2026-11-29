@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "metricRef": "METRICS.md",
+  "unusedRoles": [
+    {
+      "role": "pace-implementer",
+      "coverage": "unconfirmed",
+      "refs": []
+    },
+    {
+      "role": "pace-screen-designer",
+      "coverage": "unconfirmed",
+      "refs": []
+    }
+  ],
+  "recurringFindings": [
+    {
+      "code": "gate-command",
+      "count": 2,
+      "coverage": "reported",
+      "refs": [
+        "evidence/retrospective-receipt.json"
+      ]
+    },
+    {
+      "code": "review-blocking",
+      "count": 36,
+      "coverage": "reported",
+      "refs": [
+        "evidence/retrospective-receipt.json"
+      ]
+    },
+    {
+      "code": "review-should-fix",
+      "count": 8,
+      "coverage": "reported",
+      "refs": [
+        "evidence/retrospective-receipt.json"
+      ]
+    },
+    {
+      "code": "review-tester-fail",
+      "count": 4,
+      "coverage": "reported",
+      "refs": [
+        "evidence/retrospective-receipt.json"
+      ]
+    }
+  ],
+  "definitionChanges": [
+    {
+      "role": "pace-project-lead",
+      "changeRef": "evidence/definition-change-receipt.json",
+      "reasonRef": "evidence/definition-change-reason-receipt.json"
+    },
+    {
+      "role": "pace-implementer",
+      "changeRef": "evidence/definition-change-receipt.json",
+      "reasonRef": "evidence/definition-change-reason-receipt.json"
+    },
+    {
+      "role": "pace-reviewer",
+      "changeRef": "evidence/definition-change-receipt.json",
+      "reasonRef": "evidence/definition-change-reason-receipt.json"
+    }
+  ]
+}

@@ -6,7 +6,7 @@ tags: []
 sources: [대화:2026-10-24, code:src/project/harness.ts]
 related: [brain-pull-not-push, 작업-하네스-흐름]
 created: 2026-10-24
-updated: 2026-11-26
+updated: 2026-11-29
 status: active
 ---
 
@@ -43,3 +43,5 @@ P009의 role start·소통 privacy·팀 회고 필수 판정은 new의 brainCand
 ## P013 근거 대조 (2026-11-26)
 
 P013 finish는 Git의 태스크 후보에서 사전 검토 허가를 확인한 뒤 프로젝트 정본·브레인 행을 대조한다. 브레인 후보와 페이지 lint는 각각 프로젝트 마감 요건이다.
+
+P019 뒤 finish의 브레인 행·갱신 후보는 알림으로 나온다(막지 않음). 브레인 lint와 PROJECT-CLOSE 브레인 행을 PM이 채우는 책임은 그대로다. 근거: src/project/harness.ts의 finish notices.
