@@ -58,3 +58,17 @@
 - 2026-11-29 [issue] 호출 범위가 실행 위치와 대상을 정한다 — 문제 아님 — owner 판단 2026-11-29: 설계된 사용법, 고칠 것 없음
 - 2026-11-29 [todo] P011 병합 후 Orca 장애 대응 인수 — 관측 완료 — P018에서 워크트리 PM의 막힘 보고 10건에 허브가 결정·근거를 회신하고 재개·재검증까지 이어졌다(P018 log.jsonl)
 - 2026-11-29 [todo] 백로그 기획자 실제 작업 인수 검증 — 관측 완료 — 2026-11-29 허브 결정 백로그를 기획자에게 맡겨 초안·근거 대조표·독립 검토 대응까지 돌렸다. 결과: 검토 2회 fail, 방향 변경으로 보류
+- 2026-11-29 [issue] Windows 설치 스크립트 미실행 검증 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [issue] 대시보드 잠금 복구와 호환성 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [issue] Canvas 도구 설치본 자가 재설치 Windows 실측 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [issue] Windows Git 명령 탐색 경계 검토 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [issue] Windows 감시 채널 인증 실패 테스트 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [issue] Windows 설치 스킬 교체 EPERM — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [issue] Windows 실제 ACP 세션 환경 검증 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [issue] daemon 초기 준비 확인 실패 관측 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [issue] Windows 루트 교체 검사 skip — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [issue] 역할-지문-crlf-호스트-대조 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [idea] Orca 작업자 PATH의 orca — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [idea] 메모리 이름 Windows 장치명 예약 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [todo] Git 독립 릴리즈 설치 Windows 실측 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
+- 2026-11-29 [todo] 호스트 실사용 검증 — 옮김 — Windows PC 실측 묶음 백로그 evidence/windows-items-from-memory-2026-11-29.md에 원문 보존
