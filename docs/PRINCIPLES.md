@@ -37,6 +37,8 @@ A log is not paperwork. Paperwork is a document filled in to pass a check and no
 
 What a project teaches goes back into the agents. The hub PM revises the role definitions of the team agents from the project's logs, and states in the project report what was changed and why. The owner sees it in the report before the push and may have it reverted. The next project's numbers show whether the change worked.
 
+Each role has its own memory, beside the profile memory and the project memory. Agents leave their own account in the log when a job ends; after the project the hub PM promotes what is worth carrying forward into that role's memory, and the role receives it the next time it is called. A role's memory has a cap, and an entry that showed no effect is removed.
+
 ### On time
 
 "On time" needs a number. When a project starts, the hub PM writes an estimate of its time and cost from the logs of past projects. When it ends, the hub compares the estimate with the result; the gap is material for the next estimate. The owner sets the number only when there is an outside deadline.
@@ -128,7 +130,8 @@ As of 2026-11-29 the tools and instructions are larger than these principles. In
 Migration order:
 
 1. Turn the in-worktree process and format checks into notices, without deleting them. A notice is also written to the log, so later projects can tell which checks mattered.
-2. Run the next project as an experiment.
-3. Compare its numbers with P018, then delete the unused code and tests.
+2. Bring what a project's agents read and use in line with these principles before experimenting: the project skill, the role definitions and role memory, the team requirements, the hub's instructions, the templates, the boot rules, the memory structure.
+3. Run the next project as the experiment.
+4. Compare its numbers with P018, then delete the unused code and tests and reduce the remaining skills the same way.
 
 During migration, when this document and a skill or tool disagree, this document is the direction. What a tool actually blocks is released by fixing the tool, not by working around it.
