@@ -118,4 +118,5 @@
 | 2026-11-29 21:15 | T03: T03 R2 F4·F7·F8 부류 정리: 구간 시간은 가장 이른→늦은 시각(순서 무관, 음수 없음), host 값은 순서와 관계없이 tool 값을 이김, 기록 파일은 cwd가 이 worktree인 줄이 있고 다른 곳이 없을 때만. 줄마다 역전을 막는 안은 실제 전사 17행 중 8행 시간을 잃어 버림 |
 | 2026-11-29 21:16 | T03: T03 사전 검토 fail(blocking 4)은 허브 결정(msg_ec402824e603·msg_4d5d8fe5a7e7, owner 위임)으로 waiver — 근거 evidence/hub-decision-pre-review.md, owner 직접 답 아님 |
 | 2026-11-29 21:36 | finish rebase 충돌(.pace/memory/status.md·backlogs/dashboard/data.js)은 main 쪽을 택함 — status는 허브의 더 새 진행 상황, data.js는 생성물(refresh). rebase 중 쓰인 finish 실패 사건은 보존해 다시 붙임 |
+| 2026-11-29 21:38 | T01: finish 비밀 노출 의심: T01 증거 post-review-diff.md·R1.json의 시험 고정 비밀 모양 값을 <가림>으로 바꿈. 검사는 그대로. R1 snapshot 지문은 이 값만큼 원장 hash와 달라짐(재검토 없음) |
 

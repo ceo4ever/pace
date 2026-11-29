@@ -799,7 +799,7 @@ index ba568e0..8124143 100644
  
 -  // finish — PROJECT-CLOSE 없음, 비밀 노출
 +  // finish — PROJECT-CLOSE 없음은 알림이고, 비밀 노출이 막는다
-+  write(join(taskDir, "evidence", "log.txt"), "password=supersecret123\n");
++  write(join(taskDir, "evidence", "log.txt"), "password=<가림>\n");
    const noClose = runCli(home, wt, "finish", "P001");
    assert.equal(noClose.status, 1);
 -  assert.match(noClose.stdout, /PROJECT-CLOSE\.md가 없다/);
@@ -821,7 +821,7 @@ index ba568e0..8124143 100644
    assert.equal(readFileSync(join(proj, "PROJECT.md"), "utf8"), projectBeforeLink);
    assert.equal(readFileSync(externalClose, "utf8"), originalClose + "\nPRIVATE_EXTERNAL_DOCUMENT\n");
    rmSync(closeFile); writeFileSync(closeFile, originalClose);
--  write(join(taskDir, "evidence", "log.txt"), "password=supersecret123\n");
+-  write(join(taskDir, "evidence", "log.txt"), "password=<가림>\n");
    const leak = runCli(home, wt, "finish", "P001");
    assert.equal(leak.status, 1);
    assert.match(leak.stdout, /비밀 노출 의심: .*log\.txt/);
