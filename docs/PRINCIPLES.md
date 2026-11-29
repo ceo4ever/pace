@@ -1,0 +1,93 @@
+# PACE purpose and principles
+
+**Language:** this document is written in English. Conversation with the owner stays in the owner's language.
+
+Read this before adding or changing any rule, check, or template. If the change does not fit, do not make it.
+
+The document has two layers. **Principles** are what the owner decided; they change only by the owner's decision. **Operating practice** is how the hub PM currently carries the principles out; it is a set of hypotheses, and the hub revises it from project results.
+
+## Principles (owner)
+
+Source: owner decisions, 2026-11-28 to 2026-11-29. The purpose in the owner's words: "pace는 최신 AI를 가지고 최소의 하네스, 자율, 실수를 통해서 개선을 하는 재귀 학습이 가능한 에이전트를 만들려고 한다."
+
+### Purpose
+
+An agent that uses the latest AI to finish projects on time on the owner's behalf, and gets better with every project.
+
+| Principle | Meaning |
+|---|---|
+| Trust the latest AI | Give the goal. The agent finds the method. Micromanaging costs quality and speed |
+| Minimal harness | Tools block only what cannot be undone |
+| Autonomy | The hub PM makes the decisions inside a project and records them |
+| Learn from mistakes | Reversible mistakes are allowed. Look back after the work and carry the lesson forward |
+
+### What an agent is given
+
+1. **Goal** — the result when the work is done, and the purpose above it.
+2. **Definition of done** — written as "always X". If a "not X" case comes to mind, remove it by design so it cannot occur. If it cannot be removed, ask the owner once, before the work starts. Do not patch it with defensive code or defensive criteria.
+3. **Limits** — the items under [What goes to the owner](#what-goes-to-the-owner) and the repository rules in `AGENTS.md`.
+
+Method, order, and document format are not given.
+
+### Review, verification, and testing
+
+They cover the essential functions: the promised result on the paths people actually use. They do not hunt for cases the definition has already ruled out.
+
+### Where tools block
+
+Everything inside a worktree can be undone, so tools do not block there. Mistakes made there are allowed to happen and are learned from afterwards. Lessons accumulate as judgment (cases and principles), not as new checks.
+
+Tools block at one place: the door into main.
+
+- An independent review by another provider's AI happens once, at the door. The PM decides which findings to fix and records why. Security and data-loss findings must be handled. "Zero findings" is not a condition for passing.
+- The PM chooses how to bring main into the project (rebase first, merge when needed). Tools do not check the method. After main is brought in, only mechanical checks run again.
+
+### What goes to the owner
+
+The hub PM acts for the owner and is responsible for finishing on time. Only these five go to the owner while a project is running. Everything else the hub decides, records, and reports when the project ends. The owner decides on the push after reading that report.
+
+1. New paid cost, a new account or permission, exposure of a secret
+2. Release, deployment, sending anything outside, deletion outside the repository
+3. Changing or abandoning the purpose of the project
+4. Merging with a known security or data-loss risk, or skipping the security check
+5. Work only a person can do (collected and asked once, at the end)
+
+## Operating practice (hub)
+
+These are the hub PM's current answers to "how". Each one is a hypothesis. The hub changes them when project numbers say so, and states the evidence in the commit that changes them.
+
+### Checks at the door into main
+
+| Place | What tools do |
+|---|---|
+| Inside a worktree | Help only: numbering, folders, worktrees, records. Nothing blocks |
+| Door into main | Full test pass, secret scan, security check, the one independent review, merge preview |
+
+The full test sits at the door because main is shared by other projects and by the installed copy; a broken main spreads damage outside the project.
+
+### Stopping endless loops
+
+Time and money cannot be undone, so they are outside "learn from mistakes". Each task has a time and cost limit. When a task reaches it, the PM stops, picks one of three, and records the choice: finish with the limits written down, cut the scope, or call the troubleshooter.
+
+### Learning loop
+
+An agent remembers nothing after a session ends. Learning means writing something down and feeding it into the next session.
+
+| Step | What happens |
+|---|---|
+| Record | Time, cost, and failures are recorded automatically |
+| Look back | At the end of a project, a few lines without a format: what cost the most, which judgment was wrong |
+| Keep | A lesson may be a removal, not an addition. The store has a cap; when it overflows, prune it |
+| Verify | Compare the next project's numbers. Delete a lesson that had no effect |
+
+### Current state
+
+As of 2026-11-29 the tools and instructions are larger than these principles. Inside a worktree they check process and format (review pass before implementation, permitted-file lists, review-round budgets, document format), and the instruction documents exceed 1,100 lines. The first task of P018 added 4,452 lines for about 400 lines of code and tests.
+
+Migration order:
+
+1. Turn the in-worktree process and format checks into notices, without deleting them.
+2. Run the next project as an experiment.
+3. Compare its numbers with P018, then delete the unused code and tests.
+
+During migration, when this document and a skill or tool disagree, this document is the direction. What a tool actually blocks is released by fixing the tool, not by working around it.

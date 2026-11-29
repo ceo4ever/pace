@@ -23,6 +23,7 @@
 
 ## 원칙과 기준
 
+- **목적과 운영 원칙**: 최신 AI·최소 하네스·자율·실수로 배우기 — [PRINCIPLES](PRINCIPLES.md). 아래 항목과 작업 하네스는 이 문서에 비춘다.
 - **기본 구성만**: 에이전트에 필요한 정체성·메모리·브레인만 만든다. 계획·실행·서브에이전트·스킬·MCP는 LLM 도구의 것을 쓴다 — 이는 사용자와 대화하는 오케스트레이션 세션의 작업 방식이며, 제공자가 다른 에이전트가 필요할 때 그 세션이 쓰는 도구(`pace agent`)는 방침을 뒤집지 않는다(호스트가 직접 부를 수 있으면 호스트 기능이 먼저).
 - **어디서나 같은 에이전트**: 도구별 차이는 부트 출력 형식(`--host`)과 설치기에만 둔다.
 - **빌드 없음, 런타임 의존성 없음**: TypeScript를 Node 24+ 타입 제거로 바로 실행한다. devDependencies는 `typescript`·`@types/node`뿐.
@@ -107,6 +108,7 @@
 | 문서 | 설명 | 용도 | 적용 범위 | 참조 시점 |
 |---|---|---|---|---|
 | `AGENTS.md` | 일하는 법 요약과 길 안내 | — | 전체 | 항상 (자동) |
+| `docs/PRINCIPLES.md` | PACE의 목적과 원칙(영어) — owner가 정한 원칙과 허브가 고쳐 가는 운영 방법 두 층 | convention | 전체 | 규칙·검사·양식을 만들거나 고칠 때 |
 | `docs/SECURITY.md` | 민감 경로와 보안 체크리스트 | security | `src/setup/**`, `scripts/**`, `src/boot.ts`, `src/core/fsutil.ts`, `src/core/worker-tiers.ts`, `src/team/**`, `src/project/**`, `src/memory/**`, `src/profile/**`, `src/scout/**`, `src/intent/**` | 작업 시 |
 | `docs/HANDOFF.md` | 원문 로컬 보존·승인/위임/종결·전송 선기록·요청 집계 | spec | `src/team/handoff-*.ts`, `src/project/handoff-*.ts`, `src/team/resource-events.ts` | 작업 시 |
 | `docs/TEAM-METRICS.md` | 팀 부담·품질·역할 관측, 기준선 비교·회고 입력과 finish | spec | `src/project/team-*.ts`, `src/project/metrics-report.ts`, `src/project/metrics-document.ts` | 작업 시 |

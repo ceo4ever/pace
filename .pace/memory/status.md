@@ -6,4 +6,4 @@ created: 2026-10-22
 updated: 2026-11-29
 ---
 
-P018 finish 대기: rebase 완료(main 697079c 위, 32420a7), 형식 2건 보완. finish 2회차가 사전 허가 조상 검사(harness.ts permissionScopeIssues — rebase 뒤 허가 base 불일치)로 막혀 허브 반환. 다음: 허브 결정 → finish 재실행 → 자체 판단 대조 → worker_done
+P018 병합 완료. owner가 PACE 목적·원칙 확정(docs/PRINCIPLES.md, 영어 두 층). 다음: 최소 하네스 실험 준비 백로그 착수(워크트리 안 검사를 알리기만으로, 한 장 지시) → 실험 프로젝트 1건 → P018과 숫자 비교. 같은 날 만든 허브 결정 백로그 2건은 보류. 막힌 것: main 커밋 푸시는 owner 결정 대기
