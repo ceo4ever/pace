@@ -777,6 +777,17 @@ test("허가 범위: 작업본·실제 index·중간 커밋에 범위 밖 변경
   assert.match(intermediate.stdout + intermediate.stderr, /허가 범위 밖.*src\/feature\.ts/);
 });
 
+test("허가 범위: 도구가 쓰는 후속 원장(REVIEW-FOLLOWUPS.jsonl)은 태스크 관리 파일이다", () => {
+  const h = permissionFixture();
+  h.seed();
+  git(h.wt, "add", "-A");
+  git(h.wt, "commit", "-qm", "검토 자료 준비");
+  write(join(h.dir, "REVIEW-FOLLOWUPS.jsonl"), "");
+  const result = h.gate("check");
+  assert.doesNotMatch(result.stdout + result.stderr, /허가 범위 밖.*REVIEW-FOLLOWUPS/);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
 // 마감은 기준 브랜치를 반영한 방법(rebase·merge)을 묻지 않는다 — 허가 범위는 태스크 완료 때만 확인한다.
 function finishedPermissionProject() {
   const h = permissionFixture();
