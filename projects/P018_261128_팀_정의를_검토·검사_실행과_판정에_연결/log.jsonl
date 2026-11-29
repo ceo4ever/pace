@@ -167,3 +167,6 @@
 {"ts":"2026-11-29T05:53:51.316Z","p":"P018","type":"answer","by":"coordinator","msg":"허브 회신 msg_127a744ee1cd: rebase 충돌 선택지 1 — status.md는 main 쪽, INDEX.md·data.js 재생성, 메모리·브레인은 자동 병합 또는 양쪽 보존, 소스 충돌이면 abort"}
 {"ts":"2026-11-29T05:55:55.835Z","p":"P018","type":"gate","by":"cli","msg":"finish: contract","ok":false,"data":{"finish":1}}
 {"ts":"2026-11-29T05:56:52.193Z","p":"P018","type":"decision","by":"agent","msg":"finish 2회차 실패 중 형식 2건만 수정: 팀 회고에 main에서 추가된 pace-screen-designer 미사용 후보·gate-contract 4, 정본 반영 표에서 test/project-harness.test.ts는 해당 없음(시험은 project-role). 사전 허가 조상 문제는 허브 반환","src":"자체 판단"}
+{"ts":"2026-11-29T05:57:14.936Z","p":"P018","type":"question","by":"agent","msg":"finish 2회차 사전 허가 조상 문제 반환(rebase 뒤 허가 base 불일치, harness.ts:1662·1271) — 허브 B 도구 수정 추천"}
+{"ts":"2026-11-29T05:58:47.517Z","p":"P018","type":"answer","by":"coordinator","msg":"허브 회신 msg_950caa71aec3: 사전 허가 조상 문제는 도구 결함 — 허브가 main에서 수정·재설치 후 알림, 그때까지 브랜치 32420a7 유지·finish 재실행 없음"}
+{"ts":"2026-11-29T06:43:40.792Z","p":"P018","type":"answer","by":"coordinator","msg":"허브 지시 msg_3d9ef4edf2f1: 마감 도구 수정(main 5c517a9, 재설치) — finish는 허가 범위 이력 재검사 없이 기계 검사만, 기준 반영 방법은 PM 선택. main 반영 후 finish"}
