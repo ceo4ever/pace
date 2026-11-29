@@ -213,3 +213,5 @@
 {"ts":"2026-11-29T18:40:10.287Z","p":"P020","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-11-29T18:40:10.287Z","p":"P020","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:330c2fad6ab1b59bd57ff197","data":{"finish":1,"notices":3,"notice_contract":1,"notice_command":2,"candidate_checked":1}}
 {"ts":"2026-11-29T19:05:55.273Z","p":"P020","type":"gate","by":"cli","msg":"finish: checks","ok":false,"data":{"finish":1,"notices":3,"notice_contract":1,"notice_command":2}}
+{"ts":"2026-11-29T19:14:14.184Z","p":"P020","type":"finish","by":"cli","msg":"finish","ok":true}
+{"ts":"2026-11-29T19:14:14.184Z","p":"P020","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:53342f6095bbd1eb81c4c495","data":{"finish":1,"notices":3,"notice_contract":1,"notice_command":2,"candidate_checked":1}}
