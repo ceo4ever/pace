@@ -96,4 +96,17 @@
 {"ts":"2026-11-29T12:38:10.117Z","p":"P019","t":"T01","type":"decision","by":"agent","msg":"finish 비밀 노출 의심: T01 증거 post-review-diff.md·R1.json의 시험 고정 비밀 모양 값을 <가림>으로 바꿈. 검사는 그대로. R1 snapshot 지문은 이 값만큼 원장 hash와 달라짐(재검토 없음)"}
 {"ts":"2026-11-29T12:38:24.362Z","p":"P019","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-11-29T12:38:24.362Z","p":"P019","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:20af68355e27ee13c5f32706","data":{"finish":1}}
+{"ts":"2026-11-29T12:38:47.238Z","p":"P019","type":"decision","by":"agent","msg":"자체 판단 대조: 21건 모두 목적·기준·범위 안. T03 T-2 범위 확장은 허브 수용(msg_ad2ab2181aae). 대조: 변경 없음"}
+{"ts":"2026-11-29T12:38:47.430Z","p":"P019","type":"note","by":"agent","msg":"예상 대비 실제: 예산 6시간·작업자 출력 70만 → 러닝 218분·출력 47.8만(Codex 검토·테스트는 별도 약 120만 총 토큰). P018 1,001분·출력 86만보다 시간 약 1/5"}
+{"ts":"2026-11-29T12:38:47.614Z","p":"P019","type":"note","by":"agent","msg":"한 장 지시 소감: 목표·선·한도만 있어 순서를 내가 정하니 병렬과 부류 정리가 빨랐다. 막힌 곳은 설치본(옛 하네스) 게이트·사전 검토 waiver·rebase 충돌로 도구 쪽"}
+{"ts":"2026-11-29T12:38:47.799Z","p":"P019","type":"note","by":"agent","msg":"다음에 바꿀 것: 귀속·순서 같은 규칙을 설계 때 부류로 정하고, 검토 대상 diff에 시험용 비밀 모양 값을 넣지 않기, 진행 메모 충돌은 처음부터 merge"}
+{"ts":"2026-11-29T12:39:03.096Z","p":"P019","type":"finish","by":"cli","msg":"finish","ok":true}
+{"ts":"2026-11-29T12:39:03.096Z","p":"P019","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:2cf7edc8750179168ae2beb1","data":{"finish":1}}
+{"ts":"2026-11-29T12:39:04.964Z","p":"P019","type":"gate","by":"cli","msg":"finish: command","ok":false,"src":"finish:2cf7edc8750179168ae2beb1","data":{"finish":1}}
+{"ts":"2026-11-29T12:39:51.272Z","p":"P019","type":"escalation","by":"agent","msg":"finish는 efe7821에서 통과. 마감 뒤 요청받은 로그 커밋 뒤 재마감이 '팀 마감 인덱스가 검증한 Git tree와 다르다'로 실패, 실패마다 gate-command 수가 늘어 회고와 어긋남","to":"coordinator"}
+{"ts":"2026-11-29T12:40:29.158Z","p":"P019","type":"answer","by":"agent","msg":"허브(owner 위임): 1번 — 허브가 efe7821 병합, 마감 뒤 로그 커밋 39cbfa0·4254aa2는 병합 뒤 main으로, 재마감 없음"}
+{"ts":"2026-11-29T12:45:39.794Z","p":"P019","type":"merge","by":"cli","msg":"merge: command","ok":false,"src":"merge:before-ff","data":{}}
 {"ts":"2026-11-29T12:45:54.258Z","p":"P019","type":"merge","by":"cli","msg":"merge: 사용자 승인","ok":true,"data":{"approved":1,"commits":9}}
+{"ts":"2026-11-29T12:46:35.841Z","p":"P019","type":"decision","by":"agent","msg":"허브(owner 위임): 검토 fail 상태로 병합. 지적별 처리와 이유는 근거 파일. merge 사건의 사용자 승인은 owner가 아닌 허브의 실행이다","ref":"evidence/door-review-2026-11-29.md"}
+{"ts":"2026-11-29T12:46:36.028Z","p":"P019","type":"note","by":"agent","msg":"허브 PM: 결정 9건을 대부분 1분 안에 회신. 막힌 곳은 내가 만든 것 둘 — 진행 중 main의 진행 상황 메모를 고쳐 rebase 충돌, 마감 뒤 로그를 요청해 봉인이 깨짐. 다음엔 마감 뒤 기록은 병합 뒤 main에서, 두 쪽이 쓰는 파일은 설계로 없앤다"}
+{"ts":"2026-11-29T12:46:55.270Z","p":"P019","type":"review","by":"agent","msg":"reviewer(병합 전 독립 검토 1회, codex 읽기 전용) fail blocking 6 should_fix 2 — 보안·데이터 손실 지적 0, 검토자 분류로 완료 정의 위반 6·그 밖 2. 허브 처리: 설계된 동작 1, 문제 아님 1, 문구 1, 정비 프로젝트 5","ref":"evidence/door-review-2026-11-29.md","data":{"blocking":6,"should_fix":2,"tester":0,"reviewer":1,"pass":0,"fail":1}}

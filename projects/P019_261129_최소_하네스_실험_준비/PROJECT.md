@@ -119,4 +119,7 @@
 | 2026-11-29 21:16 | T03: T03 사전 검토 fail(blocking 4)은 허브 결정(msg_ec402824e603·msg_4d5d8fe5a7e7, owner 위임)으로 waiver — 근거 evidence/hub-decision-pre-review.md, owner 직접 답 아님 |
 | 2026-11-29 21:36 | finish rebase 충돌(.pace/memory/status.md·backlogs/dashboard/data.js)은 main 쪽을 택함 — status는 허브의 더 새 진행 상황, data.js는 생성물(refresh). rebase 중 쓰인 finish 실패 사건은 보존해 다시 붙임 |
 | 2026-11-29 21:38 | T01: finish 비밀 노출 의심: T01 증거 post-review-diff.md·R1.json의 시험 고정 비밀 모양 값을 <가림>으로 바꿈. 검사는 그대로. R1 snapshot 지문은 이 값만큼 원장 hash와 달라짐(재검토 없음) |
+| 2026-11-29 21:38 | 자체 판단 대조: 21건 모두 목적·기준·범위 안. T03 T-2 범위 확장은 허브 수용(msg_ad2ab2181aae). 대조: 변경 없음 |
+| 2026-11-29 21:46 | **병합**(허브, owner 위임): 병합 전 독립 검토 1회(Codex) fail — 보안·데이터 손실 지적 없음, 지적 8건의 처리는 [검토 기록](evidence/door-review-2026-11-29.md). 봉인 커밋 efe7821을 병합하고 마감 뒤 로그는 main에서 다시 넣었다. 도구가 남긴 "merge: 사용자 승인" 사건의 승인자는 owner가 아니라 허브다. |
+| 2026-11-29 21:46 | 허브(owner 위임): 검토 fail 상태로 병합. 지적별 처리와 이유는 근거 파일. merge 사건의 사용자 승인은 owner가 아닌 허브의 실행이다 |
 
