@@ -67,6 +67,11 @@ export function nativeCallId(host: "claude" | "codex", session: unknown, agent: 
   // A resumed child can retain its agent ID in a later turn.
   return createHash("sha256").update(`pace-native-agent-call/v1\0${host}\0${session}\0${agent}\0${prompt ?? ""}`).digest("hex");
 }
+/** Codex's child hook can bind scope before its parent ID is visible in local history. */
+export function codexCallScopeId(agent: unknown, turn?: unknown): string | null {
+  if (!validHostId(agent) || (turn !== undefined && !validHostId(turn))) return null;
+  return createHash("sha256").update(`pace-codex-call-scope/v1\0${agent}\0${turn ?? ""}`).digest("hex");
+}
 const requestedSources = ["requested", "pm"] as const;
 const actualSources = ["pm", "tool", "host"] as const;
 
@@ -107,22 +112,32 @@ export function parseAgentCall(input: unknown): AgentCall {
     ...(review_claim ? { review_claim } : {}), ...(definition ? { definition } : {}) };
 }
 
+export function parsePmAgentCall(input: unknown): AgentCall {
+  const call = parseAgentCall(input);
+  const reported = <T>(entry: CallValue<T>): CallValue<T> =>
+    entry.source === "host" || entry.source === "tool" ? { value: entry.value, source: "pm" } : entry;
+  return {
+    ...call,
+    model: { ...call.model, actual: reported(call.model.actual) },
+    effort: { ...call.effort, actual: reported(call.effort.actual) },
+    duration_ms: reported(call.duration_ms),
+    tokens: { input: reported(call.tokens.input), output: reported(call.tokens.output), total: reported(call.tokens.total) },
+  };
+}
+
 function equalOrMissing<T>(before: T | null, after: T | null): T | null {
   if (before !== null && after !== null && before !== after) throw new AgentCallError("같은 호출 ID에 상충하는 값 또는 참조");
   return before ?? after;
 }
-function mergeValue<T>(before: CallValue<T>, after: CallValue<T>, hostWins = false): CallValue<T> {
+function mergeValue<T>(before: CallValue<T>, after: CallValue<T>, native = false): CallValue<T> {
   if (before.value === null) return after;
   if (after.value === null) return before;
-  // A native row's time/usage filled from the host transcript gives way to what the host hook itself reports, in either
-  // order: the hook may land between done's read and write, and two checkouts may hold one value each.
-  if (hostWins && before.source === "tool" && after.source === "host") return after;
-  if (hostWins && before.source === "host" && after.source === "tool") return before;
-  equalOrMissing(before.value, after.value);
+  // Native measurements can arrive in either order. The hook outranks transcript fill, which outranks PM estimates.
+  if (!native || before.source === after.source) equalOrMissing(before.value, after.value);
   return sources.indexOf(before.source) >= sources.indexOf(after.source) ? before : after;
 }
-function mergeConfig(before: AgentCall["model"], after: AgentCall["model"]): AgentCall["model"] {
-  return { requested: mergeValue(before.requested, after.requested), actual: mergeValue(before.actual, after.actual) };
+function mergeConfig(before: AgentCall["model"], after: AgentCall["model"], native: boolean): AgentCall["model"] {
+  return { requested: mergeValue(before.requested, after.requested), actual: mergeValue(before.actual, after.actual, native) };
 }
 function enrich(before: AgentCall, after: AgentCall): AgentCall {
   if (before.agent !== after.agent || before.route !== after.route || before.task !== after.task || before.at !== after.at) {
@@ -135,7 +150,7 @@ function enrich(before: AgentCall, after: AgentCall): AgentCall {
   return parseAgentCall({
     ...before, engine: equalOrMissing(before.engine, after.engine), status,
     reason: equalOrMissing(before.reason, after.reason), replacement_reason: equalOrMissing(before.replacement_reason, after.replacement_reason),
-    model: mergeConfig(before.model, after.model), effort: mergeConfig(before.effort, after.effort),
+    model: mergeConfig(before.model, after.model, native), effort: mergeConfig(before.effort, after.effort, native),
     duration_ms: mergeValue(before.duration_ms, after.duration_ms, native), ref: equalOrMissing(before.ref, after.ref),
     tokens: { input: mergeValue(before.tokens.input, after.tokens.input, native), output: mergeValue(before.tokens.output, after.tokens.output, native), total: mergeValue(before.tokens.total, after.tokens.total, native) },
     ...(claim ? { review_claim: claim } : {}),

@@ -202,3 +202,5 @@
 ## [2026-11-29] update | 프로젝트 지표 해석과 세션 기록 함정 (.pace/brain/pages/synthesis/프로젝트-지표-해석과-세션-기록-함정.md)
 ## [2026-11-29] update | 브레인은 필요한 것만 찾아 쓴다 (.pace/brain/pages/concept/brain-pull-not-push.md)
 ## [2026-11-30] update | 작업 하네스 흐름 (.pace/brain/pages/flow/작업-하네스-흐름.md)
+## [2026-11-30] update | 작업 하네스 흐름 (.pace/brain/pages/flow/작업-하네스-흐름.md)
+## [2026-11-30] update | 프로젝트 지표 해석과 세션 기록 함정 (.pace/brain/pages/synthesis/프로젝트-지표-해석과-세션-기록-함정.md)

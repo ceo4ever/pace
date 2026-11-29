@@ -107,7 +107,8 @@ export function uninstall(options: InstallOptions): Action[] {
   const ours = (c: string) => isBootCommand(ctx, c);
   for (const dir of ctx.claudeDirs) editExistingJson(ctx, join(dir, "settings.json"), (s) =>
     removeHookGroups(s, (command) => ours(command) || isClaudeCallHookCommand(ctx, command)));
-  for (const dir of ctx.codexDirs) editExistingJson(ctx, join(dir, "hooks.json"), (s) => removeHookGroups(s, ours));
+  for (const dir of ctx.codexDirs) editExistingJson(ctx, join(dir, "hooks.json"), (s) =>
+    removeHookGroups(s, (command) => ours(command) || command === codexCallHookCommand(ctx)));
   const geminiRootSafe = safeGeminiRoot(ctx);
   if (geminiRootSafe) editExistingJson(ctx, join(ctx.home, ".gemini", "settings.json"), (s) => removeHookGroups(s, ours));
   else ctx.actions.push({ kind: "skip", path: join(ctx.home, ".gemini"), detail: "Gemini 설정 경로가 링크여서 기존 설정·지침·스킬을 보존; 수동 확인" });
@@ -643,11 +644,23 @@ function installCodex(ctx: Ctx): void {
   for (const dir of ctx.codexDirs) installCodexDir(ctx, dir);
 }
 
+function codexCallHookCommand(ctx: Ctx): string {
+  // Codex runs command hooks with its platform shell (PowerShell on Windows).
+  const path = ctx.windows ? slash(join(ctx.appDir, "bin", "pace.ts")) : ctx.paceBin;
+  if (ctx.windows) return `try { node '${path.replaceAll("'", "''")}' agent call-hook --host codex *> $null } catch {} ; exit 0 # pace-managed-agent-call-v1`;
+  const quotedPath = "'" + path.replaceAll("'", "'\\''") + "'";
+  return `${quotedPath} agent call-hook --host codex >/dev/null 2>&1 || true # pace-managed-agent-call-v1`;
+}
+
 function installCodexDir(ctx: Ctx, codexDir: string): void {
   const command = bootCommand(ctx, "codex");
+  const callCommand = codexCallHookCommand(ctx);
   editJson(ctx, join(codexDir, "hooks.json"), (settings) => {
-    removeHookGroups(settings, (c) => isBootCommand(ctx, c));
+    removeHookGroups(settings, (c) => isBootCommand(ctx, c) || c === callCommand);
     addHookGroup(settings, "SessionStart", { hooks: [{ type: "command", command, timeout: 10 }] });
+    for (const event of ["SubagentStart", "SubagentStop", "Stop", "SessionEnd"]) {
+      addHookGroup(settings, event, { hooks: [{ type: "command", command: callCommand, timeout: 10 }] });
+    }
   });
   // 훅 신뢰 승인 전에도 동작하도록 developer_instructions에 대체 규칙을 둔다.
   const block = `${CODEX_START}\ndeveloper_instructions = '''\n${fallbackRule(ctx.bootBin)}\n'''\n${CODEX_END}`;

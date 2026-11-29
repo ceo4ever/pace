@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync
 import { delimiter, dirname, join } from "node:path";
 import { once } from "node:events";
 import { setTimeout } from "node:timers/promises";
-import { parseAgentCall, type AgentCall } from "../src/project/agent-calls.ts";
+import { nativeCallId, parseAgentCall, type AgentCall } from "../src/project/agent-calls.ts";
 import { createTeamMember } from "../src/team/store.ts";
 import { runPace, sessionFreeEnv, spawnTestChild, PACE_BIN, tempDir } from "./helpers.ts";
 
@@ -61,6 +61,135 @@ function callFile(f: ReturnType<typeof fixture>, value: unknown, target = ["P001
   writeFileSync(path, JSON.stringify(value));
   return ["project", "log", ...target, "--type", "agent_call", "--call-file", path, "--json"];
 }
+
+test("T05: Codex hooks keep linked turns together and scope a new root from its own start", () => {
+  const f = fixture();
+  f.git("checkout", "-qb", "project/P001");
+  const sessions = join(f.home, ".codex", "sessions");
+  mkdirSync(sessions, { recursive: true });
+  const path = (agent: string) => join(sessions, `${agent}.jsonl`);
+  const hook = (input: object) => {
+    const result = f.run(["agent", "call-hook", "--host", "codex"], JSON.stringify({ cwd: f.cwd, ...input }));
+    assert.deepEqual([result.status, result.stdout, result.stderr], [0, "", ""]);
+  };
+  const parent = (event: string, session_id = "parent") => hook({ hook_event_name: event, session_id });
+  const metadata = (id: string, parent_thread_id = "parent", agent_role = "pace-reviewer") => ({
+    type: "session_meta", payload: { id, cwd: f.cwd, source: { subagent: { thread_spawn: { parent_thread_id, agent_role } } } },
+  });
+  const event = (ms: number, type: string, payload: object) => ({
+    type: "event_msg", timestamp: new Date(Date.UTC(2026, 0, 1) + ms).toISOString(), payload: { type, ...payload },
+  });
+  const started = (turn_id: string, ms = 0, root_turn_id = turn_id, parent_turn_id: string | null = null) =>
+    event(ms, "task_started", { turn_id, turn_attribution: { turn_id, root_turn_id, parent_turn_id } });
+  const aborted = (turn_id: string, ms: number) => event(ms, "turn_aborted", { turn_id, reason: "interrupted" });
+  const finished = (turn_id: string, ms: number, total_token_usage: object, duration_ms = 500) => [
+    event(ms - 1, "token_count", { info: { total_token_usage } }),
+    event(ms, "task_complete", { turn_id, duration_ms, last_agent_message: "PRIVATE_RESPONSE" }),
+  ];
+  const history = (agent: string, entries: object[]) => writeFileSync(path(agent), entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n");
+  const child = (agent: string, hook_event_name: string, turn_id: string, startPath: string | null = path(agent)) => hook({
+    hook_event_name, session_id: agent, agent_id: agent, agent_type: "pace-reviewer", turn_id,
+    transcript_path: hook_event_name === "SubagentStart" ? startPath : path("parent"),
+    agent_transcript_path: path(agent), last_assistant_message: "PRIVATE_HOOK_PAYLOAD",
+  });
+  // The short child's start callback can precede creation of its rollout.
+  child("short", "SubagentStart", "first");
+  const late = [metadata("late"), started("first")];
+  history("late", late);
+  child("late", "SubagentStart", "first");
+  const lateId = nativeCallId("codex", "parent", "late", "first");
+  assert.deepEqual(f.rows().map(({ id, status, task }) => ({ id, status, task })), [{ id: lateId, status: "unknown", task: "T01" }]);
+  const usage = { input_tokens: 15, output_tokens: 5, total_tokens: 20 };
+  history("short", [metadata("short"), started("first"), ...finished("first", 500, usage)]);
+  history("other", [metadata("other", "independent"), started("first"), ...finished("first", 500, usage)]);
+  history("unbound", [metadata("unbound"), started("first"), ...finished("first", 500, usage)]);
+  parent("Stop", "independent");
+  assert.equal(f.rows().length, 1);
+  parent("Stop");
+  assert.equal(f.rows().length, 2);
+  const short = f.rows().find(({ id }) => id === nativeCallId("codex", "parent", "short", "first"));
+  assert.deepEqual([short?.status, short?.task, short?.tokens.total.value], ["completed", "T01", 20]);
+
+  // Codex 0.171 rollout: the first turn aborts after 4 ms. The linked turn starts 28 ms later.
+  const resumed = [...late, aborted("first", 4), started("second", 32, "first", "first")];
+  history("late", resumed);
+  child("late", "SubagentStop", "second");
+  const resumedId = nativeCallId("codex", "parent", "late", "second");
+  const outcome = (id: string | null) => {
+    const row = f.rows().find((entry) => entry.id === id);
+    return [row?.task, row?.status, row?.duration_ms.value, row?.tokens.total.value];
+  };
+  assert.deepEqual(outcome(lateId), ["T01", "interrupted", 4, null]);
+  assert.deepEqual(outcome(resumedId), ["T01", "unknown", null, null]);
+
+  // If the startup hook first runs on the resumed turn, its scope also reaches the interrupted ancestor.
+  history("active", [metadata("active"), ...resumed.slice(1)]);
+  child("active", "SubagentStart", "second", null);
+  assert.deepEqual(outcome(nativeCallId("codex", "parent", "active", "first")), ["T01", "interrupted", 4, null]);
+  assert.deepEqual(outcome(nativeCallId("codex", "parent", "active", "second")), ["T01", "unknown", null, null]);
+
+  // Completion may be flushed only after the child stop hook and the task status change.
+  const projectFile = join(f.project, "PROJECT.md");
+  const secondTask = join(f.project, "tasks", "T02_parallel");
+  mkdirSync(secondTask);
+  writeFileSync(join(secondTask, "TASK.md"), "# T02 parallel\n");
+  writeFileSync(projectFile, readFileSync(projectFile, "utf8").replace("| 진행 |", "| 완료 |") + "| T02 | parallel | 진행 | |\n");
+  child("late", "SubagentStart", "second");
+  const firstRoots = [...resumed, ...finished("second", 23074, usage, 23042),
+    started("different-root", 24000, "different-root", "second"),
+    ...finished("different-root", 24500, { input_tokens: 22, output_tokens: 8, total_tokens: 30 })];
+  history("late", firstRoots);
+  child("late", "SubagentStart", "different-root");
+  history("late", [...firstRoots,
+    started("missing-parent", 25000, "first", "unseen"),
+    ...finished("missing-parent", 25500, { input_tokens: 26, output_tokens: 9, total_tokens: 35 }),
+    started("no-start-hook", 26000, "no-start-hook", "different-root"),
+    ...finished("no-start-hook", 26500, { input_tokens: 30, output_tokens: 10, total_tokens: 40 })]);
+  parent("SessionEnd");
+  const ledger = readFileSync(f.file, "utf8");
+  parent("Stop");
+  assert.equal(readFileSync(f.file, "utf8"), ledger);
+  assert.deepEqual(outcome(lateId), ["T01", "interrupted", 4, null]);
+  assert.deepEqual(outcome(resumedId), ["T01", "completed", 23042, 20]);
+  assert.deepEqual(outcome(nativeCallId("codex", "parent", "late", "different-root")), ["T02", "completed", 500, 10]);
+  assert.deepEqual(outcome(nativeCallId("codex", "parent", "late", "missing-parent")), [null, "completed", 500, 5]);
+  assert.deepEqual(outcome(nativeCallId("codex", "parent", "late", "no-start-hook")), [null, "completed", 500, 5]);
+  assert.equal(f.rows().length, 8);
+  assert.doesNotMatch(ledger, /PRIVATE_|transcript_path|root_turn_id|parent_turn_id/);
+});
+
+test("T05: PM 측정은 신고값이며 기존 native 측정은 보존한다", () => {
+  const f = fixture();
+  const host = { value: 8, source: "host" } as const;
+  const tool = { value: 0, source: "tool" } as const;
+  const legacy = row({ duration_ms: host, tokens: { input: tool, output: unknown, total: unknown } });
+  mkdirSync(dirname(f.file));
+  writeFileSync(f.file, JSON.stringify(legacy) + "\n");
+  const replay = f.run(callFile(f, { ...legacy, tokens: { ...legacy.tokens, output: tool } }));
+  assert.equal(replay.status, 0, replay.stderr);
+  assert.deepEqual(f.rows(), [{ ...legacy, tokens: { ...legacy.tokens, output: sourcePM(0) } }]);
+
+  const input = { ...legacy, id: "f".repeat(32), model: { requested: unknown, actual: { value: "reported-model", source: "host" } } };
+  const newRow = f.run(callFile(f, input));
+  assert.equal(newRow.status, 0, newRow.stderr);
+  assert.deepEqual(f.rows()[1], {
+    ...input, duration_ms: sourcePM(8), tokens: { ...input.tokens, input: sourcePM(0) },
+    model: { ...input.model, actual: sourcePM("reported-model") },
+  });
+});
+
+test("T05: merge CLI 안내는 실행자를 표시하고 잘못 명시한 값은 거부한다", () => {
+  const f = fixture();
+  const help = f.run(["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /pace project merge <P###> \[--yes --by coordinator\|user\]/);
+  for (const actor of ["hub", "owner", ""]) {
+    const result = f.run(["project", "merge", "P001", "--yes", `--by=${actor}`]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /project merge --by는 coordinator 또는 user다/);
+  }
+  assert.equal(existsSync(join(f.project, "log.jsonl")), false);
+});
 
 test("T03 S-1: PM 보강·역순·병렬 입력과 백로그 귀속", async () => {
   const f = fixture();
@@ -296,7 +425,7 @@ test("T03 S-3: 실제 p 시간 제한과 중단은 시간만 알려진 각각의
   const limited = f.run([...args, "--timeout-ms", "800"]);
   assert.equal(limited.status, 6, limited.stderr);
   assert.equal(f.rows()[0]?.reason, "timeout");
-  unlinkSync(marker);
+  if (existsSync(marker)) unlinkSync(marker);
   const child = f.start(args), exited = once(child, "exit");
   for (let wait = 0; !existsSync(marker) && wait < 200; wait++) await setTimeout(20);
   assert.ok(existsSync(marker), "실행기가 시작된 뒤에만 중단");
@@ -415,7 +544,8 @@ test("T07 S-1~S-3: 훅과 수동 관측은 서로 다른 순서에도 같은 자
   assert.equal(f.rows(f.backlog)[0]?.task, null);
   assert.match(key(rawId), /^[a-f0-9]{64}$/);
 
-  const first = row({ id: key(rawId), agent: "pace-troubleshooter", status: "unknown" });
+  const first = row({ id: key(rawId), agent: "pace-troubleshooter", status: "unknown", duration_ms: sourcePM(1),
+    model: { requested: unknown, actual: sourcePM("pm-estimate") } });
   assert.equal(f.run(callFile(f, first)).status, 0);
   const second = "synthetic-child-other";
   for (const payload of [{ ...result(rawId), cwd: f.backlog }, result(second), given(rawId, "SubagentStart"),

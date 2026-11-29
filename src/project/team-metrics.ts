@@ -103,20 +103,29 @@ function sumReviewed(rows: readonly ProjectEvent[], key: "blocking" | "should_fi
   }
   return total;
 }
-function completeGateEvent(event: ProjectEvent): boolean {
-  const keys = Object.keys(event.data ?? {}), cmd = keys[0];
-  if (!cmd || !["check", "done", "finish"].includes(cmd) || event.data?.[cmd] !== 1) return false;
-  // Notices are a count with per-category counts that add up to it.
-  const notices = keys.slice(1);
-  if (notices.length && (notices[0] !== "notices" || notices.length < 2 ||
-      !notices.slice(1).every((key) => gateFailureReasons.some((reason) => key === `notice_${reason}`)) ||
-      notices.slice(1).reduce((sum, key) => sum + (event.data?.[key] ?? 0), 0) !== event.data?.notices)) return false;
+export function completeGateEvent(event: ProjectEvent): boolean {
+  if (event.type !== "gate" || !event.data) return false;
+  const data = event.data;
+  const cmd = ["check", "done", "finish"].find((key) => data[key] === 1);
+  if (!cmd) return false;
+  const categories = Object.keys(data).filter((key) => key.startsWith("notice_"));
+  const knownCategories = gateFailureReasons.map((reason) => `notice_${reason}`);
+  const allowed = [cmd, "notices", ...knownCategories];
+  if (cmd === "finish" && event.ok === true && data.candidate_checked === 1) allowed.push("candidate_checked");
+  if (Object.keys(data).some((key) => !allowed.includes(key))) return false;
+  if (categories.length || data.notices !== undefined) {
+    const count = categories.reduce((sum, key) => sum + data[key]!, 0);
+    if (!Number.isSafeInteger(count) || count === 0 || count !== data.notices) return false;
+  }
   if (event.ok === true) return event.msg === cmd;
   return event.ok === false && gateFailureReasons.some((reason) => event.msg === `${cmd}: ${reason}`);
 }
 function periodFor(stats: FullStats, input: TeamInput | null, now: string, warnings: string[], events: readonly ProjectEvent[]): TeamPeriod {
   const unit = input?.comparison?.unit ?? input?.period?.unit ?? "project-start-to-merge";
-  const nativeTimes = (type: "start" | "merge") => events.filter((e) => e.type === type && e.by === "cli" && e.ok === true && Date.parse(e.ts) <= Date.parse(now)).map((e) => e.ts).sort((a, b) => Date.parse(a) - Date.parse(b));
+  const nativeTimes = (type: "start" | "merge") => events.filter((e) =>
+    e.type === type && e.ok === true && Date.parse(e.ts) <= Date.parse(now) &&
+    (e.by === "cli" || type === "merge" && (e.by === "user" || e.by === "coordinator")),
+  ).map((e) => e.ts).sort((a, b) => Date.parse(a) - Date.parse(b));
   const nativeStart = nativeTimes("start")[0] ?? null, terminal = unit === "project-start-to-merge" ? nativeTimes("merge").at(-1) ?? null : stats.project.finish;
   const start = unit === "project-start-to-merge" ? nativeStart : stats.project.start;
   if (start && terminal && Date.parse(terminal) < Date.parse(start)) throw new HandoffError("팀 성공 종료 사건이 시작보다 앞선다");
@@ -314,12 +323,14 @@ export function collectTeamMetrics(repo: Repo, ref: ProjectRef, stats: FullStats
   });
   const declared = new Set([...scopedEvents.flatMap((e) => e.role ? [e.role.name] : [])]);
   for (const role of roles) if (role.source === "reported-role-binding") declared.add(role.name);
-  // A call counts as participation only when the tool recorded the definition it loaded; label-only rows never do.
-  // Same ledger view as the stats call section (merged by ID), so a live view and its participation agree.
+  // Native host measurements show activity even when older hooks did not record completion or a definition.
   try {
     const targets = agentCallRoots(repo, options.includeMainCalls).map((root) => ({ root, directory: projectDir }));
     for (const call of readMergedAgentCalls(targets, inputs) ?? []) {
-      if (call.definition && call.status === "completed" && inside(call.at)) declared.add(call.agent);
+      if (!inside(call.at)) continue;
+      const nativeActivity = call.route === "native" && call.engine !== null &&
+        [call.duration_ms, ...Object.values(call.tokens)].some(({ source }) => source === "host" || source === "tool");
+      if (nativeActivity || (call.definition && call.status === "completed")) declared.add(call.agent);
     }
   } catch (error) {
     // Same policy as the call section of stats: an unreadable ledger is reported, never fatal.

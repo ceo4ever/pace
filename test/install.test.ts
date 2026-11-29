@@ -260,6 +260,33 @@ test("같은 그룹의 다른 도구 훅과 사용자 훅은 PACE 설치·제거
   }
 });
 
+test("Codex 호출 훅은 수명 이벤트마다 한 번 설치되고 종료 훅의 사용자 명령을 보존한다", () => {
+  const home = join(tempDir("pace-codex-hooks-"), "codex's home");
+  const hooks = join(home, ".codex", "hooks.json");
+  const user = { hooks: [{ type: "command", command: "user-stop-command" }] };
+  write(hooks, JSON.stringify({ hooks: { Stop: [user] } }));
+  install({ home, repo });
+  const installed = json(hooks);
+  const command: string = installed.hooks.SubagentStart[0].hooks[0].command;
+  assert.match(command, /agent call-hook --host codex/);
+  for (const event of ["SubagentStart", "SubagentStop", "Stop", "SessionEnd"]) {
+    const registered = { hooks: [{ type: "command", command, timeout: 10 }] };
+    assert.deepEqual(installed.hooks[event], event === "Stop" ? [registered, user] : [registered]);
+  }
+  install({ home, repo });
+  assert.deepEqual(json(hooks), installed);
+  const shell = process.platform === "win32" ? "powershell.exe" : "/bin/sh";
+  const args = process.platform === "win32" ? ["-NoProfile", "-NonInteractive", "-Command", command] : ["-c", command];
+  const result = spawnSync(shell, args, {
+    cwd: home, env: { ...sessionFreeEnv(), PACE_HOME: join(home, "test-data"), CODEX_HOME: join(home, ".codex") },
+    input: "{bad json", encoding: "utf8", timeout: 5000,
+  });
+  assert.equal(result.status, 0, result.error?.message);
+  assert.equal(result.stdout + result.stderr, "");
+  uninstall({ home, repo });
+  assert.deepEqual(json(hooks), { hooks: { Stop: [user] } });
+});
+
 test("제거는 PACE가 등록한 것만 되돌리고 다른 도구 항목은 남긴다", () => {
   const home = otherToolHome();
   const original = json(join(home, ".claude", "settings.json"));

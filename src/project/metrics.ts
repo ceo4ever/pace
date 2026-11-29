@@ -64,28 +64,40 @@ export interface TimeStats {
   durationMs: number | null; toMergeMs: number | null; gateFailures: number;
   source: "events" | "git" | "none";
   eventCounts: ProjectStats["eventCounts"];
-  questionWaitMs: number; approvalWaitMs: number; workMs: number | null; mergeWaitMs: number;
+  questionWaitMs: number; pendingQuestionWaitMs: number; approvalWaitMs: number; workMs: number | null; mergeWaitMs: number;
 }
 export interface ProjectStats { contractApprovalWaitMs: null; approval: { ts: string; exact: boolean } | null; project: TimeStats; tasks: TimeStats[]; eventCounts: { decisions: number; changes: number; reviews: number; questions: number; answers: number; }; }
 function counts(log: ProjectEvent[]): ProjectStats["eventCounts"] {
   return { decisions: log.filter((e) => e.type === "decision").length, changes: log.filter((e) => e.type === "change").length, reviews: log.filter((e) => e.type === "review").length, questions: log.filter((e) => e.type === "question" || e.type === "escalation").length, answers: log.filter((e) => e.type === "answer").length };
 }
-/** Union wait intervals so simultaneous unanswered questions are not double-counted. */
-export function questionWait(events: ProjectEvent[], start: number, end: number, task?: string): number {
-  const pending = new Map<string, number[]>(); const intervals: [number, number][] = [];
+type WaitInterval = [number, number];
+function unionTime(intervals: WaitInterval[], start: number): number {
+  const sorted = intervals.filter(([a, b]) => b > a).sort(([a], [b]) => a - b);
+  let sum = 0; let finish = start;
+  for (const [a, b] of sorted) { sum += Math.max(0, b - Math.max(a, finish)); finish = Math.max(finish, b); }
+  return sum;
+}
+/** Only a paired answer establishes an observed end. Unanswered intervals show the possible additional wait. */
+export function questionWait(events: ProjectEvent[], start: number, end: number, task?: string): { answered: number; pending: number } {
+  const pending = new Map<string, number[]>();
+  const answered: WaitInterval[] = [];
   for (const event of events) {
     if (task && event.t !== task) continue;
     const ts = Date.parse(event.ts); if (ts > end) continue;
-    const key = event.t ?? "project"; const queue = pending.get(key) ?? [];
-    if (event.type === "question" || event.type === "escalation") queue.push(ts);
-    if (event.type === "answer" && queue.length) intervals.push([Math.max(start, queue.shift()!), ts]);
-    pending.set(key, queue);
+    // Existing unlinked rows use FIFO within their recorded scope. An explicit answer cannot close a different request.
+    const key = `${event.t ?? "project"}:${event.requestId ?? ""}`;
+    if (event.type === "question" || event.type === "escalation") {
+      const queue = pending.get(key) ?? [];
+      queue.push(ts);
+      pending.set(key, queue);
+    } else if (event.type === "answer") {
+      const opened = pending.get(key)?.shift();
+      if (opened !== undefined) answered.push([Math.max(start, opened), ts]);
+    }
   }
-  for (const queue of pending.values()) for (const ts of queue) intervals.push([Math.max(start, ts), end]);
-  const sorted = intervals.filter(([a,b]) => b > a).sort(([a],[b]) => a-b);
-  let sum = 0; let finish = start;
-  for (const [a,b] of sorted) { sum += Math.max(0, b - Math.max(a, finish)); finish = Math.max(finish,b); }
-  return sum;
+  const open = [...pending.values()].flatMap(([ts]): WaitInterval[] => ts === undefined ? [] : [[Math.max(start, ts), end]]);
+  const observed = unionTime(answered, start);
+  return { answered: observed, pending: unionTime([...answered, ...open], start) - observed };
 }
 function gitTime(repo: Repo, grep: string, oldest = false): string | null {
   const r = spawnSync("git", ["-C", repo.root, "log", "--format=%aI", "--fixed-strings", `--grep=${grep}`], { encoding: "utf8", timeout: 3000, env: { ...process.env, GIT_NO_LAZY_FETCH: "1" } });
@@ -116,14 +128,20 @@ export function collectStats(repo: Repo, ref: ProjectRef, now = new Date().toISO
     const merge = task ? null : at("merge", true) ?? gitTime(repo, `chore(${ref.id}): 병합 완료`);
     const delta = (end: string | null) => start && end ? Math.max(0, Date.parse(end) - Date.parse(start)) : null;
     const duration = delta(done ?? finish ?? now);
-    const wait = start ? questionWait(log, Date.parse(start), Date.parse(done ?? finish ?? now), task) : 0;
+    const wait = start ? questionWait(log, Date.parse(start), Date.parse(done ?? finish ?? now), task) : { answered: 0, pending: 0 };
     const mergeWait = !task && finish ? Math.max(0, Date.parse(merge ?? now) - Date.parse(finish)) : 0;
-    return { eventCounts: counts(log.filter((e) => !task || e.t === task)), questionWaitMs: wait, approvalWaitMs: wait + mergeWait, workMs: duration === null ? null : Math.max(0, duration - wait), mergeWaitMs: mergeWait, id: task ?? ref.id, start, done, finish, merge, durationMs: delta(done ?? finish ?? now), toMergeMs: delta(merge), gateFailures: es.filter((e) => !e.ok && ["check", "done", "finish"].includes(e.cmd)).length, source: eventStart ? "events" : start ? "git" : "none" };
+    return { eventCounts: counts(log.filter((e) => !task || e.t === task)), questionWaitMs: wait.answered, pendingQuestionWaitMs: wait.pending,
+      approvalWaitMs: wait.answered + mergeWait, workMs: duration === null ? null : Math.max(0, duration - wait.answered),
+      mergeWaitMs: mergeWait, id: task ?? ref.id, start, done, finish, merge, durationMs: duration, toMergeMs: delta(merge),
+      gateFailures: es.filter((e) => !e.ok && ["check", "done", "finish"].includes(e.cmd)).length,
+      source: eventStart ? "events" : start ? "git" : "none" };
   }
   const approval = log.find((e) => e.type === "approval");
   return { contractApprovalWaitMs: null, approval: approval ? { ts: approval.ts, exact: approval.data?.recordedAtStart !== 1 } : null, project: times(), tasks: ids.map((id) => times(id)), eventCounts: counts(log) };
 }
 export function formatStats(stats: ProjectStats): string {
   const duration = (ms: number | null) => ms === null ? "기록 없음" : `${(ms / 60_000).toFixed(1)}분`;
-  return ["| 대상 | 러닝 시간 | 병합까지 | 게이트 실패 | 시작 근거 | 작업 경과 | 승인/질의 대기 |", "|---|---|---|---|---|---|---|", ...[stats.project, ...stats.tasks].map((s) => `| ${s.id} | ${duration(s.durationMs)} | ${duration(s.toMergeMs)} | ${s.gateFailures} | ${s.source} | ${duration(s.workMs)} | ${duration(s.approvalWaitMs)} |`)].join("\n");
+  return ["| 대상 | 러닝 시간 | 병합까지 | 게이트 실패 | 시작 근거 | 작업 경과 | 승인/질의 대기 | 미응답 추가 가능 대기 |",
+    "|---|---|---|---|---|---|---|---|", ...[stats.project, ...stats.tasks].map((s) =>
+      `| ${s.id} | ${duration(s.durationMs)} | ${duration(s.toMergeMs)} | ${s.gateFailures} | ${s.source} | ${duration(s.workMs)} | ${duration(s.approvalWaitMs)} | ${duration(s.pendingQuestionWaitMs)} |`)].join("\n");
 }

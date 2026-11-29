@@ -2427,7 +2427,9 @@ function planMergeRaw(repo: Repo, id: string): MergePlan {
   return { ref, target, worktree, commits, summary, ...(teamTarget ? { teamTarget } : {}) };
 }
 
-function applyMergeRaw(repo: Repo, plan: MergePlan, markMerged: () => void): string[] {
+export type MergeActor = "user" | "coordinator";
+
+function applyMergeRaw(repo: Repo, plan: MergePlan, markMerged: () => void, actor?: MergeActor): string[] {
   const current = planMergeRaw(repo, plan.ref.id);
   if (plan.target !== current.target || plan.worktree !== current.worktree ||
       ((plan.teamTarget || current.teamTarget) && (plan.teamTarget !== current.teamTarget || plan.summary !== current.summary))) {
@@ -2464,7 +2466,10 @@ function applyMergeRaw(repo: Repo, plan: MergePlan, markMerged: () => void): str
   done.push(`${repo.base} ← ${plan.ref.branch} (fast-forward, 커밋 ${plan.commits.length}개)`);
   writeFileAtomic(projectPath, setState(readFileSync(projectPath, "utf8"), "완료"));
   git(repo.root, ["add", "--", relative(repo.root, projectPath)]);
-  const mergedEvent = emitMetric(repo, plan.ref.id, "merge", true, undefined, undefined, { msg: "merge: 사용자 승인", data: { approved: 1, commits: plan.commits.length } }, true, !!plan.teamTarget);
+  const mergedEvent = recordEvent(dirname(projectPath), {
+    ts: new Date().toISOString(), p: plan.ref.id, type: "merge", by: actor ?? "cli", ok: true, msg: "merge",
+    data: { approved: 1, commits: plan.commits.length },
+  });
   if (plan.teamTarget && !mergedEvent) throw new HarnessError("팀 병합 성공 사건을 기록하지 못했다");
   refreshProjectMetrics(repo, plan.ref);
   git(repo.root, ["add", "--", join(dirname(projectPath), "METRICS.md"), join(repo.root,"projects","METRICS.md")]);
@@ -2483,7 +2488,7 @@ function applyMergeRaw(repo: Repo, plan: MergePlan, markMerged: () => void): str
     const recovery = plan.worktree
       ? `실패 로그 ${logPath}를 확인한 뒤 ${plan.worktree}에서 pace project finish ${plan.ref.id}, main에서 pace project merge ${plan.ref.id}를 실행한다`
       : `main의 실패 로그 ${logPath}만 확인해 커밋하고 pace project start ${plan.ref.id} --no-launch로 worktree를 복구한 뒤 그곳에서 pace project finish ${plan.ref.id}, main에서 pace project merge ${plan.ref.id}를 실행한다. 병합 대기 상태는 유지되며 start와 착수 결정 사건이 다시 기록된다`;
-    const teamRecovery = plan.teamTarget ? `\n팀 병합 재시도는 미리보기의 새 전체 SHA를 확인한 뒤 --yes --commit <새 SHA>를 사용한다. 로그 rebase 충돌이 나면 중단하고 양쪽 기록을 보존한 복구 결정을 받은 뒤 finish를 재시도한다` : "";
+    const teamRecovery = plan.teamTarget ? `\n팀 병합 재시도는 새 미리보기에서 승인된 전체 SHA가 들어 있는 실행 명령을 사용한다. owner가 직접 실행하면 --by user를 쓴다. 로그 rebase 충돌이 나면 중단하고 양쪽 기록을 보존한 복구 결정을 받은 뒤 finish를 재시도한다` : "";
     throw new MergeBookkeepingError(`fast-forward는 완료됐으나 상태 기록에 실패했다: ${error instanceof Error ? error.message : String(error)}\n${recovery}${teamRecovery}`, failureReason(error instanceof Error ? error.message : ""));
   }
   done.push("상태 완료 기록");
@@ -2664,9 +2669,9 @@ export function finishProject(repo: Repo, id: string): Report {
   const attempt: { source?: string; preserveLog?: boolean } = {};
   return observed(repo, id, "finish", undefined, () => finishProjectRaw(repo, id, attempt), true, () => false, () => attempt.source, () => !attempt.preserveLog);
 }
-export function applyMerge(repo: Repo, plan: MergePlan): string[] {
+export function applyMerge(repo: Repo, plan: MergePlan, actor?: MergeActor): string[] {
   let merged = false;
-  return observed(repo, plan.ref.id, "merge", undefined, () => applyMergeRaw(repo, plan, () => { merged = true; }), true, () => merged);
+  return observed(repo, plan.ref.id, "merge", undefined, () => applyMergeRaw(repo, plan, () => { merged = true; }, actor), true, () => merged);
 }
 
 export function planMerge(repo: Repo, id: string, recordFailure = false): MergePlan {
@@ -2676,8 +2681,10 @@ export function planMerge(repo: Repo, id: string, recordFailure = false): MergeP
     throw error;
   }
 }
-/** Resolve the owning checkout for read-only stats from the main coordinator. */
+/** Completed projects live on main even when the project worktree was kept. */
 export function statsRepo(repo: Repo, ref: ProjectRef): Repo {
+  const committed = git(repo.mainRoot, ["show", `refs/heads/${repo.base}:projects/${ref.dir}/PROJECT.md`], true);
+  if (readState(committed) === "완료") return { ...repo, root: repo.mainRoot };
   const worktree = worktreeOf(repo, ref.branch);
   return worktree ? { ...repo, root: worktree } : repo;
 }

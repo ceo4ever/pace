@@ -60,7 +60,8 @@ test("마감 안내에 main 반영 순서와 병합 승인 및 작업자 판단 
   assert.match(finish, /비밀·보안, 검사 실패, 경로 안전.*중단 사유/);
   assert.match(finish, /허브는 현재 미리보기의 전체 대상 SHA와 승인 원문을.*decision-rights\.md#실행-전-승인-확인/);
   assert.match(finish, /마감 뒤 대상이 바뀌면 새 마감 영수증과 현재 대상 SHA에 맞는 승인/);
-  assert.match(finish, /허브의 실행 입력.*--yes --commit <SHA>.*실제 병합에서 main 테스트는 돌지 않는다/);
+  assert.match(finish, /병합할 때는 `--yes`.*팀 프로젝트는.*`--commit <SHA>`/);
+  assert.match(finish, /허브가 실행하면 `--by coordinator`, owner가 실행하면 `--by user`.*실제 병합에서 main 테스트는 돌지 않는다/);
   assert.match(finish, /마감 뒤 회고와 메모 위치는 병합 뒤 main/);
   const worker = read("src/project/harness.ts");
   assert.match(worker, /pace project finish .* 성공 후.*worker_done/);

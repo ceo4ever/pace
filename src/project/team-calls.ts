@@ -13,7 +13,7 @@ const tool = <T>(value: T | null): CallValue<T> => value === null ? unknownCallV
 
 /**
  * The worktree PM works as the started session itself, so no hook or `pace agent` call records it.
- * After a successful done, one row per task and role carries the same task time and worker tokens as `pace project stats`.
+ * After a successful done, one row per task and role carries the task time and the host's non-child tokens.
  */
 export function recordLeadCall(repo: Repo, ref: ProjectRef, task: string, options: HostOptions = {}): AgentCall | null {
   const events = readEvents(metricDir(repo, ref)).filter((event) => event.p === ref.id);
@@ -26,7 +26,7 @@ export function recordLeadCall(repo: Repo, ref: ProjectRef, task: string, option
   const target = { root: repo.root, directory, task };
   // The first write fixes the row; later stats can differ (late transcripts) and must not conflict with it.
   if (readAgentCalls(target)?.some((row) => row.id === id)) return null;
-  const stats = collectProjectStats(repo, ref, { home: options.home ?? homedir(), env: options.env ?? process.env });
+  const stats = collectProjectStats(repo, ref, { home: options.home ?? homedir(), env: options.env ?? process.env, leadOnly: true });
   const index = stats.tasks.findIndex((entry) => entry.id === task);
   const times = stats.tasks[index];
   const engine = /^start: (\S+)/.exec(start.msg)?.[1];

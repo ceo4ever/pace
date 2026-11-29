@@ -93,7 +93,7 @@
 - 백로그: `backlogs/BL{YYMMDD}_{NN}_{이름}/BACKLOG.md`·`BR{NN}_{이름}.md`. 백로그 → 프로젝트, 브리프(영어 brief) → 같은 번호 태스크. `pace backlog new·brief`로 만들고 `pace project new --from <BL 폴더 또는 앞부분>`으로 착수한다.
 - 프로젝트: `projects/P{NNN}_{YYMMDD}_{이름}/` — `pace project new·start·task·check·done·finish·merge·stats`, 명령과 파일 위치는 `pace-project-dev` 스킬.
 - 브랜치: 작은 일(버그·문구·단발 수정)은 main 직접 커밋. 프로젝트는 worktree(`../pace.wt/P###`, 브랜치 `project/P###`). Orca 안이면 start가 작업자 세션을 띄우고 main 세션이 코디네이터
-- 병합: 허브가 main에서 `pace project merge`로 대상을 확인해 병합한다. owner는 결과 보고를 읽고 푸시를 결정한다. 병합은 fast-forward이며 태스크 커밋을 유지한다. 미리보기는 환경 선언 변경과 worktree 제거 때 함께 지워질 무시 항목(무시된 폴더는 한 줄, 낱개 파일은 이름 — 앞 20곳·총수)을 보여 준다. 설치(`bash scripts/install.sh`)는 병합 뒤 main에서만
+- 병합은 허브가 main에서 미리보기를 확인하고 `pace project merge P### --yes --by coordinator`로 실행한다. 팀 프로젝트는 `--commit <승인한 전체 SHA>`도 붙인다. owner가 직접 실행하면 `--by user`를 쓴다. owner는 결과 보고를 읽고 푸시를 결정한다. 병합은 fast-forward이며 태스크 커밋을 유지한다. 미리보기는 환경 선언 변경과 worktree 제거 때 함께 지워질 무시 항목(무시된 폴더는 한 줄, 낱개 파일은 이름 — 앞 20곳·총수)을 보여 준다. 설치(`bash scripts/install.sh`)는 병합 뒤 main에서만
 - 상태 값: 태스크·브리프 대기 · 진행 · 완료 · 보류 / 프로젝트 정의 · 진행 · 병합 대기 · 완료
 - 진행 상황·이슈·할 일: 프로젝트 메모리 (`pace memory list --project`)
 - 결정의 이유·실측 결과·함정: 프로젝트 브레인 (`.pace/brain/`) — 백로그가 닫혀도 남길 지식

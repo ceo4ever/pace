@@ -1,0 +1,189 @@
+{
+  "ran": true,
+  "cross": true,
+  "verifier": "claude",
+  "result": {
+    "text": "## 첫 판단\n\n- **목적과의 대조:** BR05의 범위는 Codex 호스트 호출 로그, 마지막 완료 뒤 사용량, 병합 실행자, 대기 지표, 팀장 중복, 병렬 귀속, 미사용 후보, 알림입니다. TASK의 포함 범위(TASK.md:18)와 테스트(TASK.md:31-33)가 이 항목을 모두 이름으로 다룹니다. 제외 범위(새 로그 형식, 대화 원문)도 브리프와 같습니다. 구현 후 reviewer를 \"필요\"로 둔 판단(TASK.md:17)은 호스트 훅, 영속 로그 귀속, 병합 사건 실행자, stats가 바뀐다는 사실과 맞습니다. 확인 범위가 영향 경로 밖의 기존 동작까지 넓어지지도 않았습니다.\n- **이 계획이 목적을 증명할 수 있는가:** 대체로 그렇습니다. 다만 판정 조건이 흐린 곳이 세 군데 있어서, 지금 문장대로라면 목적을 증명하지 않고도 통과할 수 있습니다.\n  1. T-1이 Codex 자체 기능으로 부른 호출을 요구하는지가 분명하지 않습니다.\n  2. T-2의 대기 시간에 무엇을 넣는지, 무엇을 \"맞는다\"고 보는지가 없습니다.\n  3. 병합 실행자(허브·owner)를 무엇으로 구분하는지가 없습니다.\n- **근거와 한계:** 구현 전이라 실제 동작은 확인하지 않았습니다. 코드는 현재 상태를 보려고 일부만 읽었습니다.\n- **고칠 단계:** TASK의 테스트 문장(TASK.md:31-32)만 고치면 됩니다. 목표, 전략, 브리프는 고칠 필요가 없습니다. A-1 기준으로 합의된 목적에는 영향이 없습니다.\n\n## 읽은 범위\n\n- **읽은 파일:** TASK.md, BR05, PROJECT.md, BACKLOG.md(정의·넘지 않을 선·처리 표·브리프 나눔).\n- **검색만 한 곳:**\n  - p019-lookback\n  - `src/project/metrics.ts:69-128`, `src/project/team-metrics.ts:355-379`\n  - `src/project/harness.ts`(merge)\n  - `src/agent/call-hook.ts:87-146`\n  - `src/project/tokens.ts`\n  - P020 log.jsonl의 질의·응답 사건 수(3건)\n- **읽지 않은 것:** REVIEW-LOG.jsonl, review-records/R1.json, 작성자 마감 문서.\n- **자동으로 붙은 맥락:** 부트는 생략됐습니다(자식 세션). 호스트가 CLAUDE.md, AGENTS.md, git status를 첨부했습니다.\n- **격리 수준:** 같은 작업본에서 읽기 전용으로 검토했습니다. 완전히 격리된 상태는 아닙니다.\n\n```pace-review\n{\"version\":2,\"findings\":[{\"id\":\"F1\",\"severity\":\"should_fix\",\"category\":\"observable\",\"location\":\"projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:31\",\"scenario\":\"T-1 테스트의 '실제 역할 호출'이 Codex 자체 기능(네이티브 하위 에이전트)으로 부른 호출인지 정하지 않는다. 이미 기록되는 `pace agent --call-agent` 경로(PROJECT.md:63)로 부른 행으로 통과하면 정의 5의 실제 공백(Codex 자체 기능 호출 누락)이 닫혔는지 증명되지 않는다. 현재 훅(src/agent/call-hook.ts:87)은 SubagentStart/SubagentStop/PostToolUse만 받는다. Codex가 어떤 사건으로 이 훅에 닿는지, 그 사건이 없을 때 한계로 기록하고 결정을 요청하는지(조용히 통과시키지 않는지)도 적혀 있지 않다\",\"reproduction\":\"TASK.md:31과 BR05 완료 기준 1('Codex로 띄운 세션에서 팀 역할을 실제로 부른 뒤'), PROJECT.md:63을 대조한다\",\"confidence\":\"high\",\"impact\":\"criterion\",\"criterion\":\"T-1\",\"safety_path\":null},{\"id\":\"F2\",\"severity\":\"should_fix\",\"category\":\"observable\",\"location\":\"projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:32\",\"scenario\":\"'질의·응답과 마감 사건 사이의 구간'이 대기에 넣을 구간을 정하지 않고, '맞는다'의 판정 조건(오차)도 없다. 현재 approvalWaitMs는 질의 대기에 병합 대기를 더한 값이고(src/project/metrics.ts:121), 표 열 이름은 '승인/질의 대기'다(metrics.ts:128). P019의 172분이 어느 구간에서 생겼는지 정하지 않으면 테스터가 어떤 값을 내도 판정할 수 없다\",\"reproduction\":\"TASK.md:32를 BR05 완료 기준 2와 metrics.ts:73-121에 대조한다. P020 log.jsonl에는 question/escalation/answer 사건이 3건 있어 실제로 대조할 수 있다\",\"confidence\":\"high\",\"impact\":\"criterion\",\"criterion\":\"T-2\",\"safety_path\":null},{\"id\":\"F3\",\"severity\":\"should_fix\",\"category\":\"observable\",\"location\":\"projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:32\",\"scenario\":\"허브와 owner의 병합을 무엇으로 구분하는지 적혀 있지 않다. 현재 병합 사건에는 실행자가 없다(msg 'merge: 사용자 승인', src/project/harness.ts:2256). 테스터가 직접 넣는 환경 변수나 플래그를 그대로 기록하는 방식이면 시험이 입력을 되풀이할 뿐이다. 실행자를 기록하도록 바꾸면서 사용자 승인 대조가 약해지지 않았는지 확인하는 조건도 없다\",\"reproduction\":\"TASK.md:32와 harness.ts:2244-2256, 2452를 대조한다\",\"confidence\":\"medium\",\"impact\":\"criterion\",\"criterion\":\"T-2\",\"safety_path\":null},{\"id\":\"F4\",\"severity\":\"should_fix\",\"category\":\"scope\",\"location\":\"projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:31\",\"scenario\":\"BR05 범위의 '미사용 검토 후보 오표시(P019 구현자 15행)'에 대응하는 관측 조건이 '참여 표시'라는 말뿐이다. 현재 코드는 정의를 적재한 호출만 참여로 세고 라벨만 있는 행은 일부러 뺀다(src/project/team-metrics.ts:359-364). 원인을 고치면서 이 정책을 바꾸는지 지키는지 계약에 없어서, 정책이 조용히 뒤집히거나 원인을 모른 채 통과할 수 있다\",\"reproduction\":\"BR05 범위 4번째 항목, TASK.md:18·31, team-metrics.ts:359-377을 대조한다\",\"confidence\":\"medium\",\"impact\":\"goal\",\"criterion\":null,\"safety_path\":null},{\"id\":\"F5\",\"severity\":\"note\",\"category\":\"design\",\"location\":\"projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:17-18\",\"scenario\":\"마지막 종료 뒤 시간·토큰 채우기와 귀속 고침을 읽을 때 계산하는지, 이미 쓴 calls/log.jsonl과 사건 로그를 고쳐 쓰는지 정하지 않았다. 고쳐 쓰면 커밋된 기록은 판독만 하거나 한 번만 이전한다는 규칙(AGENTS.md), '로그를 줄이지 않는다'는 선(BACKLOG.md:40)과 부딪힐 수 있다\",\"reproduction\":\"TASK.md:17-18, AGENTS.md(구판 호환 절), BACKLOG.md:40·43을 대조한다\",\"confidence\":\"medium\",\"impact\":\"data_loss\",\"criterion\":null,\"safety_path\":null},{\"id\":\"F6\",\"severity\":\"note\",\"category\":\"other\",\"location\":\"projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:18\",\"scenario\":\"'알림'은 BR05에서 사건에 남는지 확인하는 일이고, 커밋 훅 알림 기록을 고치는 일은 정의 4(BR04, BACKLOG.md:25·54)의 몫이다. 경계를 적지 않으면 T04와 같은 파일(harness.ts 등)을 병렬로 고칠 수 있다. 브리프 나눔 표는 BR05의 겹침을 '없음'으로 적었다(BACKLOG.md:93)\",\"reproduction\":\"BACKLOG.md:25·54·93과 TASK.md:18·32를 대조한다\",\"confidence\":\"medium\",\"impact\":\"minor\",\"criterion\":null,\"safety_path\":null}],\"criteria\":[{\"id\":\"T-1\",\"state\":\"present\",\"observation\":\"TASK.md:25가 BR05 완료 기준(Codex 세션 역할 호출 행)을 가리키고, TASK.md:31이 Codex와 Claude 비교, 최종 완료 뒤 사용량, 팀장 중복 제외, 참여 표시를 관측 방법으로 둔다. 다만 호출 경로가 분명하지 않다(F1)\"},{\"id\":\"T-2\",\"state\":\"present\",\"observation\":\"TASK.md:26·32가 격리 프로젝트의 허브와 owner 병합 사건·알림 확인, 그리고 P020 사건 로그의 질의·응답 시각(log.jsonl 3건) 대조를 관측 방법으로 둔다. 대기 정의, 오차, 실행자 구분 신호는 빠졌다(F2, F3)\"},{\"id\":\"T-3\",\"state\":\"present\",\"observation\":\"TASK.md:27·33이 P019 관측과 바뀐 집계의 대조, 병렬 귀속 한계 기록, 영향 검사와 마감 전체 검사(npm run check) 연결을 관측 방법으로 둔다\"}],\"permission\":{\"mode\":\"implementation\",\"paths\":[],\"protected\":[{\"from\":14,\"to\":33}]}}\n```\n\n결정이 필요한 사항은 없습니다. F1~F4는 TASK.md:31-32 문장만 고치면 해결됩니다(PM 판단 범위).\n\n**사건 로그용 (PM 기록):**\n- 맡은 일: T05 TASK 사전 검토. BR05와 BACKLOG, PROJECT, 관련 코드(metrics·team-metrics·call-hook·merge)를 대조했다.\n- 막힘: 없음. Codex에 하위 에이전트 훅 사건이 있는지는 구현 전이라 확인하지 못했다.\n- 다음: T-1은 Codex 자체 호출 경로로 판정하고, T-2는 대기 구간 정의·오차·실행자 신호를 계약에 적은 뒤 착수한다.\n\npass",
+    "agent": "claude",
+    "mode": "p",
+    "model": {
+      "value": "claude-opus-5-5",
+      "source": "reported"
+    },
+    "provider": {
+      "value": "anthropic",
+      "source": "model"
+    },
+    "access": "read-only",
+    "enforcement": "claude --tools Read,Grep,Glob (내장 도구 목록 제한)",
+    "session_id": null,
+    "stop_reason": "end_turn",
+    "is_error": false,
+    "duration_ms": 124778,
+    "usage": {
+      "input_tokens": 24,
+      "output_tokens": 12453
+    },
+    "raw_path": null,
+    "process_cleanup": "verified"
+  },
+  "review": {
+    "target": "TASK.md",
+    "hash": "ae73a0a0ab77a98663a7d24d79adfd94042feb028a31d620c219471cbfc3479c",
+    "kind": "task",
+    "verdict": "pass",
+    "rereview_of": null,
+    "snapshot": "# T05 호출 로그와 지표\n\n- 프로젝트: [P020](../../PROJECT.md) · 출처: [BR05](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BR05_호출_로그와_지표.md)\n- 상태: 진행\n\n## 목적\n\n호스트와 역할의 실제 호출, 대기, 병합 실행자와 사용량을 기록으로 재구성할 수 있다.\n\n## 재료\n\n[원칙](../../../../docs/PRINCIPLES.md), [브리프의 범위](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BR05_호출_로그와_지표.md#범위), [프로젝트 결정](../../PROJECT.md#결정진행-메모).\n\n## 증명 범위\n\n- 판정 주체: 독립 테스터의 실행 증거와 리뷰어의 변경 검토\n- 구현 후 reviewer: 필요 — 호스트 훅, 영속 로그의 귀속, 사건의 실행자와 stats 집계가 바뀐다.\n- 포함: 기존 호출·사건 기록을 사용한 호스트 활동, 여러 역할의 토큰·시각, 미사용 후보, 알림, 병합 주체. 대화 원문·새 로그 형식은 제외한다.\n- 넘지 않을 선: [백로그](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BACKLOG.md#넘지-않을-선)과 [저장소 규칙](../../../../AGENTS.md)\n\n## 기준\n\n| # | 완료 기준 |\n|---|---|\n| T-1 | [실제 호출·귀속과 마지막 종료](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BR05_호출_로그와_지표.md#완료-기준) |\n| T-2 | [실행자와 대기 지표](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BR05_호출_로그와_지표.md#완료-기준) |\n| T-3 | [집계 회귀와 저장소 검사](../../../../backlogs/BL261129_05_기존_기능을_원칙에_맞추는_정비/BR05_호출_로그와_지표.md#완료-기준) |\n\n## 테스트\n\n- T-1 Codex 호스트와 기존 Claude 경로를 비교하고 실제 역할 호출을 사용해 최종 완료 뒤의 사용량, 팀장 중복 제외와 참여 표시를 확인한다.\n- T-2 격리 프로젝트에서 허브와 owner가 실행한 병합 사건·알림의 기록을 실제 확인한다. 질의·응답과 마감 사건 사이의 구간을 현재 P020과 실측 데이터에 대조한다.\n- T-3 P019의 관측을 바뀐 집계와 대조하고 병렬 태스크 귀속의 남은 한계를 기록한다. 영향 검사와 마감 전체 검사를 연결한다.\n",
+    "call_id": "91f8829f-7233-4eff-99a1-e827d2ccfadc",
+    "structured_stage": "pre",
+    "required_criteria": [
+      "T-1",
+      "T-2",
+      "T-3"
+    ],
+    "permission_basis": {
+      "base": "776cd886198b2f0da83bafcf6f4069af0766032a",
+      "task_mode": "100644"
+    },
+    "permission": {
+      "mode": "implementation",
+      "paths": [],
+      "protected": [
+        {
+          "from": 14,
+          "to": 33
+        }
+      ],
+      "base": "776cd886198b2f0da83bafcf6f4069af0766032a",
+      "task_mode": "100644"
+    }
+  },
+  "assessment": {
+    "stage": "pre",
+    "verdict": "pass",
+    "reported_verdict": "pass",
+    "differs": false,
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "should_fix",
+        "category": "observable",
+        "confidence": "high",
+        "location": "projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:31",
+        "scenario": "T-1 테스트의 '실제 역할 호출'이 Codex 자체 기능(네이티브 하위 에이전트)으로 부른 호출인지 정하지 않는다. 이미 기록되는 `pace agent --call-agent` 경로(PROJECT.md:63)로 부른 행으로 통과하면 정의 5의 실제 공백(Codex 자체 기능 호출 누락)이 닫혔는지 증명되지 않는다. 현재 훅(src/agent/call-hook.ts:87)은 SubagentStart/SubagentStop/PostToolUse만 받는다. Codex가 어떤 사건으로 이 훅에 닿는지, 그 사건이 없을 때 한계로 기록하고 결정을 요청하는지(조용히 통과시키지 않는지)도 적혀 있지 않다",
+        "reproduction": "TASK.md:31과 BR05 완료 기준 1('Codex로 띄운 세션에서 팀 역할을 실제로 부른 뒤'), PROJECT.md:63을 대조한다",
+        "impact": "criterion",
+        "criterion": "T-1",
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F2",
+        "severity": "should_fix",
+        "category": "observable",
+        "confidence": "high",
+        "location": "projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:32",
+        "scenario": "'질의·응답과 마감 사건 사이의 구간'이 대기에 넣을 구간을 정하지 않고, '맞는다'의 판정 조건(오차)도 없다. 현재 approvalWaitMs는 질의 대기에 병합 대기를 더한 값이고(src/project/metrics.ts:121), 표 열 이름은 '승인/질의 대기'다(metrics.ts:128). P019의 172분이 어느 구간에서 생겼는지 정하지 않으면 테스터가 어떤 값을 내도 판정할 수 없다",
+        "reproduction": "TASK.md:32를 BR05 완료 기준 2와 metrics.ts:73-121에 대조한다. P020 log.jsonl에는 question/escalation/answer 사건이 3건 있어 실제로 대조할 수 있다",
+        "impact": "criterion",
+        "criterion": "T-2",
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F3",
+        "severity": "should_fix",
+        "category": "observable",
+        "confidence": "medium",
+        "location": "projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:32",
+        "scenario": "허브와 owner의 병합을 무엇으로 구분하는지 적혀 있지 않다. 현재 병합 사건에는 실행자가 없다(msg 'merge: 사용자 승인', src/project/harness.ts:2256). 테스터가 직접 넣는 환경 변수나 플래그를 그대로 기록하는 방식이면 시험이 입력을 되풀이할 뿐이다. 실행자를 기록하도록 바꾸면서 사용자 승인 대조가 약해지지 않았는지 확인하는 조건도 없다",
+        "reproduction": "TASK.md:32와 harness.ts:2244-2256, 2452를 대조한다",
+        "impact": "criterion",
+        "criterion": "T-2",
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F4",
+        "severity": "should_fix",
+        "category": "scope",
+        "confidence": "medium",
+        "location": "projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:31",
+        "scenario": "BR05 범위의 '미사용 검토 후보 오표시(P019 구현자 15행)'에 대응하는 관측 조건이 '참여 표시'라는 말뿐이다. 현재 코드는 정의를 적재한 호출만 참여로 세고 라벨만 있는 행은 일부러 뺀다(src/project/team-metrics.ts:359-364). 원인을 고치면서 이 정책을 바꾸는지 지키는지 계약에 없어서, 정책이 조용히 뒤집히거나 원인을 모른 채 통과할 수 있다",
+        "reproduction": "BR05 범위 4번째 항목, TASK.md:18·31, team-metrics.ts:359-377을 대조한다",
+        "impact": "goal",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "should_fix",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F5",
+        "severity": "note",
+        "category": "design",
+        "confidence": "medium",
+        "location": "projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:17-18",
+        "scenario": "마지막 종료 뒤 시간·토큰 채우기와 귀속 고침을 읽을 때 계산하는지, 이미 쓴 calls/log.jsonl과 사건 로그를 고쳐 쓰는지 정하지 않았다. 고쳐 쓰면 커밋된 기록은 판독만 하거나 한 번만 이전한다는 규칙(AGENTS.md), '로그를 줄이지 않는다'는 선(BACKLOG.md:40)과 부딪힐 수 있다",
+        "reproduction": "TASK.md:17-18, AGENTS.md(구판 호환 절), BACKLOG.md:40·43을 대조한다",
+        "impact": "data_loss",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "note",
+        "reason": "outside_question",
+        "handoff": null
+      },
+      {
+        "id": "F6",
+        "severity": "note",
+        "category": "other",
+        "confidence": "medium",
+        "location": "projects/P020_261129_기존_기능을_원칙에_맞추는_정비/tasks/T05_호출_로그와_지표/TASK.md:18",
+        "scenario": "'알림'은 BR05에서 사건에 남는지 확인하는 일이고, 커밋 훅 알림 기록을 고치는 일은 정의 4(BR04, BACKLOG.md:25·54)의 몫이다. 경계를 적지 않으면 T04와 같은 파일(harness.ts 등)을 병렬로 고칠 수 있다. 브리프 나눔 표는 BR05의 겹침을 '없음'으로 적었다(BACKLOG.md:93)",
+        "reproduction": "BACKLOG.md:25·54·93과 TASK.md:18·32를 대조한다",
+        "impact": "minor",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "note",
+        "reason": "outside_question",
+        "handoff": null
+      }
+    ],
+    "evidence": {
+      "criteria": [
+        {
+          "id": "T-1",
+          "state": "present",
+          "observation": "TASK.md:25가 BR05 완료 기준(Codex 세션 역할 호출 행)을 가리키고, TASK.md:31이 Codex와 Claude 비교, 최종 완료 뒤 사용량, 팀장 중복 제외, 참여 표시를 관측 방법으로 둔다. 다만 호출 경로가 분명하지 않다(F1)"
+        },
+        {
+          "id": "T-2",
+          "state": "present",
+          "observation": "TASK.md:26·32가 격리 프로젝트의 허브와 owner 병합 사건·알림 확인, 그리고 P020 사건 로그의 질의·응답 시각(log.jsonl 3건) 대조를 관측 방법으로 둔다. 대기 정의, 오차, 실행자 구분 신호는 빠졌다(F2, F3)"
+        },
+        {
+          "id": "T-3",
+          "state": "present",
+          "observation": "TASK.md:27·33이 P019 관측과 바뀐 집계의 대조, 병렬 귀속 한계 기록, 영향 검사와 마감 전체 검사(npm run check) 연결을 관측 방법으로 둔다"
+        }
+      ],
+      "issues": []
+    },
+    "permission": {
+      "mode": "implementation",
+      "paths": [],
+      "protected": [
+        {
+          "from": 14,
+          "to": 33
+        }
+      ]
+    }
+  }
+}

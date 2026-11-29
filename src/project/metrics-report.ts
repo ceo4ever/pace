@@ -2,7 +2,7 @@ import { assertComparisonDestination, refreshMetricsIndex } from "./metrics-inde
 import { inputHash, InputSnapshot, InputSnapshotError, type InputTrace } from "../core/input-snapshot.ts";
 import { formatMetricsDocument, formatReviewSources } from "./metrics-document.ts";
 import { completeReviewEvent, readEvents } from "./event-log.ts";
-import { collectTeamMetrics, type TeamMetrics } from "./team-metrics.ts";
+import { collectTeamMetrics, completeGateEvent, type TeamMetrics } from "./team-metrics.ts";
 import { formatTeamMetrics } from "./team-metrics-document.ts";
 import { constants, openSync, closeSync, fstatSync, existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +19,11 @@ export interface ReviewCounts { task: string; blocking: number; shouldFix: numbe
 }
 export interface Improvement { kind: "gate" | "review" | "handoff"; code: string; count: number; tasks: string[]; }
 export const reviewFindingMetrics = [["blocking", "blocking"], ["should_fix", "shouldFix"], ["tester fail", "testerFailures"]] as const;
-export interface Dashboard extends FullStats { reviews: ReviewCounts[]; improvements: Improvement[]; reviewLedger: ReviewLedgerMetrics; team?: TeamMetrics; agentCalls?: AgentCallMetrics; }
+export interface Dashboard extends FullStats {
+  reviews: ReviewCounts[]; improvements: Improvement[]; reviewLedger: ReviewLedgerMetrics;
+  gateNotices: { total: number; byCategory: Record<string, number> };
+  team?: TeamMetrics; agentCalls?: AgentCallMetrics;
+}
 function section(text: string, heading: string): string {
   const match = new RegExp(`^## ${heading}\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, "m").exec(text);
   return (match?.[1] ?? "").replace(/<!--[\s\S]*?-->/g, "").trim();
@@ -84,8 +88,22 @@ export function collectDashboard(repo: Repo, ref: ProjectRef, options: TokenOpti
   const reviewLedger = collectReviewLedgerMetrics(repo.root, ref.dir, trace);
   const directory = `projects/${ref.dir}`;
   const agentCalls = collectAgentCallMetrics(agentCallRoots(repo, options.includeMainCalls).map((root) => ({ root, directory })), trace);
+  const gateNotices: Dashboard["gateNotices"] = { total: 0, byCategory: {} };
+  for (const event of readEvents(metricDir(repo, ref), trace)) {
+    if (event.p !== ref.id || event.by !== "cli" || !event.data?.notices || !completeGateEvent(event)) continue;
+    gateNotices.total += event.data.notices;
+    for (const category of gateFailureReasons) {
+      const count = event.data[`notice_${category}`];
+      if (count) gateNotices.byCategory[category] = (gateNotices.byCategory[category] ?? 0) + count;
+    }
+  }
   if (trace instanceof InputSnapshot) void trace.files;
-  return { ...base, ...insights, reviewLedger, ...(team ? { team } : {}), ...(agentCalls ? { agentCalls } : {}) };
+  return { ...base, ...insights, reviewLedger, gateNotices, ...(team ? { team } : {}), ...(agentCalls ? { agentCalls } : {}) };
+}
+const minutes = (ms: number): string => `${(ms / 60_000).toFixed(1)}분`;
+function formatGateNotices({ total, byCategory }: Dashboard["gateNotices"]): string {
+  const categories = gateFailureReasons.filter((key) => byCategory[key]).map((key) => `${key} ${byCategory[key]}건`);
+  return `사건에 기록된 게이트 알림 ${total}건${categories.length ? ` (${categories.join(" · ")})` : ""}`;
 }
 export function formatDashboard(stats: Dashboard): string {
   return formatExistingDashboard(stats) + "\n\n" + formatReviewLedgerMetrics(stats.reviewLedger) + formatAgentCallMetrics(stats.agentCalls);
@@ -94,7 +112,9 @@ export function formatDashboard(stats: Dashboard): string {
 function formatExistingDashboard(stats: Dashboard): string {
   const total = (key: "blocking" | "shouldFix" | "testerFailures") => stats.reviews.reduce((n, r) => n + r[key], 0);
   const candidates = stats.improvements.map((i) => `- ${i.kind}: ${i.code} ${i.count}회${i.tasks.length ? ` (${i.tasks.join(", ")} TASK-CLOSE)` : ""}`);
-  const base = `${formatProjectStats(stats)}\n\n사건 수: 결정 ${stats.eventCounts.decisions} · 변경 ${stats.eventCounts.changes} · 리뷰 ${stats.eventCounts.reviews} · 질문 ${stats.eventCounts.questions} · 답변 ${stats.eventCounts.answers}\n\n리뷰 지적: blocking ${total("blocking")} · should_fix ${total("shouldFix")} · tester fail ${total("testerFailures")}\n\n개선 후보(사람이 선택):\n${candidates.length ? candidates.join("\n") : "없음"}`;
+  const mergeWait = stats.project.finish ? minutes(stats.project.mergeWaitMs) : "시작 전";
+  const wait = `프로젝트 질의 대기 ${minutes(stats.project.questionWaitMs)} · 병합 승인 대기 ${mergeWait}`;
+  const base = `${formatProjectStats(stats)}\n\n${wait}\n\n사건 수: 결정 ${stats.eventCounts.decisions} · 변경 ${stats.eventCounts.changes} · 리뷰 ${stats.eventCounts.reviews} · 질문 ${stats.eventCounts.questions} · 답변 ${stats.eventCounts.answers}\n\n${formatGateNotices(stats.gateNotices)}\n\n리뷰 지적: blocking ${total("blocking")} · should_fix ${total("shouldFix")} · tester fail ${total("testerFailures")}\n\n개선 후보(사람이 선택):\n${candidates.length ? candidates.join("\n") : "없음"}`;
   return base + (stats.team ? `\n\n${formatReviewSources(stats)}\n\n${formatTeamMetrics(stats.team)}` : "");
 }
 export function replaceMetricsSection(close: string, body: string): string {
@@ -140,7 +160,9 @@ export function refreshProjectMetrics(repo: Repo, ref: ProjectRef, options: Toke
   try { if (!lstatSync(path).isFile()) throw new Error("일반 파일"); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("지표 생성 대상은 일반 파일이어야 한다"); }
   const stats = collectDashboard(repo, ref, options, inputs);
-  writeFileAtomic(path, formatMetricsDocument(repo, ref, stats));
+  const pendingWait = stats.project.pendingQuestionWaitMs;
+  const pending = pendingWait > 0 ? `\n\n답변 기록이 없는 질의의 추가 대기 가능 구간 ${minutes(pendingWait)}` : "";
+  writeFileAtomic(path, `${formatMetricsDocument(repo, ref, stats).trimEnd()}\n\n${formatGateNotices(stats.gateNotices)}${pending}\n`);
   refreshMetricsIndex(repo);
   return stats;
 }

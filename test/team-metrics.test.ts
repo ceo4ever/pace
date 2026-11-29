@@ -3067,3 +3067,31 @@ for (const actor of [undefined, "user", "coordinator"] as const) test(`T05: 병�
   assert.equal(result.team.period.closed, true);
   assert.equal(result.team.period.end, rows[0]!.ts);
 });
+
+test("T05: Codex 팀장 호출 행의 사용량에는 같은 작업 경로의 자식 세션 사용량을 넣지 않는다", async () => {
+  const { recordLeadCall } = await import("../src/project/team-calls.ts");
+  const { collectProjectStats } = await import("../src/project/tokens.ts");
+  const f = fixture(), dir = basename(f.dir);
+  const repo = { root: f.root, mainRoot: f.root, branch: "main", base: "main", inWorktree: false };
+  const ref = { id: "P001", dir, name: "팀 측정 합성", branch: "project/P001", worktree: f.root };
+  const at = (seconds: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, seconds)).toISOString();
+  writeFileSync(join(f.dir, "PROJECT.md"), "# Fixture\n\n| T01 | 검증 | 완료 | |\n");
+  recordMetric(f.dir, { ts: at(0), project: ref.id, cmd: "start", ok: true, msg: "start: codex · launch launched",
+    role: { name: "pace-project-lead", source: "project", definition: ".pace/team/agents/pace-project-lead.md", hash: "a".repeat(64),
+      method: "prompt", model: "codex-fixture", settingsStatus: "arguments", toolsPermissionApplied: false, runtimeObserved: false } });
+  recordMetric(f.dir, { ts: at(10), project: ref.id, cmd: "task", task: "T01", ok: true });
+  recordMetric(f.dir, { ts: at(30), project: ref.id, cmd: "done", task: "T01", ok: true });
+  const codex = join(f.home, ".codex"), sessions = join(codex, "sessions");
+  mkdirSync(sessions, { recursive: true });
+  const rollout = (id: string, source: unknown, input: number, output: number) => writeFileSync(join(sessions, `${id}.jsonl`), [
+    { type: "session_meta", payload: { cwd: f.root, id, source } },
+    { type: "event_msg", timestamp: at(20), payload: { type: "token_count", info: { total_token_usage: { input_tokens: input, output_tokens: output } } } },
+  ].map((line) => JSON.stringify(line)).join("\n") + "\n");
+  rollout("team-lead", "cli", 100, 10);
+  rollout("child", { subagent: { thread_spawn: { parent_thread_id: "team-lead", agent_role: "pace-implementer" } } }, 30, 5);
+  const options = { home: f.home, env: { CODEX_HOME: codex } };
+  const totals = collectProjectStats(repo, ref, options).taskTokens[0]!.tokens.find((entry) => entry.tool === "Codex")!;
+  assert.deepEqual([totals.usage.input, totals.usage.output], [130, 15]);
+  const row = recordLeadCall(repo, ref, "T01", options);
+  assert.deepEqual([row?.tokens.input.value, row?.tokens.output.value], [100, 10]);
+});

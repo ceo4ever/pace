@@ -177,17 +177,35 @@ test("project log: wait intervals union, task scope, unfinished question and mer
   recordMetric(f.dir, { ts: at(50), project: "P001", cmd: "done", task: "T02", ok: true });
   recordMetric(f.dir, { ts: at(60), project: "P001", cmd: "finish", ok: true });
   let s = collectStats(f.repo, f.ref, at(80));
-  assert.equal(s.project.durationMs, 60000); assert.equal(s.project.questionWaitMs, 30000); // [15,30] union + unfinished [45,60]
-  assert.equal(s.project.workMs, 30000); assert.equal(s.project.mergeWaitMs, 20000); assert.equal(s.project.approvalWaitMs, 50000);
+  assert.equal(s.project.durationMs, 60000); assert.equal(s.project.questionWaitMs, 15000); // [15,30] union
+  assert.equal(s.project.pendingQuestionWaitMs, 15000); // unfinished [45,60]
+  assert.equal(s.project.workMs, 45000); assert.equal(s.project.mergeWaitMs, 20000); assert.equal(s.project.approvalWaitMs, 35000);
   assert.equal(s.tasks[0]!.questionWaitMs, 15000); assert.equal(s.tasks[0]!.workMs, 15000);
-  assert.equal(s.tasks[1]!.questionWaitMs, 5000); assert.equal(s.tasks[1]!.workMs, 5000);
+  assert.equal(s.tasks[1]!.questionWaitMs, 0); assert.equal(s.tasks[1]!.pendingQuestionWaitMs, 5000); assert.equal(s.tasks[1]!.workMs, 10000);
   assert.equal(s.contractApprovalWaitMs, null);
-  assert.ok(formatStats(s).includes("| P001 | 1.0분 | 기록 없음 | 0 | events | 0.5분 | 0.8분 |"));
+  assert.ok(formatStats(s).includes("| P001 | 1.0분 | 기록 없음 | 0 | events | 0.8분 | 0.6분 | 0.3분 |"));
   recordMetric(f.dir, { ts: at(70), project: "P001", cmd: "merge", ok: true, data: { approved: 1, commits: 3 } });
   s = collectStats(f.repo, f.ref, at(80)); assert.equal(s.project.mergeWaitMs, 10000);
   const events = readEvents(f.dir); assert.equal(events.filter((e) => e.type === "gate").length, 3);
   assert.equal(events.filter((e) => e.type === "task_done").length, 2);
   assert.equal(s.project.gateFailures, 0);
+});
+test("project log: pending and answered requests use scoped IDs and offset-aware times", () => {
+  const f = fixture();
+  for (const [cmd, ts] of [["start", "2026-11-29T22:55:32.240+09:00"], ["finish", "2026-11-29T23:10:00.000+09:00"], ["merge", "2026-11-29T14:11:30.000Z"]] as const) {
+    assert.ok(recordMetric(f.dir, { cmd, ts, project: "P001", ok: true }));
+  }
+  for (const [type, ts, requestId] of [
+    ["escalation", "2026-11-29T22:58:38.232+09:00", "blocked"],
+    ["question", "2026-11-29T13:59:00.000Z", "pending"],
+    ["answer", "2026-11-29T13:59:39.890Z", "blocked"],
+    ["answer", "2026-11-29T14:07:30.190Z", "unlinked-answer"],
+  ] as const) assert.ok(recordEvent(f.dir, { p: "P001", type, ts, requestId, by: "agent", msg: type }));
+  const s = collectStats(f.repo, f.ref, "2026-11-29T14:12:00.000Z").project;
+  assert.equal(s.questionWaitMs, 61_658);
+  assert.equal(s.pendingQuestionWaitMs, 620_110);
+  assert.equal(s.mergeWaitMs, 90_000);
+  assert.equal(s.approvalWaitMs, 151_658);
 });
 test("project log: rejects secrets, paths, unknown actors/types, nonnumeric data and unstructured reviews", () => {
   const f = fixture(); const base = { p: "P001", type: "note", msg: "safe" };

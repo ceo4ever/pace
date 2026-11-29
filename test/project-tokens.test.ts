@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { collectProjectStats, formatProjectStats } from "../src/project/tokens.ts";
+import { codexChildTurns, codexHomes, collectProjectStats, formatProjectStats } from "../src/project/tokens.ts";
+import { nativeCallId } from "../src/project/agent-calls.ts";
 import type { ProjectRef, Repo } from "../src/project/harness.ts";
 import { recordMetric } from "../src/project/metrics.ts";
 import { tempDir } from "./helpers.ts";
@@ -28,6 +29,24 @@ test("tokens: Claude main/subagent, streaming duplicates, cwd filtering and time
   assert.equal(tool(stats, "Claude Code").usage.output, 13);
   assert.deepEqual(tool(stats, "Claude Code", 0).usage, { input: 20, cachedInput: 40, cacheCreationInput: 60, output: 12, reasoningOutput: 0, tool: 0 });
   assert.equal(tool(stats, "Claude Code", 1).status, "missing");
+});
+test("tokens: Claude lead excludes only separate sessions identified by PACE's saved metadata", () => {
+  const f = fixture();
+  const project = join(f.home, ".claude", "projects", f.root.replace(/[^a-zA-Z0-9]/g, "-"));
+  const paceHome = join(f.home, "test-pace-home");
+  const receipt = (id: string, cwd: string) => write(join(paceHome, "agent-sessions", `claude-${id}.json`),
+    JSON.stringify({ agent: "claude", cwd, access: "read-only" }));
+  const sample = (sessionId: string, output_tokens: number) => ({
+    cwd: f.root, sessionId, entrypoint: "sdk-cli", timestamp: at(20), message: { id: sessionId, usage: { output_tokens } },
+  });
+  receipt("pace-call", f.root);
+  receipt("other-cwd", f.home);
+  write(join(project, "copied-history.jsonl"), jsonl([sample("pace-call", 100)]));
+  write(join(project, "other-cwd.jsonl"), jsonl([sample("other-cwd", 10)]));
+  write(join(project, "lead.jsonl"), jsonl([sample("lead", 3)]));
+  assert.equal(tool(f.collect(), "Claude Code", 0).usage.output, 113);
+  const lead = collectProjectStats(f.repo, f.ref, { home: f.home, env: { PACE_HOME: paceHome }, now: at(70), leadOnly: true });
+  assert.equal(tool(lead, "Claude Code", 0).usage.output, 13);
 });
 test("tokens: Codex final cumulative subtraction, decreases never restart billing, session dedup and other cwd", () => {
   const f = fixture();
@@ -87,6 +106,8 @@ test("tokens: damaged cumulative sample never resets the baseline", () => {
 
 test("tokens: Gemini project symlink is not followed and FIFO marker does not block", () => {
   const f = fixture(); const outside = tempDir();
+  // The subprocess timeout measures history reads. Use a recorded merge to avoid a Git fallback.
+  assert.ok(recordMetric(f.dir, { ts: at(70), project: "P001", cmd: "merge", ok: true }));
   write(join(outside, ".project_root"), f.root);
   write(join(outside, "chats", "session-one.json"), JSON.stringify({ sessionId: "outside", messages: [{ id: "m", timestamp: at(20), tokens: { input: 999, output: 1 } }] }));
   const tmp = join(f.home, ".gemini", "tmp"); mkdirSync(tmp, { recursive: true }); symlinkSync(outside, join(tmp, "linked"));
@@ -160,4 +181,54 @@ test("tokens: coordinator includes merge wait but stops at merge", () => {
     ...[5, 62, 68].map((n) => ({ type: "event_msg", timestamp: at(n), payload: { type: "token_count", info: { total_token_usage: { input_tokens: n, output_tokens: n } } } })),
   ]));
   assert.equal(f.collect().coordinatorTokens.find(t => t.tool === "Codex")!.usage.output, 62);
+});
+
+test("tokens: Codex native short calls reconcile after done by child turn, with per-turn deltas and separate lead usage", () => {
+  const f = fixture();
+  const root = join(f.home, ".codex");
+  const child = join(root, "sessions", "child.jsonl");
+  const parent = { type: "session_meta", payload: { cwd: f.root, id: "parent", source: "cli" } };
+  const childMeta = { type: "session_meta", payload: { cwd: f.root, id: "child",
+    source: { subagent: { thread_spawn: { parent_thread_id: "parent", agent_role: "pace-implementer" } } } } };
+  const event = (time: number, payload: object) => ({ type: "event_msg", timestamp: at(time), payload });
+  const token = (time: number, input: number, output: number) => event(time, { type: "token_count",
+    info: { total_token_usage: { input_tokens: input, output_tokens: output, total_tokens: input + output } } });
+  const start = (time: number, turn_id: string) => event(time, { type: "task_started", turn_id,
+    turn_attribution: { parent_turn_id: "parent-turn" } });
+  const end = (time: number, turn_id: string, duration_ms: number) => event(time, { type: "task_complete", turn_id,
+    duration_ms, last_agent_message: "PRIVATE_RESPONSE" });
+  write(join(root, "sessions", "parent.jsonl"), jsonl([parent, token(22, 100, 10)]));
+  const early = [childMeta, parent, start(18, "short"), token(18, 30, 5), end(19, "short", 800), start(29, "late")];
+  write(child, jsonl(early));
+  const roots = codexHomes(f.home, { CODEX_HOME: root });
+  const filter = { parentId: "parent", transcriptPath: child };
+  const initial = codexChildTurns(roots, f.root, filter);
+  const directoryAlias = join(f.home, "session-alias");
+  symlinkSync(dirname(child), directoryAlias, "junction");
+  assert.deepEqual(codexChildTurns(roots, f.root, { ...filter, transcriptPath: join(directoryAlias, "child.jsonl") }), initial);
+  assert.equal(initial[0]!.status, "completed");
+  assert.equal(initial[1]!.status, "unknown");
+  assert.equal(initial[1]!.at, at(29));
+  const partial = [...early, token(31, 80, 9)];
+  write(child, jsonl(partial));
+  assert.deepEqual(codexChildTurns(roots, f.root, filter)[1]!.tokens, { input: null, output: null, total: null });
+  const complete = [...partial, token(32, 115, 15), end(32, "late", 2_800)];
+  write(child, jsonl(complete));
+  write(join(root, "archived_sessions", "short-copy.jsonl"), jsonl(early));
+  const turns = codexChildTurns(roots, f.root);
+  assert.equal(turns.length, 2);
+  assert.equal(turns[1]!.id, initial[1]!.id);
+  assert.equal(turns[1]!.id, nativeCallId("codex", "parent", "child", "late"));
+  assert.equal(turns[1]!.parentTurnId, "parent-turn");
+  assert.equal(turns[1]!.status, "completed");
+  assert.equal(turns[1]!.durationMs, 2_800);
+  assert.deepEqual(turns[1]!.tokens, { input: 85, output: 10, total: 95 });
+  assert.equal(codexChildTurns(roots, f.root, { agentId: "child", since: at(25) }).length, 1);
+  assert.equal(codexChildTurns(roots, f.root, { parentId: "unrelated" }).length, 0);
+  assert.equal(codexChildTurns(roots, "/elsewhere").length, 0);
+  assert.ok(!JSON.stringify(turns).includes("PRIVATE_RESPONSE"));
+  assert.equal(tool(f.collect(), "Codex", 0).usage.input, 130);
+  const lead = collectProjectStats(f.repo, f.ref, { home: f.home, env: {}, now: at(70), leadOnly: true });
+  assert.equal(tool(lead, "Codex", 0).usage.input, 100);
+  assert.equal(tool(lead, "Codex", 0).usage.output, 10);
 });

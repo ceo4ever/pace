@@ -6,7 +6,9 @@ import { mkdirSync, writeFileSync, readFileSync, lstatSync, symlinkSync, renameS
 import { join } from "node:path";
 import { collectDashboard, collectInsights, formatDashboard, refreshProjectMetrics, replaceMetricsSection, metricsSummaryIssues } from "../src/project/metrics-report.ts";
 import { recordMetric } from "../src/project/metrics.ts";
+import { recordAgentCall, unknownCallValue } from "../src/project/agent-calls.ts";
 import type { ProjectRef, Repo } from "../src/project/harness.ts";
+import { createTeamMember } from "../src/team/store.ts";
 import { tempDir } from "./helpers.ts";
 function fixture() {
   const root = tempDir(); const dir = join(root, "projects", "P001_261024_test"); mkdirSync(dir, { recursive: true });
@@ -144,4 +146,63 @@ test("metrics report: generated metrics symlink is rejected without replacing it
   writeFileSync(join(f.dir,"PROJECT-CLOSE.md"),"# close"); symlinkSync(outside,join(f.dir,"METRICS.md"));
   assert.throws(()=>refreshProjectMetrics(f.repo,f.ref,{home:tempDir(),env:{}}),/一般|일반 파일/);
   assert.equal(readFileSync(outside,"utf8"),"PRIVATE"); assert.ok(lstatSync(join(f.dir,"METRICS.md")).isSymbolicLink());
+});
+
+test("metrics report: measured native activity removes the unused candidate without confirming role totals", () => {
+  const f = fixture();
+  const at = "2026-11-29T09:11:40.756Z";
+  const now = "2026-11-29T12:00:00Z";
+  const names = ["pace-implementer", "pace-label-only", "pace-outside", "pace-manual"];
+  for (const name of names) createTeamMember(f.root, name, "maker");
+  writeFileSync(join(f.dir, "PROJECT.md"), "# P001\n- 팀 측정: v1\n- 상태: 진행\n");
+  assert.ok(recordMetric(f.dir, { ts: "2026-11-29T09:00:00Z", project: f.ref.id, cmd: "start", ok: true }));
+  const unknown = unknownCallValue;
+  const measured = { value: 42, source: "tool" };
+  const target = { root: f.root, directory: `projects/${f.ref.dir}`, task: null };
+  for (const [index, agent] of names.entries()) {
+    recordAgentCall(target, {
+      version: 1, id: String(index).repeat(32), at: index === 2 ? "2026-11-29T08:59:00Z" : at, task: null,
+      agent, engine: "claude", route: index === 3 ? "manual" : "native", status: "unknown",
+      reason: null, replacement_reason: null, ref: null, model: { requested: unknown, actual: unknown },
+      effort: { requested: unknown, actual: unknown }, duration_ms: index === 1 ? unknown : measured,
+      tokens: { input: unknown, output: unknown, total: unknown },
+    });
+  }
+  const stats = collectDashboard(f.repo, f.ref, { home: tempDir(), env: {}, now });
+  assert.equal(stats.agentCalls?.state === "recorded" && stats.agentCalls.attempts, 4);
+  assert.deepEqual(stats.team?.unusedRoleCandidates.map(({ role }) => role), names.slice(1).sort());
+  assert.deepEqual(stats.team?.roles.find(({ name }) => name === names[0]), {
+    name: names[0], source: "unconfirmed", workMs: null, outputTokens: [], refs: [],
+  });
+  assert.match(formatDashboard(stats), /병합 승인 대기 시작 전/);
+});
+
+test("metrics report: recorded notice categories and disjoint wait display", () => {
+  const f = fixture();
+  const at = (minute: number) => new Date(Date.UTC(2026, 10, 29, 9, minute)).toISOString();
+  const clock = (cmd: "start" | "finish" | "merge", minute: number, data?: Record<string, number>) =>
+    assert.ok(recordMetric(f.dir, { ts: at(minute), project: f.ref.id, cmd, ok: true, data }));
+  const event = (type: "question" | "answer", minute: number, requestId: string) =>
+    assert.ok(recordEvent(f.dir, { ts: at(minute), p: f.ref.id, type, by: "agent", msg: type, requestId }));
+  clock("start", 0);
+  event("question", 1, "first");
+  event("question", 2, "second");
+  event("answer", 3, "first");
+  event("answer", 4, "second");
+  event("question", 5, "pending");
+  assert.ok(recordMetric(f.dir, { ts: at(6), project: f.ref.id, cmd: "check", ok: false, data: { notices: 2, notice_contract: 1, notice_state: 1 } }));
+  assert.ok(recordMetric(f.dir, { ts: at(7), project: f.ref.id, cmd: "check", ok: true, data: { notices: 3, notice_command: 1 } }));
+  clock("finish", 8, { candidate_checked: 1, notice_contract: 2, notices: 2 });
+  clock("merge", 10);
+  const stats = refreshProjectMetrics(f.repo, f.ref, { home: tempDir(), env: {}, now: at(11) });
+  assert.deepEqual(stats.gateNotices, { total: 4, byCategory: { contract: 3, state: 1 } });
+  assert.equal(stats.project.questionWaitMs, 180_000);
+  assert.equal(stats.project.pendingQuestionWaitMs, 180_000);
+  assert.equal(stats.project.mergeWaitMs, 120_000);
+  const dashboard = formatDashboard(stats);
+  assert.match(dashboard, /프로젝트 질의 대기 3\.0분 · 병합 승인 대기 2\.0분/);
+  assert.match(dashboard, /사건에 기록된 게이트 알림 4건 \(contract 3건 · state 1건\)/);
+  const document = readFileSync(join(f.dir, "METRICS.md"), "utf8");
+  assert.match(document, /사건에 기록된 게이트 알림 4건 \(contract 3건 · state 1건\)/);
+  assert.match(document, /답변 기록이 없는 질의의 추가 대기 가능 구간 3\.0분/);
 });
