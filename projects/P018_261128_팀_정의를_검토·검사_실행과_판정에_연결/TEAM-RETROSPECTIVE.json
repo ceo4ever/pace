@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "metricRef": "METRICS.md",
+  "unusedRoles": [
+    { "role": "pace-implementer", "coverage": "unconfirmed", "refs": [] },
+    { "role": "pace-reviewer", "coverage": "unconfirmed", "refs": [] },
+    { "role": "pace-tester", "coverage": "unconfirmed", "refs": [] }
+  ],
+  "recurringFindings": [
+    { "code": "gate-contract", "count": 3, "coverage": "reported", "refs": ["evidence/retrospective-receipt.json"] },
+    { "code": "review-blocking", "count": 52, "coverage": "reported", "refs": ["evidence/retrospective-receipt.json"] },
+    { "code": "review-should-fix", "count": 13, "coverage": "reported", "refs": ["evidence/retrospective-receipt.json"] },
+    { "code": "review-tester-fail", "count": 11, "coverage": "reported", "refs": ["evidence/retrospective-receipt.json"] }
+  ],
+  "definitionChanges": [
+    { "role": "pace-reviewer", "changeRef": "evidence/definition-change-receipt.json", "reasonRef": "evidence/definition-change-reason-receipt.json" }
+  ]
+}

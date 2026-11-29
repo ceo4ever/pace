@@ -153,3 +153,7 @@
 {"ts":"2026-11-29T05:15:51.204Z","p":"P018","t":"T03","type":"gate","by":"cli","msg":"check","ok":true,"data":{"check":1}}
 {"ts":"2026-11-29T05:15:55.404Z","p":"P018","t":"T03","type":"gate","by":"cli","msg":"done","ok":true,"data":{"done":1}}
 {"ts":"2026-11-29T05:15:55.404Z","p":"P018","t":"T03","type":"task_done","by":"cli","msg":"done","ok":true}
+{"ts":"2026-11-29T05:20:10.080Z","p":"P018","type":"review","by":"agent","msg":"finish 전 보안 판단 검사 1회차 reviewer fail blocking 3 should_fix 0 — 실행 cwd와 대상 체크아웃 불일치, 미커밋 팀 정의 비밀 후보 전송, 검사자 호출 --write 작업본 쓰기. 수정 전 허브 반환","ref":"evidence/security-review.md","data":{"blocking":3,"should_fix":0,"tester":0,"reviewer":1,"pass":0,"fail":1}}
+{"ts":"2026-11-29T05:20:32.135Z","p":"P018","type":"question","by":"agent","msg":"보안 판단 검사 blocking 3 반환(msg_4144a1d0710e): B3 문서 수정 추천, B1 기존 issue 수용, B2 should_fix — 선택지 4개"}
+{"ts":"2026-11-29T05:21:21.474Z","p":"P018","type":"answer","by":"coordinator","msg":"허브 회신 msg_f33708e18782: 보안 B3은 지금 문서 수정, B1·B2는 owner 결정 대기 — 그동안 B1·B2 수정·보안 검사 재실행·finish 보류"}
+{"ts":"2026-11-29T05:21:21.664Z","p":"P018","type":"decision","by":"agent","msg":"owner 위임 허브 결정: 보안 B3 — tester 1단계는 항상 --write 없이, 2단계만 --write로 부르고 시작·끝 작업본 diff 해시를 보고에 남긴다(tester.md·task-steps, 코드 0). B1·B2는 owner 결정 사항","src":"main 판단"}
