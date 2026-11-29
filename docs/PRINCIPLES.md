@@ -61,13 +61,15 @@ These are the hub PM's current answers to "how". Each one is a hypothesis. The h
 | Place | What tools do |
 |---|---|
 | Inside a worktree | Help only: numbering, folders, worktrees, records. Nothing blocks |
-| Door into main | Full test pass, secret scan, security check, the one independent review, merge preview |
+| Door into main | Block unless these pass: full test (once, before main is brought in), secret scan, security check. Show the merge preview |
 
 The full test sits at the door because main is shared by other projects and by the installed copy; a broken main spreads damage outside the project.
 
+The one independent review is the hub PM's step, not a tool block: the hub runs it before merging and records what it decided on each finding.
+
 ### Stopping endless loops
 
-Time and money cannot be undone, so they are outside "learn from mistakes". Each task has a time and cost limit. When a task reaches it, the PM stops, picks one of three, and records the choice: finish with the limits written down, cut the scope, or call the troubleshooter.
+Time and money cannot be undone, so they are outside "learn from mistakes". Each task has a cost limit, stated in a unit the project records already measure. No tool enforces it; the PM watches it. When a task reaches it, the PM stops, picks one of three, and records the choice: finish with the limits written down, cut the scope, or call the troubleshooter.
 
 ### Learning loop
 
@@ -82,7 +84,7 @@ An agent remembers nothing after a session ends. Learning means writing somethin
 
 ### Current state
 
-As of 2026-11-29 the tools and instructions are larger than these principles. Inside a worktree they check process and format (review pass before implementation, permitted-file lists, review-round budgets, document format), and the instruction documents exceed 1,100 lines. The first task of P018 added 4,452 lines for about 400 lines of code and tests.
+As of 2026-11-29 the tools and instructions are larger than these principles. Inside a worktree they check process and format (review pass before implementation, permitted-file lists, review-round budgets, document format), and the instruction documents exceed 1,100 lines. The door does not yet run the full test: it runs at task completion, and the door runs only the type check. The first task of P018 added 4,452 lines for about 400 lines of code and tests.
 
 Migration order:
 
