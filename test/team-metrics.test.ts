@@ -1,9 +1,12 @@
 import { reviewHash } from "../src/project/pre-review.ts";
 import { recordMetric } from "../src/project/metrics.ts";
+import { generateDashboard } from "../src/project/dashboard.ts";
+import { rebuildBrainIndex } from "../src/project/brain.ts";
+import { rebuildMemoryIndex } from "../src/memory/memory.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { inputHash, InputSnapshot } from "../src/core/input-snapshot.ts";
@@ -131,7 +134,7 @@ test("source CLI stats→METRICS→회고→finish를 metadata만으로 완주�
   const review = "reviewer fail blocking 3 should_fix 0";
   recordEvent(f.dir, { ts: new Date().toISOString(), p: "P001", type: "review", by: "agent", msg: review, data: reviewMessageData(review) });
   assert.equal(f.git("add", "-A").status, 0); assert.equal(f.git("commit", "-qm", "synthetic-metrics-flow").status, 0);
-  const held = f.run("project", "finish", "P001"); assert.equal(held.status, 1, held.stdout + held.stderr); assert.match(held.stdout + held.stderr, /미사용 검토 후보|반복 지적/);
+  const held = f.run("project", "finish", "P001"); assert.equal(held.status, 0, held.stdout + held.stderr); assert.match(held.stdout + held.stderr, /알림[\s\S]*(미사용 검토 후보|반복 지적)/);
   writeFileSync(join(f.dir, "TEAM-RETROSPECTIVE.json"), JSON.stringify({ version: 1, metricRef: "METRICS.md", unusedRoles: [{ role: "unused", coverage: "unconfirmed", refs: [] }], recurringFindings: [{ code: "review-blocking", count: 3, coverage: "reported", refs: ["proof.json"] }], definitionChanges: [], noChangesReasonRef: "proof.json" }));
   assert.equal(f.git("add", "-A").status, 0); assert.equal(f.git("commit", "-qm", "synthetic-retro-coverage").status, 0);
   const finished = f.run("project", "finish", "P001"); assert.equal(finished.status, 0, finished.stdout + finished.stderr);
@@ -158,8 +161,10 @@ test("역할 선언은 실제 시간/출력이나 미사용 증명이 아니며 
   assert.match(rendered.stdout, /maker: 작업 ms 123 · 출력 Codex 42/);
 });
 
-function mergeFixture(check: string | null = "true", security = "true", measurement = true) {
-  const f = fixture(check, security); const started = f.run("project", "start", "P001", "--agent", "codex", "--no-launch"); assert.equal(started.status, 0, started.stderr);
+function mergeFixture(check: string | null = "true", security = "true", measurement = true, prepare?: (f: ReturnType<typeof fixture>) => void) {
+  const f = fixture(check, security);
+  prepare?.(f);
+  const started = f.run("project", "start", "P001", "--agent", "codex", "--no-launch"); assert.equal(started.status, 0, started.stderr);
   const worktree = f.git("worktree", "list", "--porcelain").stdout.split("\n").filter((s) => s.startsWith("worktree ")).map((s) => s.slice(9)).find((s) => s !== f.root)!;
   const run = (...args: string[]) => runPace(args, { cwd: worktree, home: f.home });
   const dir = join(worktree, "projects", f.dir.split("/").at(-1)!); receipt(dir);
@@ -303,8 +308,8 @@ test("필수 역할 표지는 finish와 merge에서 비참여를 기록하고 �
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0);
   assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-required-role-policies").status, 0);
   const held = run("project", "finish", "P001");
-  assert.notEqual(held.status, 0);
-  assert.match(held.stdout + held.stderr, /알려진 미사용 검토 후보/);
+  assert.equal(held.status, 0, held.stdout + held.stderr);
+  assert.match(held.stdout + held.stderr, /알림[\s\S]*알려진 미사용 검토 후보/);
   const retro = join(dir, "TEAM-RETROSPECTIVE.json");
   const value = JSON.parse(readFileSync(retro, "utf8"));
   value.unusedRoles = [{ role: "regular-worker", coverage: "unconfirmed", refs: [] }];
@@ -343,7 +348,9 @@ test("필수 역할 표지와 별도 호출 자료는 미채택 프로젝트에 
   assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-call-metadata").status, 0);
   const finish = run("project", "finish", "P001");
   assert.equal(finish.status, 0, finish.stdout + finish.stderr);
-  assert.ok(!readdirSync(dir).includes("TEAM-FINISH.json"));
+  const seal = JSON.parse(readFileSync(join(dir, "TEAM-FINISH.json"), "utf8"));
+  assert.equal(seal.checkedParent, f.git("-C", worktree, "rev-parse", "HEAD^").stdout.trim());
+  assert.equal(seal.checkStatus, "passed");
 
   assert.equal(recordEvent(dir, { ts, p: "P001", type: "question", by: "agent", to: "owner", requestId: "actual-question", msg: "합성 소통 사건" }), true);
   const summary = JSON.parse(run("project", "stats", "P001", "--json").stdout).team;
@@ -524,7 +531,7 @@ test("R27 불완전한 리뷰 로그는 TASK-CLOSE의 반복 지적을 지우지
   assert.equal(stats.improvements.find((i: { code: string }) => i.code === "blocking")?.count, 2); assert.equal(stats.team.quality.blockingLogged, null);
   assert.ok(stats.improvements.some((i: { code: string }) => i.code === "리뷰 기록 수치 미확인"));
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0); assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-incomplete-review").status, 0);
-  const held = run("project", "finish", "P001"); assert.notEqual(held.status, 0); assert.match(held.stdout + held.stderr, /반복 지적/);
+  const held = run("project", "finish", "P001"); assert.equal(held.status, 0, held.stdout + held.stderr); assert.match(held.stdout + held.stderr, /알림[\s\S]*반복 지적/);
   const retroPath = join(dir, "TEAM-RETROSPECTIVE.json"), retro = JSON.parse(readFileSync(retroPath, "utf8")); retro.recurringFindings = [{ code: "review-blocking", count: 2, coverage: "reported", refs: ["proof.json"] }]; writeFileSync(retroPath, JSON.stringify(retro));
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0); assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-known-fallback").status, 0);
   const finished = run("project", "finish", "P001"); assert.equal(finished.status, 0, finished.stdout + finished.stderr);
@@ -574,7 +581,7 @@ test("R27 finish와 Git merge는 동일한 채택 판정을 쓰며 review의 버
   writeFileSync(log, readFileSync(log, "utf8") + JSON.stringify(legacyRow) + "\n");
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0); assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-non-start-version").status, 0);
   assert.equal(JSON.parse(run("project", "stats", "P001", "--json").stdout).team, undefined);
-  const finish = run("project", "finish", "P001"); assert.equal(finish.status, 0, finish.stdout + finish.stderr); assert.ok(!readdirSync(dir).includes("TEAM-FINISH.json"));
+  const finish = run("project", "finish", "P001"); assert.equal(finish.status, 0, finish.stdout + finish.stderr); assert.ok(readdirSync(dir).includes("TEAM-FINISH.json"));
   const preview = f.run("project", "merge", "P001"); assert.equal(preview.status, 0, preview.stdout + preview.stderr);
   const merged = f.run("project", "merge", "P001", "--yes"); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
 });
@@ -616,13 +623,15 @@ for (const change of ["new-role", "new-input", "new-task-close", "new-review-led
   const log = readFileSync(join(dir, "log.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)), own = log.find((e) => e.ok && e.data?.finish === 1);
   assert.ok(own); assert.ok(log.some((e) => !e.ok && e.data?.finish === 1 && e.src === own.src));
 });
-test("R24 팀 없는 기존 프로젝트의 동명 심볼릭 링크는 finish와 merge를 막지 않는다", () => {
+test("R24 비팀 마감도 기존 동명 심볼릭 링크를 보존하고 병합 대상으로 만들지 않는다", () => {
   const { f, worktree, run, dir } = mergeFixture("true", "true", false);
   symlinkSync("proof.json", join(dir, "TEAM-FINISH.json"));
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0); assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-legacy-link").status, 0);
-  const finish = run("project", "finish", "P001"); assert.equal(finish.status, 0, finish.stdout + finish.stderr);
-  const preview = f.run("project", "merge", "P001"); assert.equal(preview.status, 0, preview.stdout + preview.stderr);
-  const merge = f.run("project", "merge", "P001", "--yes"); assert.equal(merge.status, 0, merge.stdout + merge.stderr);
+  const finish = run("project", "finish", "P001");
+  assert.notEqual(finish.status, 0, finish.stdout + finish.stderr);
+  assert.match(finish.stdout + finish.stderr, /단일 링크 일반 파일/);
+  assert.equal(f.git("-C", worktree, "ls-files", "-s", "--", join(dir, "TEAM-FINISH.json")).stdout.split(" ")[0], "120000");
+  assert.notEqual(f.run("project", "merge", "P001").status, 0);
 });
 
 import { assertTeamFinishInputs, checkedTeamTarget, writeTeamFinish } from "../src/project/team-finish.ts";
@@ -1289,7 +1298,7 @@ test("R28 완전한 리뷰0도 과거 TASK-CLOSE 반복 지적을 지우지 않�
   const result = run("project", "stats", "P001", "--json"); assert.equal(result.status, 0, result.stderr); const stats = JSON.parse(result.stdout), review = stats.reviews.find((r: { task: string }) => r.task === "T99");
   assert.equal(review.blocking, 2); assert.equal(review.sources.taskClose.blocking, 2); assert.equal(review.sources.eventLog.blocking, 2); assert.equal(review.sources.relation, "overlap-unconfirmed-lower-bound"); assert.equal(stats.improvements.find((i: { code: string }) => i.code === "blocking").count, 2);
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0); assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-review-sources").status, 0);
-  const held = run("project", "finish", "P001"); assert.notEqual(held.status, 0); assert.match(held.stdout + held.stderr, /반복 지적/);
+  const held = run("project", "finish", "P001"); assert.equal(held.status, 0, held.stdout + held.stderr); assert.match(held.stdout + held.stderr, /알림[\s\S]*반복 지적/);
   const path = join(dir, "TEAM-RETROSPECTIVE.json"), retro = JSON.parse(readFileSync(path, "utf8")); retro.recurringFindings = [{ code: "review-blocking", count: 2, coverage: "reported", refs: ["proof.json"] }]; writeFileSync(path, JSON.stringify(retro));
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0); assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-preserve-history").status, 0);
   const finished = run("project", "finish", "P001"); assert.equal(finished.status, 0, finished.stdout + finished.stderr);
@@ -1483,7 +1492,7 @@ test("R34 이전 미지원 표지 버전은 현재 미채택 프로젝트의 마
   const legacy = run("project", "stats", "P001", "--json");
   assert.equal(legacy.status, 0, legacy.stderr); assert.equal(Object.hasOwn(JSON.parse(legacy.stdout), "team"), false);
   const finished = run("project", "finish", "P001");
-  assert.equal(finished.status, 0, finished.stdout + finished.stderr); assert.ok(!readdirSync(dir).includes("TEAM-FINISH.json"));
+  assert.equal(finished.status, 0, finished.stdout + finished.stderr); assert.ok(readdirSync(dir).includes("TEAM-FINISH.json"));
   const plan = f.run("project", "merge", "P001");
   assert.equal(plan.status, 0, plan.stdout + plan.stderr);
 });
@@ -1635,7 +1644,7 @@ test("R40 목록 설명과 빈 줄 뒤의 제목을 실제 본문으로 오인�
   }
   const beforeFinish = readFileSync(path, "utf8");
   const held = run("project", "finish", "P001");
-  assert.notEqual(held.status, 0); assert.match(held.stderr + held.stdout, /팀 측정\/회고 입력.*finish 보류/);
+  assert.notEqual(held.status, 0); assert.match(held.stderr + held.stdout, /finish 보류[\s\S]*팀 측정 머리의 제목은 열0에 쓴다/);
   assert.equal(readFileSync(path, "utf8"), beforeFinish);
 
   for (const list of ["- 설명\n  ```md\n  묶인 예시", "- 설명\n  <textarea>\n  묶인 예시", "- 설명\n---"]) {
@@ -1742,7 +1751,7 @@ test("R81 비팀 보안 검사의 정상 산출물은 기존 목차 커밋으로
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(f.git("-C", worktree, "log", "-1", "--format=%s", "HEAD^").stdout, /목차 갱신/);
   assert.equal(f.git("-C", worktree, "show", `HEAD^:${rel}`).stdout, "Synthetic security result.\n");
-  assert.ok(!readdirSync(dir).includes("TEAM-FINISH.json"));
+  assert.ok(readdirSync(dir).includes("TEAM-FINISH.json"));
 });
 
 for (const sourceInProject of [false, true]) test(`R83 비팀 보안 검사의 이름 변경은 출발 경로도 검사한다 (프로젝트 원본=${sourceInProject})`, () => {
@@ -2135,7 +2144,7 @@ test("R42 목록 안 HTML과 코드 예시는 실제 다음 절의 팀 표를 �
   writeFileSync(path, original.replace("## 회고\n\n", "## 회고\n\n1. 예시\n   <textarea>\n## 참고\n</textarea>\n\n"));
   reviewed("synthetic-invalid-retrospective-boundary", path);
   const held = run("project", "finish", "P001");
-  assert.notEqual(held.status, 0); assert.match(held.stdout + held.stderr, /회고에 팀 행/);
+  assert.equal(held.status, 0, held.stdout + held.stderr); assert.match(held.stdout + held.stderr, /알림[\s\S]*회고에 팀 행/);
   writeFileSync(path, original);
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0);
   assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-retrospective-boundary").status, 0);
@@ -2150,7 +2159,7 @@ test("R42 표준 반복 지적은 현재 집계와 서로 대조하고 별도 �
   writeFileSync(path, JSON.stringify({ ...input, recurringFindings: [reported("review-blocking"), reported("review-field-observation")] }));
   reviewed("synthetic-unmatched-finding", path);
   const held = run("project", "finish", "P001");
-  assert.notEqual(held.status, 0); assert.match(held.stdout + held.stderr, /반복 지적이 현재 지표 후보와 불일치/);
+  assert.equal(held.status, 0, held.stdout + held.stderr); assert.match(held.stdout + held.stderr, /알림[\s\S]*반복 지적이 현재 지표 후보와 불일치/);
   const review = "reviewer fail blocking 2 should_fix 0";
   recordEvent(dir, { p: "P001", ts: new Date().toISOString(), type: "review", by: "agent", msg: review, data: reviewMessageData(review) });
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0);
@@ -2176,7 +2185,7 @@ test("R43 최상위 코드와 HTML 안의 목록 예시는 블록이나 회고 �
   writeFileSync(path, original.slice(0, start) + block("~~~md", "~~~") + original.slice(end));
   reviewed("synthetic-opaque-invalid-retrospective", path);
   const held = run("project", "finish", "P001");
-  assert.notEqual(held.status, 0); assert.match(held.stdout + held.stderr, /회고에 팀 행/);
+  assert.equal(held.status, 0, held.stdout + held.stderr); assert.match(held.stdout + held.stderr, /알림[\s\S]*회고에 팀 행/);
   writeFileSync(path, original);
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0);
   assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-opaque-retrospective").status, 0);
@@ -2741,7 +2750,9 @@ test("R68 다른 프로젝트의 팀 시작 행은 현재 비팀 프로젝트의
   assert.equal(JSON.parse(stats.stdout).team, undefined);
   const finished = run("project", "finish", "P001");
   assert.equal(finished.status, 0, finished.stdout + finished.stderr);
-  assert.ok(!readdirSync(dir).includes("TEAM-FINISH.json"));
+  const seal = JSON.parse(readFileSync(join(dir, "TEAM-FINISH.json"), "utf8"));
+  assert.equal(seal.checkedParent, f.git("-C", worktree, "rev-parse", "HEAD^").stdout.trim());
+  assert.equal(seal.checkStatus, "passed");
   const preview = f.run("project", "merge", "P001");
   assert.equal(preview.status, 0, preview.stdout + preview.stderr);
   assert.equal(f.git("-C", worktree, "show", `HEAD:projects/${dir.split("/").at(-1)}/log.jsonl`).stdout.includes('"p":"P002"'), true);
@@ -2847,4 +2858,212 @@ test("R71 조회와 마감에서 과거 로그의 안전한 상대 경로 표기
       for (const ref of refs) assert.ok(logRefs.includes(ref), ref);
     }
   }
+});
+
+test("T04: 팀과 비팀 모두 결합 후보에서 전체 검사 한 번, 다음 main에서는 기계 검사만 실행한다", () => {
+  for (const adopted of [false, true]) {
+    const dataPath = "backlogs/dashboard/data.js";
+    const memoryPath = ".pace/memory/INDEX.md", brainPath = ".pace/brain/index.md";
+    const write = (root: string, file: string, content: string) => {
+      const path = join(root, file);
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, content);
+      return path;
+    };
+    const sources = (root: string, side: string) => [
+      write(root, `.pace/memory/${side}.md`, `---\ntype: rule\nname: ${side}\n---\n${side}\n`),
+      write(root, `.pace/brain/pages/concept/${side}.md`, `---\ntitle: ${side}\nsummary: ${side}\n---\n${side}\n`),
+      write(root, `backlogs/${side}.md`, side),
+    ];
+    const rebuild = (root: string) => {
+      rebuildMemoryIndex(join(root, ".pace/memory"), "project");
+      rebuildBrainIndex(root);
+      assert.ok(generateDashboard(root, true));
+      return [memoryPath, brainPath, dataPath].map((path) => join(root, path));
+    };
+    const { f, dir, worktree, reviewed } = mergeFixture("node full.mjs", "true", adopted, adopted ? (fixture) => {
+      write(fixture.root, "backlogs/README.html", "<html>Fixture</html>");
+      write(fixture.root, dataPath, "");
+      write(fixture.root, ".pace/brain/SCHEMA.md", "# Fixture schema");
+      assert.equal(fixture.git("add", "backlogs", ".pace").status, 0);
+      assert.equal(fixture.git("add", ...sources(fixture.root, "initial")).status, 0);
+      assert.equal(fixture.git("add", ...rebuild(fixture.root)).status, 0);
+      assert.equal(fixture.git("commit", "-qm", "공유 생성물 설치").status, 0);
+    } : undefined);
+    const run = (...args: string[]) => runPace(args, { cwd: worktree, home: f.home, timeout: 60_000 });
+    const runMain = (...args: string[]) => runPace(args, { cwd: f.root, home: f.home, timeout: 60_000 });
+    const observe = (file: string) => `import { appendFileSync, existsSync } from "node:fs";
+      import { execFileSync } from "node:child_process";
+      appendFileSync(${JSON.stringify(join(f.home, file))}, JSON.stringify([process.cwd(), execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim()]) + "\\n");`;
+    const source = (name: string, text: string) => { writeFileSync(join(worktree, name), text); return join(worktree, name); };
+    const pauseMachine = join(f.home, "pause-machine");
+    reviewed("검사 코드", source("full.mjs", observe("full.log") + 'if (!existsSync("base-first")) process.exitCode = 1;'),
+      source("machine.mjs", observe("machine.log") + `if (existsSync("base-breaks-machine") || existsSync(${JSON.stringify(pauseMachine)})) process.exitCode = 1;`));
+    const main = (...args: string[]) => {
+      const result = f.git(...args);
+      assert.equal(result.status, 0, result.stderr);
+      return result.stdout.trim();
+    };
+    const wt = (...args: string[]) => main("-C", worktree, ...args);
+    const advance = (name: string) => {
+      writeFileSync(join(f.root, name), "synthetic");
+      main("add", name); main("commit", "-qm", name);
+      return main("rev-parse", "HEAD");
+    };
+    const definition = join(f.root, "docs/README.md");
+    writeFileSync(definition, readFileSync(definition, "utf8") + "- 기계 검사: `node machine.mjs`\n");
+    main("add", "docs/README.md"); main("commit", "-qm", "기계 검사 선언");
+    const firstBase = advance("base-first");
+    const draft = join(dir, "draft.md");
+    if (!adopted) reviewed("비팀 초안 기준", write(worktree, `projects/${basename(dir)}/draft.md`, "기준"));
+    if (adopted) {
+      reviewed("프로젝트 원본 추가", ...sources(worktree, "project-side"));
+      reviewed("프로젝트 생성물", ...rebuild(worktree));
+    }
+    // No close report and, for an adopted project, no retrospective receipt.
+    unlinkSync(join(dir, "PROJECT-CLOSE.md"));
+    unlinkSync(join(dir, "TEAM-RETROSPECTIVE.json"));
+    reviewed("마감 형식 누락", join(dir, "PROJECT-CLOSE.md"), join(dir, "TEAM-RETROSPECTIVE.json"));
+    const first = run("project", "finish", "P001");
+    assert.equal(first.status, 0, first.stderr + first.stdout);
+    assert.match(first.stdout, /PROJECT-CLOSE.md가 없다/);
+    if (adopted) assert.match(first.stdout, /알림[\s\S]*팀 회고/);
+    const firstChecked = wt("rev-parse", "HEAD^");
+    wt("merge-base", "--is-ancestor", firstBase, firstChecked);
+    const fullLog = join(f.home, "full.log"), machineLog = join(f.home, "machine.log");
+    const observations = (path: string) => readFileSync(path, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    assert.deepEqual(observations(fullLog), [[worktree, firstChecked]]);
+    assert.throws(() => readFileSync(machineLog), { code: "ENOENT" });
+    const preview = runMain("project", "merge", "P001");
+    assert.equal(preview.status, 0, preview.stderr + preview.stdout);
+    assert.match(preview.stdout, /알림: PROJECT-CLOSE.md가 없다/);
+    const gate = readEvents(dir).findLast((event) => event.data?.finish === 1);
+    assert.ok(gate && gate.ok && gate.data!.notices! > 0);
+    const firstTarget = wt("rev-parse", "HEAD");
+    if (adopted) {
+      main("add", write(f.root, "backlogs/manual-side.md", "manual-side"));
+      main("commit", "-qm", "PM이 직접 반영할 원본");
+      wt("merge", "--no-edit", "main");
+      assert.equal(wt("status", "--porcelain"), `M ${dataPath}`);
+      assert.match(readFileSync(join(worktree, dataPath), "utf8"), /manual-side/);
+
+      main("add", ...sources(f.root, "main-side"));
+      main("add", ...rebuild(f.root));
+      main("commit", "-qm", "main 원본과 생성물");
+      const mainConflict = f.git("merge-tree", "--write-tree", "main", "project/P001");
+      assert.equal(mainConflict.status, 1, mainConflict.stderr + mainConflict.stdout);
+      assert.match(mainConflict.stdout, /CONFLICT.*backlogs\/dashboard\/data\.js/);
+      // A user driver can leave all three conflicts to the finish command.
+      main("config", "merge.pace-dashboard.driver", "false");
+      const conflicts = f.git("-C", worktree, "merge-tree", "--write-tree", "HEAD", "main");
+      assert.equal(conflicts.status, 1, conflicts.stderr + conflicts.stdout);
+      for (const path of [memoryPath, brainPath, dataPath]) assert.ok(conflicts.stdout.includes(`in ${path}`), conflicts.stdout);
+
+      const generated = readFileSync(join(worktree, dataPath), "utf8");
+      const edited = generated + "// 사용자 편집\n";
+      writeFileSync(join(worktree, dataPath), edited);
+      const before = wt("rev-parse", "HEAD");
+      const dirty = run("project", "finish", "P001");
+      assert.notEqual(dirty.status, 0, dirty.stderr + dirty.stdout);
+      assert.equal(wt("rev-parse", "HEAD"), before);
+      assert.equal(readFileSync(join(worktree, dataPath), "utf8"), edited);
+      assert.equal(wt("status", "--porcelain"), `M ${dataPath}`);
+      writeFileSync(join(worktree, dataPath), generated);
+    }
+    const secondBase = advance("base-second");
+    if (!adopted) {
+      writeFileSync(draft, "사용자 초안");
+      const stopped = run("project", "finish", "P001");
+      assert.notEqual(stopped.status, 0, stopped.stderr + stopped.stdout);
+      assert.match(stopped.stdout, /main 반영 전 커밋하지 않은 변경/);
+      assert.equal(readFileSync(draft, "utf8"), "사용자 초안");
+      assert.equal(wt("rev-parse", "HEAD"), firstTarget);
+      writeFileSync(draft, "기준");
+      wt("rebase", "main"); // Also cover a PM's earlier manual rebase.
+    }
+    const secondChecks: string[][] = [];
+    if (adopted) {
+      writeFileSync(pauseMachine, "");
+      const rejected = run("project", "finish", "P001");
+      assert.notEqual(rejected.status, 0, rejected.stderr + rejected.stdout);
+      assert.match(rejected.stdout, /기계 검사 실패/);
+      secondChecks.push([worktree, wt("rev-parse", "HEAD")]);
+      unlinkSync(pauseMachine);
+      reviewed("실패한 기계 검사 기록", join(dir, "log.jsonl"));
+    }
+    const second = run("project", "finish", "P001");
+    assert.equal(second.status, 0, second.stderr + second.stdout);
+    const secondChecked = wt("rev-parse", "HEAD^");
+    wt("merge-base", "--is-ancestor", secondBase, secondChecked);
+    assert.deepEqual(observations(fullLog), [[worktree, firstChecked]]);
+    secondChecks.push([worktree, secondChecked]);
+    assert.deepEqual(observations(machineLog), secondChecks);
+    if (adopted) {
+      for (const path of [memoryPath, brainPath, dataPath]) {
+        const contents = wt("show", `${secondChecked}:${path}`);
+        assert.match(contents, /main-side/);
+        assert.match(contents, /project-side/);
+        assert.doesNotMatch(contents, /<<<<<<<|사용자 편집/);
+      }
+      assert.match(wt("show", `${secondChecked}:${dataPath}`), /manual-side/);
+      assert.equal(main("config", "--get", "merge.pace-dashboard.driver"), "false");
+      const wrong = runMain("project", "merge", "P001", "--yes", "--commit", firstTarget);
+      assert.notEqual(wrong.status, 0, wrong.stderr + wrong.stdout);
+      assert.match(wrong.stderr + wrong.stdout, /승인한 SHA/);
+      assert.equal(main("rev-parse", "HEAD"), secondBase);
+    }
+    const thirdBase = advance("base-breaks-machine");
+    const failed = run("project", "finish", "P001");
+    assert.notEqual(failed.status, 0, failed.stderr + failed.stdout);
+    assert.match(failed.stdout, /기계 검사 실패/);
+    const rejectedHead = wt("rev-parse", "HEAD");
+    wt("merge-base", "--is-ancestor", thirdBase, rejectedHead);
+    assert.deepEqual(observations(fullLog), [[worktree, firstChecked]]);
+    assert.deepEqual(observations(machineLog), [...secondChecks, [worktree, rejectedHead]]);
+    const merge = runMain("project", "merge", "P001", "--yes", ...(adopted ? ["--commit", rejectedHead] : []));
+    assert.notEqual(merge.status, 0, merge.stderr + merge.stdout);
+    assert.equal(main("rev-parse", "HEAD"), thirdBase);
+  }
+});
+
+test("T04: 완료 전 태스크도 검사 후보의 경로 안전을 확인한다", () => {
+  if (process.platform === "win32") return; // Windows can require an additional privilege for symlinks.
+  const { f, dir, worktree, reviewed } = mergeFixture();
+  const run = (...args: string[]) => runPace(args, { cwd: worktree, home: f.home, timeout: 60_000 });
+  const task = run("project", "task", "P001", "경로 검사");
+  assert.equal(task.status, 0, task.stderr + task.stdout);
+  const tasks = join(dir, "tasks");
+  const taskDir = join(tasks, readdirSync(tasks)[0]!);
+  const contract = join(taskDir, "TASK.md");
+  unlinkSync(contract);
+  symlinkSync(join(f.home, "outside-task.md"), contract);
+  reviewed("진행 중 태스크 링크", tasks, join(dir, "PROJECT.md"), join(dir, "log.jsonl"));
+  const finish = run("project", "finish", "P001");
+  assert.notEqual(finish.status, 0, finish.stderr + finish.stdout);
+  assert.match(finish.stdout, /T01: 상태가 완료가 아니다/);
+  assert.match(finish.stdout, /TASK\.md.*안전/);
+});
+
+for (const actor of [undefined, "user", "coordinator"] as const) test(`T05: 병합 사건의 실행 주체 (${actor ?? "미지정"})`, () => {
+  const { f, worktree, run } = mergeFixture();
+  const finish = run("project", "finish", "P001");
+  assert.equal(finish.status, 0, finish.stdout + finish.stderr);
+  const target = f.git("-C", worktree, "rev-parse", "HEAD").stdout.trim();
+  const before = f.git("rev-parse", "HEAD").stdout.trim();
+  const by = actor ? ["--by", actor] : [];
+  const rejected = f.run("project", "merge", "P001", "--yes", "--commit", before, ...by);
+  assert.notEqual(rejected.status, 0, rejected.stdout + rejected.stderr);
+  assert.match(rejected.stderr + rejected.stdout, /승인한 SHA/);
+  assert.equal(f.git("rev-parse", "HEAD").stdout.trim(), before);
+  const merged = f.run("project", "merge", "P001", "--yes", "--commit", target, ...by);
+  assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+  const rows = readEvents(f.dir).filter((row) => row.type === "merge" && row.ok);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.by, actor ?? "cli");
+  assert.equal(rows[0]!.msg, "merge");
+  const stats = f.run("project", "stats", "P001", "--json");
+  assert.equal(stats.status, 0, stats.stdout + stats.stderr);
+  const result = JSON.parse(stats.stdout);
+  assert.equal(result.team.period.closed, true);
+  assert.equal(result.team.period.end, rows[0]!.ts);
 });

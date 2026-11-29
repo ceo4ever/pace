@@ -6,7 +6,7 @@ import { writeFileAtomic } from "../core/fsutil.ts";
 import { loadTeam, safeTeamPath } from "../team/store.ts";
 import { readEvents } from "./event-log.ts";
 import { fields, HandoffError, identifier } from "./handoff-files.ts";
-import { observationCovered, type TeamPeriod, evidenceReceipt, measurementFile, metadataJson, natural, proofRefs, retrospectiveFile } from "./team-input.ts";
+import { observationCovered, type TeamPeriod, evidenceReceipt, measurementFile, metadataJson, natural, proofRefs, retrospectiveFile, UnsafeTeamMetadataError } from "./team-input.ts";
 import { hasTeamContract, teamMarker } from "./team-contract.ts";
 import { gateFailureReasons } from "./metrics.ts";
 import { reviewFindingMetrics } from "./metrics-report.ts";
@@ -204,5 +204,9 @@ export function teamRetrospectiveIssues(root: string, projectDir: string, findin
     const bytes = readFileSync(safeTeamPath(root, `${projectDir}/PROJECT-CLOSE.md`)), close = bytes.toString("utf8");
     inputs?.record(join(root, projectDir, "PROJECT-CLOSE.md"), inputHash(bytes));
     validateTeamRetrospective(root, projectDir, close, findings, candidateRoles, period, inputs); return [];
-  } catch (e) { return [`팀 회고: ${e instanceof HandoffError || e instanceof InputSnapshotError ? e.message : "고정 파일 누락/안전 경계 오류"}`]; }
+  } catch (e) {
+    if (requireAdoption && (e instanceof UnsafeTeamMetadataError || e instanceof InputSnapshotError ||
+      !(e instanceof HandoffError) && (e as NodeJS.ErrnoException).code !== "ENOENT")) throw e;
+    return [`팀 회고: ${e instanceof HandoffError || e instanceof InputSnapshotError ? e.message : "고정 파일 누락/안전 경계 오류"}`];
+  }
 }

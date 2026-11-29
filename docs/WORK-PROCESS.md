@@ -65,7 +65,7 @@
 ## 선언 명령과 커밋 게이트
 
 - 선언 명령: `검사`·`보안 검사`·`worktree 준비`·`의존성 감사`는 실행 전에 명령을 출력한다. `의존성 감사`(선택)는 finish가 보안 검사 뒤, 잠금 파일(`package-lock.json`·`pnpm-lock.yaml`·`yarn.lock`·`poetry.lock`·`uv.lock`·`Cargo.lock`·`go.sum` 등)이 base 대비 바뀐 브랜치에서만 실행하고 실패하면 멈춘다 — 같은 잠금을 다시 조회하지 않는다. 기존 패키지의 새 취약점은 main 주기 점검이 맡는다(하네스 밖). worktree 선언이 main과 다르면 main 선언을 쓰며 차이를 알린다. main에 선언이 없으면 worktree 선언을 사용한다. 명령이 부르는 작업본 스크립트까지 격리하는 기능은 아니다.
-- 커밋 게이트: start가 저장소 git 내부에 PACE commit-msg 훅(`# PACE commit gate v1`)을 멱등 설치한다. 사용자 훅·링크·외부 또는 상대 hooksPath는 덮어쓰지 않고 경고한다. project/P### 브랜치의 `(P###/T##)` 태그마다 check를 돌려 절차·형식 지적은 알림으로 보이고 커밋을 허용하며, 경로 안전 거부만 커밋을 거부한다. pace 부재는 경고 후 허용한다. 훅 알림의 현재 기록 위치와 P020 T04 의존은 [명령 동작](../skills/pace-project-dev/references/commands.md#태스크-마감-명령의-동작)에 있다. finish는 완료 태스크의 태그 커밋 존재를 확인하므로 무태그 우회 이력도 마감에서 드러난다.
+- 커밋 게이트: start가 저장소 git 내부에 PACE commit-msg 훅(`# PACE commit gate v1`)을 멱등 설치한다. 사용자 훅·링크·외부 또는 상대 hooksPath는 덮어쓰지 않고 경고한다. project/P### 브랜치의 `(P###/T##)` 태그마다 check를 돌려 절차·형식 지적은 알림으로 보이고 커밋을 허용하며, 경로 안전 거부만 커밋을 거부한다. pace 부재는 경고 후 허용한다. 훅 알림의 사건 로그 기록은 [명령 동작](../skills/pace-project-dev/references/commands.md#태스크-마감-명령의-동작)에 있다. finish는 완료 태스크의 태그 커밋 존재를 확인하므로 무태그 우회 이력도 마감에서 드러난다.
 
 ## 작업자 모델 설정
 

@@ -59,7 +59,7 @@ function withoutSeal(git: Git, tree: string, path: string): string {
 export function commitTeamFinish(git: Git, checkedTree: string, parent: string, message: string, receipt?: { path: string; content: string }): void {
   const branch = run(git, ["symbolic-ref", "HEAD"]);
   const tree = run(git, ["write-tree"]);
-  if ((receipt ? withoutSeal(git, tree, receipt.path) : tree) !== checkedTree ||
+  if ((receipt ? withoutSeal(git, tree, receipt.path) !== withoutSeal(git, checkedTree, receipt.path) : tree !== checkedTree) ||
       (receipt && sealEntry(git, tree, receipt.path) !== receipt.content)) {
     throw new HandoffError("팀 마감 인덱스가 검증한 Git tree와 다르다");
   }
@@ -158,15 +158,6 @@ function changedHistory(git: Git, target: string, path: string): string[] {
 }
 
 function hasTeamHistoryAtPath(project: string, id: string, target: string, git: Git): boolean {
-  const path = `${project}/${teamFinishFile}`;
-  for (const commit of changedHistory(git, target, path)) {
-    const content = sealEntry(git, commit, path);
-    if (content === undefined) continue;
-    let expected: string;
-    try { expected = seal(strictJson(content), id).tree; } catch { continue; }
-    if (withoutSeal(git, `${commit}^{tree}`, path) === expected) return true;
-  }
-
   // Current files may have been removed during rebase before a seal could be written.
   const measurement = `${project}/TEAM-MEASUREMENT.json`;
   for (const commit of changedHistory(git, target, measurement)) {
@@ -201,6 +192,11 @@ export function hasTeamFinishHistory(project: string, id: string, target: string
 
 /** Returns the captured commit for adopted projects, also when their worktree is absent. */
 export function checkedTeamTarget(project: string, id: string, target: string, git: Git): { target: string; checkStatus: CheckStatus | "unrecorded" } | undefined {
+  return checkedFinishTarget(project, id, target, git)?.receipt;
+}
+
+/** The existing finish seal also binds the checked tree of a project without team measurement. */
+export function checkedFinishTarget(project: string, id: string, target: string, git: Git): { adopted: boolean; candidateChecked: boolean; receipt: { target: string; checkStatus: CheckStatus | "unrecorded" } } | undefined {
   const projectText = blob(git, target, `${project}/PROJECT.md`);
   const listed = run(git, ["--literal-pathspecs", "ls-tree", "-r", "--name-only", "-z", target, "--", project]).split("\0");
   const events = listed.includes(`${project}/log.jsonl`) ? eventLines(blob(git, target, `${project}/log.jsonl`)) : [];
@@ -221,5 +217,10 @@ export function checkedTeamTarget(project: string, id: string, target: string, g
   if (parents.length !== 2 || parents[1] !== expected.checkedParent) {
     throw new HandoffError("팀 finish 대상의 부모가 검사한 커밋과 다르거나 미확인이다: worktree에서 finish를 다시 실행한다");
   }
-  return { target, checkStatus: expected.checkStatus };
+  const gate = events.findLast((event) => event.type === "gate" && event.data?.finish === 1);
+  return {
+    adopted: adopted || hasTeamFinishHistory(project, id, target, git),
+    candidateChecked: gate?.ok === true && gate.data?.candidate_checked === 1,
+    receipt: { target, checkStatus: expected.checkStatus },
+  };
 }

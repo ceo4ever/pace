@@ -70,7 +70,7 @@
 | Windows 에이전트 | OS 기본 Windows PowerShell 5.1과 .NET Add-Type이 필요하다. 감시자 프로세스에만 실행 정책 Bypass를 적용하며 그룹 정책이나 제한 언어 모드가 준비를 막으면 에이전트를 실행하지 않고 오류를 안내한다 | Windows 실측 |
 | 설치 | `npm install` (devDependencies만) | ✅ |
 | 검사 | `npm run check` — `tsc` 타입 검사 + Node 테스트; Windows는 파일 동시성 4, macOS·Linux는 Node 기본 동시성을 사용. 명시 변경은 `npm test -- --test-concurrency=2` | ✅ 2026-11-19 · P004 T03 전체 5회 연속 실패 0 |
-| 기계 검사 | `npm run typecheck` — 타입 검사. 마감의 실행 순서와 P020 T04 의존은 [마감 명령](../skills/pace-project-dev/references/finish.md)에 있다 | 명령 확인 ✅ 2026-11-29 · 변경 순서는 T04에서 검증 |
+| 기계 검사 | `npm run typecheck` — 타입 검사. 전체 검사 이후 main이 다시 앞섰을 때 실행한다. [마감 명령](../skills/pace-project-dev/references/finish.md) | 명령 확인 ✅ 2026-11-29 |
 | 보안 검사 | `node scripts/secret-scan.ts` — 커밋될 파일의 비밀 원문(제외 목록은 [TESTING](TESTING.md#보안-검사)) | ✅ 2026-10-23 |
 | worktree 준비 | `npm ci --no-audit --no-fund` (새 worktree에 `node_modules`가 없어 `tsc`가 없다. 취약점 조회는 main과 같은 잠금이라 생략 — `의존성 감사`가 맡는다) | ✅ 2026-11-13 |
 | 의존성 감사 | `npm audit --omit=dev` (finish가 잠금 파일이 base 대비 바뀐 브랜치에서만 실행. 런타임 의존성 0이라 보통 생략된다) | ✅ 2026-11-13 |

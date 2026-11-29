@@ -42,11 +42,15 @@ export function resolveBacklog(root: string, selector: string): string {
   return path;
 }
 
-export function listBriefs(root: string, folder: string): { id: string; name: string; path: string }[] {
+export function listBriefs(root: string, folder: string, notices?: string[]): { id: string; name: string; path: string }[] {
   const seen = new Set<string>();
   return readdirSync(folder).filter((n) => BR.test(n)).sort().map((n) => {
     const m = BR.exec(n)!;
-    if (m[1] === "00" || seen.has(m[1]!)) throw new BacklogError(`브리프 번호가 중복되거나 잘못됐다: BR${m[1]}`);
+    if (m[1] === "00" || seen.has(m[1]!)) {
+      const message = `브리프 번호가 중복되거나 잘못됐다: BR${m[1]}`;
+      if (!notices) throw new BacklogError(message);
+      notices.push(message);
+    }
     seen.add(m[1]!);
     const path = join(folder, n);
     assertBacklogPath(join(root, "backlogs"), path);

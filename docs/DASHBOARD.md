@@ -8,6 +8,8 @@ PC 경로는 커밋되는 파일에 두지 않는다. 진입 HTML `backlogs/READ
 
 프로젝트별 생성 자료는 `backlogs/dashboard/data.js`에 둔다. 이 경로는 기존 Git 인덱스·자동 커밋 정책을 유지한다. 원본 문서를 직접 편집한 뒤 `pace backlog refresh`로 자료를 갱신하며 화면 새로고침은 이미 생성된 자료만 다시 연다. 자료 수집의 Git ignore/info-exclude·민감/숨김·symlink·크기 제한과 실패 시 snapshot 보존 규칙은 유지한다.
 
+대시보드가 설치된 저장소에서 `pace project start`는 Git 공용 설정에 데이터 파일 전용 merge driver와 재생성 훅을 등록한다. 프로젝트 브랜치에서 Git merge나 rebase가 끝나면 결합된 인덱스의 추적 자료로 데이터를 다시 만든다. 재생성 결과는 작업본에 남고 finish가 마감 커밋에 담는다. 사용자 훅이나 merge driver가 이미 있으면 경고하고 보존한다.
+
 opi 신규·기존·최신화 마무리는 `pace backlog init`을 실행한다. 새 프로젝트에는 진입 HTML·자기 자료·`.gitignore`와 이 PC의 local.js만 생성한다. PC/PACE 설치 경로가 바뀌면 init이 local.js만 다시 쓴다 — 커밋되는 파일은 바뀌지 않는다. 공용 참조가 아닌 기존 화면은 바이트를 보존하고 전환하지 않았음을 알린다. 추가 사용자 파일은 제거하지 않는다.
 
 Git 작업 트리 안에서는 상위 저장소 루트를 사용하며 없으면 현재 폴더에서 git init한다. Git 실행/조회 오류는 부재로 오인하지 않는다. HOME/파일시스템 루트 자체는 새로 초기화하지 않는다. 자동 add/commit/remote/push는 하지 않는다. 생성 실패 후 새 .git은 보존하고 재시도 방법을 알린다. unborn 상태에서도 대시보드 생성·갱신·조회는 가능하지만 new/brief와 프로젝트 하네스는 첫 commit/main 조건이 필요하다.

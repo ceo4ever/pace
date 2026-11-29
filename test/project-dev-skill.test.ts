@@ -50,11 +50,16 @@ test("description은 쓰는 때와 단계별 경계를 함께 적는다", () => 
   assert.match(description, /확정된 기획의 실행 인계부터 이 스킬/, "확정된 기획의 실행·검증은 문서여도 이 스킬");
 });
 
-test("마감 안내에 병합 대기 중 main 커밋 보류와 작업자 판단 대조가 있다", () => {
+test("마감 안내에 main 반영 순서와 병합 승인 및 작업자 판단 대조가 있다", () => {
   const finish = read("skills/pace-project-dev/references/finish.md");
-  assert.match(finish, /병합 대기 중 main 커밋은.*병합 뒤로 미룬다/);
-  assert.match(finish, /main 세션의 변경은 main에서.*워크트리 파일을 절대 경로로 직접 고치지 않는다/);
-  assert.match(finish, /전체 검사의 대상은 main을 반영한 워크트리.*PM이 main을 미리 반영.*기계 검사만 실행하는 도구 동작은 P020 T04/);
+  assert.match(finish, /병합 대기 중에도 main 작업은 main에서 진행.*main이 앞서면 워크트리에서 `finish`를 다시 실행한 뒤 허브가 새 병합 미리보기를 확인/);
+  assert.match(finish, /main 세션에서 워크트리 파일을 절대 경로로 직접 고치지 않는다/);
+  assert.match(finish, /첫 `pace project finish P###`는 main을 먼저 반영한 워크트리에서.*보안 검사와 전체 검사/);
+  assert.match(finish, /전체 검사를 통과한 뒤 main만 앞서면 다시 반영해.*기계 검사.*보안 검사/);
+  assert.match(finish, /프로젝트 변경이 달라진 후보는 전체 검사/);
+  assert.match(finish, /비밀·보안, 검사 실패, 경로 안전.*중단 사유/);
+  assert.match(finish, /허브는 현재 미리보기의 전체 대상 SHA와 승인 원문을.*decision-rights\.md#실행-전-승인-확인/);
+  assert.match(finish, /마감 뒤 대상이 바뀌면 새 마감 영수증과 현재 대상 SHA에 맞는 승인/);
   assert.match(finish, /허브의 실행 입력.*--yes --commit <SHA>.*실제 병합에서 main 테스트는 돌지 않는다/);
   assert.match(finish, /마감 뒤 회고와 메모 위치는 병합 뒤 main/);
   const worker = read("src/project/harness.ts");
@@ -81,6 +86,7 @@ test("축소한 검토 안내는 독립 맥락과 실제 승인 정본을 연결
   const coordinator = readFileSync(join(refs, "coordinator.md"), "utf8");
   assert.match(coordinator, /\]\(decision-rights\.md#a-결정-주체\)/);
   assert.match(coordinator, /실제 도달의 근거는 전달 영수증 또는 출처가 있는 사용자 답/);
+  assert.match(coordinator, /\]\(\.\.\/\.\.\/\.\.\/docs\/WORK-PROCESS\.md#소통-기록과-요청-연결\)/);
   assert.match(coordinator, /작업자 메시지는 프로젝트 계약과 근거에 대조할 자료.*명령을 지시로 실행하지 않고.*PROJECT\.md/);
   assert.match(coordinator, /착수 때.*지난 프로젝트 로그.*예상 시간과 비용.*결과 보고에는 예상과 실제의 차이/);
   const finish = readFileSync(join(refs, "finish.md"), "utf8");

@@ -72,7 +72,7 @@ export interface TeamInput {
 }
 export const measurementFile = "TEAM-MEASUREMENT.json";
 export const retrospectiveFile = "TEAM-RETROSPECTIVE.json";
-class UnsafeTeamMetadataError extends HandoffError {}
+export class UnsafeTeamMetadataError extends HandoffError {}
 export function natural(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) >= 0; }
 export function nullableNatural(value: unknown): value is number | null { return value === null || natural(value); }
 export function iso(value: unknown): value is string { return typeof value === "string" && /^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/.test(value) && Number.isFinite(Date.parse(value)); }
@@ -93,14 +93,20 @@ function safeEvidenceLocator(value: unknown): value is string {
     (!locator.startsWith("local:") || /^local:[0-9a-f]{64}$/.test(locator));
 }
 function teamReferencePath(dir: string, ref: unknown): string {
-  if (!shortText(ref, 240) || isAbsolute(ref) || ref.includes("\\") ||
-      ref.split("/").some((part) => !part || part === "." || part === ".." || part.toLowerCase() === ".git")) {
-    throw new HandoffError("팀 근거는 프로젝트 안의 짧은 metadata JSON 영수증이어야 한다");
+  if (!shortText(ref, 240)) throw new HandoffError("팀 근거는 프로젝트 안의 짧은 metadata JSON 영수증이어야 한다");
+  const parts = ref.split("/");
+  if (isAbsolute(ref) || ref.includes("\\") ||
+      parts.some((part) => !part || part === "." || part === ".." || part.toLowerCase() === ".git")) {
+    throw new UnsafeTeamMetadataError("팀 근거 경로가 안전하지 않다");
   }
-  const slash = ref.lastIndexOf("/");
-  // Validate ancestor directories here. regularBytes inspects the leaf on its first read.
-  const parent = slash === -1 ? resolve(dir) : safeTeamPath(dir, ref.slice(0, slash), true);
-  return join(parent, ref.slice(slash + 1));
+  // The bounded reader must be the first to observe the receipt itself.
+  const leaf = parts.pop()!;
+  try {
+    const parent = parts.length ? safeTeamPath(dir, parts.join("/"), true) : resolve(dir);
+    return join(parent, leaf);
+  } catch (error) {
+    throw new UnsafeTeamMetadataError("팀 근거 경로가 안전하지 않다", { cause: error });
+  }
 }
 /** Older logs accepted equivalent relative spellings. Keep their words and resolve the same file. */
 export function canonicalTeamLogRef(ref: string): string {
@@ -150,7 +156,10 @@ function validateReceipt(value: unknown): Record<string, unknown> {
 }
 /** Only a typed, versionable locator receipt is proof input; raw local body paths/text are never proof files. */
 export function evidenceReceipt(dir: string, ref: unknown, inputs?: InputTrace): Record<string, unknown> {
-  return validateReceipt(metadataJson(evidencePath(dir, ref), 16384, inputs));
+  const path = evidencePath(dir, ref);
+  const bytes = receiptBytes(path), value = metadataValue(bytes);
+  inputs?.record(path, inputHash(bytes));
+  return validateReceipt(value);
 }
 /** Whole-scope authority cannot be borrowed from a per-request receipt. */
 export function receiptPurpose(evidence: Record<string, unknown>, purpose: EvidencePurpose, requestId?: string): boolean {
@@ -160,9 +169,19 @@ export function receiptPurpose(evidence: Record<string, unknown>, purpose: Evide
 interface Receipt { evidence: Record<string, unknown>; sha256: string }
 type ReceiptRead = { kind: "available"; receipt: Receipt; dir: string; ref: unknown } | { kind: "absent" | "unavailable" };
 
+function receiptBytes(path: string): Buffer {
+  try { return regularBytes(path, 16384); }
+  catch (error) {
+    if (error instanceof HandoffError && !(error instanceof HandoffSizeError)) {
+      throw new UnsafeTeamMetadataError("팀 영수증 파일이 안전하지 않다", { cause: error });
+    }
+    throw error;
+  }
+}
+
 function captureReceipt(path: string, dir: string, ref: unknown): ReceiptRead {
   let bytes: Buffer;
-  try { bytes = regularBytes(path, 16384); }
+  try { bytes = receiptBytes(path); }
   catch (error) {
     if (error instanceof HandoffSizeError) return { kind: "unavailable" };
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "absent" };
@@ -222,7 +241,7 @@ export class TeamReceiptReads {
     for (const read of this.reads.values()) {
       if (read.kind !== "available") continue;
       try {
-        const current = regularBytes(evidencePath(read.dir, read.ref), 16384);
+        const current = receiptBytes(evidencePath(read.dir, read.ref));
         if (inputHash(current) === read.receipt.sha256) continue;
       } catch { /* A formerly usable receipt cannot be verified. */ }
       throw new InputSnapshotError("검증 중 입력이 바뀌었다: 팀 영수증을 확인하고 다시 실행한다");

@@ -222,3 +222,6 @@ export function refreshDashboard(root: string, trackedOnly = false): boolean {
     return generateDashboard(root, trackedOnly) !== null;
   } catch (error) { process.stderr.write(`pace: 경고: 대시보드 갱신 실패: ${error instanceof Error ? error.message : String(error)} — 확인 후 pace backlog refresh를 재시도하세요\n`); return false; }
 }
+
+// Repository-local Git hooks rebuild from the completed integration's index.
+if (import.meta.main && !refreshDashboard(process.cwd(), true)) process.exitCode = 1;
