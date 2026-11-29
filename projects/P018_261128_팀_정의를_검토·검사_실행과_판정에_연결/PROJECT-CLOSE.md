@@ -69,7 +69,8 @@ owner가 직접 답한 결정과, owner의 P018 사전 위임(evidence/owner-del
 | 정본 | 반영 | 비고 |
 |---|---|---|
 | 브레인(`.pace/brain/`) | 반영 | `flow/작업-하네스-흐름.md`(자동 lead 없음 문장을 T01 채움 규칙으로 정정, 팀 구성원 호출 적용 절), `concept/검토-반복-실패-하네스.md`(위험 크기 사전 판정 절과 버린 길·전이 효과), `synthesis/프로젝트-지표-해석과-세션-기록-함정.md`(지문 호출만 참여·결산 원장 한계), `flow/저장소-팀-설계와-갱신-흐름.md`(주장 확인, 날짜만). `harness.ts`·`cli.ts`를 근거로 가진 다른 페이지는 lead·작업자 역할·call-agent 주장이 없음을 검색으로 확인하고 고치지 않았다 |
-| `src/project/harness.ts`, `test/project-harness.test.ts` | 반영(T01) | 역할 탐색·채움, `test/project-role.test.ts` 시험 |
+| `src/project/harness.ts` | 반영(T01) | 역할 탐색·채움, 시험은 `test/project-role.test.ts` |
+| `test/project-harness.test.ts` | 해당 없음 | T01 시험은 `test/project-role.test.ts`에 두었다(기존 start 회귀 포함) |
 | `src/agent/verify*.ts`, `src/cli.ts`, `src/agent/call-context.ts`, `src/project/agent-calls.ts`, `src/project/team-metrics.ts`, 관련 test | 반영(T02) | 정의·등급 적용, 원장 지문, 참여 집계 |
 | `docs/AGENT-CALL.md`·`TEAM.md`·`TEAM-METRICS.md`·`WORK-PROCESS.md`, `skills/pace-project-dev/references/` | 반영(T02·마감 보안 B3) | 호출 안내를 "항상 소유 worktree를 실행 위치로"로 통일, tester 두 단계 호출(1단계 `--write` 없이·2단계만 `--write`와 시작·끝 `git status`·`git diff HEAD` 지문 — 보안 B3), 구현 후 reviewer `--call-agent` |
 | `src/agent/structured-review.ts`, `src/agent/verify.ts`, `.pace/team/agents/pace-reviewer.md`(sync 생성물 포함), `test/agent-structured-review.test.ts`, `reviewer.md` | 반영(T03) | 사전 질문·impact 지시, 판독 불변. 정본 목록 밖으로 `test/agent-verify.test.ts`의 사전 지시 단언을 바꿨다 |
@@ -101,7 +102,7 @@ owner가 직접 답한 결정과, owner의 P018 사전 위임(evidence/owner-del
 
 | 구분 | 입력 | 요약 |
 |---|---|---|
-| 팀 | [팀 회고](TEAM-RETROSPECTIVE.json) | 반복 지적 네 부류를 지표와 연결했고 pace-reviewer 정의의 사전·구현 후 역할 문장을 바꿨다. tester·reviewer·implementer 미사용 후보는 설치 전 라벨 기록 탓이라 미확인이다. |
+| 팀 | [팀 회고](TEAM-RETROSPECTIVE.json) | 반복 지적 네 부류를 지표와 연결했고 pace-reviewer 정의의 사전·구현 후 역할 문장을 바꿨다. tester·reviewer·implementer 미사용 후보는 설치 전 라벨 기록 탓이라 미확인이고, screen-designer는 P018 업무에 화면 작업이 없었다(main에서 추가된 구성원). |
 
 T01은 사전 검토 7회·tester 12회로 늘어졌다. 계약에 "아닌 경우"(구형 Git·손상·경계 입력)를 방어 분기로 덧붙일 때마다 검토가 새 갈래를 찾았기 때문이다. owner 지시(요구사항은 "항상 ~이다", 아닌 경우는 설계로 없애거나 정의 때 묻는다)를 적용한 T03은 착수 전 "아닌 경우" 목록을 허브 결정으로 정리했고, 사전 4회·tester 1회·구현 후 1회로 끝났다. 다음에는 같은 정의 방식을 프로젝트 정의 단계부터 쓴다.
 

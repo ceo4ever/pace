@@ -141,4 +141,5 @@ T01 → T02 → T03 순서다. P017 병합 뒤 E1·E5·E7·E11 및 겹치는 문
 | 2026-11-29 14:50 | owner 직접 결정(허브 경유 2026-11-29): 보안 B1(main 범위 지정 호출의 실행 위치)은 설계된 사용법, B2(미커밋 정의 비밀)는 억지 가정 — 둘 다 문제 아님, 수정·후속 없음, 마감 진행 |
 | 2026-11-29 14:52 | (main 판단) owner 위임 허브 결정: 보안 재확인 2회차 지적은 증거 범위 보강만 반영(2단계 지문 git status --porcelain=v1 -uall 과 git diff HEAD 해시), 격리 사본 절차는 채택하지 않음·후속 후보 한 줄 |
 | 2026-11-29 14:53 | (자체 판단) finish rebase 충돌(.pace/memory/status.md, 목차 외) — 다른 세션의 main 메모리 변경을 건드리지 않으려 rebase --abort로 원래 브랜치(288d0e3) 복귀, 해결 방식은 허브에 요청 |
+| 2026-11-29 14:56 | (자체 판단) finish 2회차 실패 중 형식 2건만 수정: 팀 회고에 main에서 추가된 pace-screen-designer 미사용 후보·gate-contract 4, 정본 반영 표에서 test/project-harness.test.ts는 해당 없음(시험은 project-role). 사전 허가 조상 문제는 허브 반환 |
 
