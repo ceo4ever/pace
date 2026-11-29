@@ -62,7 +62,8 @@ Everything inside a worktree can be undone, so tools do not block there. Mistake
 Tools block at one place: the door into main.
 
 - An independent review by another provider's AI happens once, at the door. The PM decides which findings to fix and records why. Security and data-loss findings must be handled. "Zero findings" is not a condition for passing.
-- The PM chooses how to bring main into the project (rebase first, merge when needed). Tools do not check the method. After main is brought in, only mechanical checks run again.
+- The PM chooses how to bring main into the project (rebase first, merge when needed). Tools do not check the method.
+- The door is passed in the worktree, not on main. The project brings main in, then runs the full test once on that combined tree, in the worktree. If main moves again after that test, the project brings main in again and only mechanical checks run. Nothing is tested on main: main holds only what has passed, and other projects never wait on a test.
 
 ### What goes to the owner
 
@@ -92,7 +93,7 @@ These are the hub PM's current answers to "how". Each one is a hypothesis. The h
 | Place | What tools do |
 |---|---|
 | Inside a worktree | Help only: numbering, folders, worktrees, records. Nothing blocks |
-| Door into main | Block unless these pass: full test (once, before main is brought in), secret scan, security check. Show the merge preview |
+| Door into main | Block unless these pass: full test (once, in the worktree, after main is brought in), secret scan, security check. Show the merge preview |
 
 The full test sits at the door because main is shared by other projects and by the installed copy; a broken main spreads damage outside the project.
 
@@ -125,7 +126,7 @@ An agent remembers nothing after a session ends. Learning means writing somethin
 
 ### Current state
 
-As of 2026-11-29 the tools and instructions are larger than these principles. Inside a worktree they check process and format (review pass before implementation, permitted-file lists, review-round budgets, document format), and the instruction documents exceed 1,100 lines. The door does not yet run the full test: it runs at task completion, and the door runs only the type check. The first task of P018 added 4,452 lines for about 400 lines of code and tests.
+As of 2026-11-29 the tools and instructions are larger than these principles. Inside a worktree they check process and format (review pass before implementation, permitted-file lists, review-round budgets, document format), and the instruction documents exceed 1,100 lines. Since P019 the door runs the full test, but before main is brought in; moving it to after is part of the next step. The first task of P018 added 4,452 lines for about 400 lines of code and tests.
 
 Migration order:
 
