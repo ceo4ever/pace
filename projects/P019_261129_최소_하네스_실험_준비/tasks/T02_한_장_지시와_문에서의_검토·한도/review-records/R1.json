@@ -1,0 +1,172 @@
+{
+  "ran": true,
+  "cross": true,
+  "verifier": "codex",
+  "result": {
+    "text": "**목표 달성 첫 판정은 미달입니다.** T02 계획은 목표·완료 정의·넘지 않을 선으로 일을 맡긴다는 상위 목적과 일치합니다. 현재 검증 계획으로는 시작 지시의 안전 조건, 실제 시작 경로에서 전달된 지시, 팀 역할의 보존을 입증할 수 없습니다. BR02가 요구한 후속 실험 관측의 담당과 기록 위치도 빠져 있습니다.\n\n- **올릴 단계** — 워크트리 PM이 T02의 기준·시험·증명 범위를 보완한 뒤 사전 재검토를 받는 단계입니다. 후속 실험의 관측은 허브 PM과 실험 보고의 담당·증거 위치를 연결하면 됩니다. 이 보완은 기존 합의를 증명하는 일이므로 A-1에 해당하지 않습니다.\n- **구현 후 reviewer** — `필요` 판단이 맞습니다. TASK 29~30행에 팀 원본 수정과 동기화로 호스트 생성물이 바뀐다고 명시돼 있습니다.\n- **대상과 한계** — TASK 형식 v2, 사전 검토 v1, Git blob `4213787f1efd60ca1963fcfa620fc55e2ede317d`를 검토했습니다. 정적 대조를 수행했고 파일 수정과 동적 검사는 수행하지 않았습니다. 재검토에서 실제 시작 경로의 관측과 후속 실험의 인계가 명확해졌는지 확인해야 합니다. [TASK.md](/Volumes/Data/AiStudio/workspace/pace.wt/P019/projects/P019_261129_최소_하네스_실험_준비/tasks/T02_한_장_지시와_문에서의_검토·한도/TASK.md)\n- **열람과 독립성** — TASK, PRINCIPLES, BR02, BACKLOG·PROJECT의 계약 관련 발췌, `pace-project-dev` 스킬과 `reviewer.md`·`decision-rights.md`·`task-steps.md`, `docs/README.md`·`HANDOFF.md`와 TEAM·SECURITY·TESTING·E2E 및 관련 코드·테스트 위치를 읽었습니다. PROJECT 검색 출력에 작성자의 초기 범위 판단 한 줄이 노출됐으며, 후속 관측의 배치는 BR02와 BACKLOG 원문으로 대조했습니다. 요청에 첨부된 AGENTS.md와 역할 지시가 세션에 있었고 별도 부트·메모리·호스트 첨부 자료는 확인되지 않았습니다. 작성자 마감·이전 지적·대응 문서는 열지 않았습니다. 이 응답은 1단계 판정이며, 실제 제공자 교차 확인과 2단계 호스트 검토는 미확인입니다.\n\n```pace-review\n{\n  \"version\": 2,\n  \"findings\": [\n    {\n      \"id\": \"F1\",\n      \"severity\": \"blocking\",\n      \"category\": \"observable\",\n      \"location\": \"TASK.md:47\",\n      \"scenario\": \"시작 지시가 검토와 지적 처리를 언급하면서도 보안·데이터 손실 지적을 일반 지적처럼 PM 재량으로 남겨 두거나, 검토 주체를 같은 제공자로 두어도 S-1의 기대 결과를 충족한다.\",\n      \"reproduction\": \"TASK 37·47행의 판정 조건을 BR02 14행, BACKLOG 27행, docs/PRINCIPLES.md 62행과 대조한다. 한 장에서 허브의 병합 전 다른 제공자 독립 검토 1회, 지적별 판단 기록, 보안·데이터 손실 지적의 필수 처리를 관측할 조건이 빠져 있다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"security\",\n      \"criterion\": null,\n      \"safety_path\": {\n        \"input\": \"검토와 지적 처리만 언급하고 보안·데이터 손실 지적의 필수 처리를 생략한 시작 지시\",\n        \"reached\": \"TASK.md:37의 T-1과 TASK.md:47의 S-1\",\n        \"result\": \"문구 시험을 통과할 수 있어, 워크트리 PM과 허브가 지시를 따라도 필수 안전 처리가 보존되는지 판정할 수 없다.\"\n      }\n    },\n    {\n      \"id\": \"F2\",\n      \"severity\": \"blocking\",\n      \"category\": \"scope\",\n      \"location\": \"TASK.md:47\",\n      \"scenario\": \"역할이 없는 수동 시작에서도 한 장을 전달해야 하지만, workerSpec 단위 테스트가 통과해도 실제 수동 시작 명령에는 지시가 빠질 수 있다.\",\n      \"reproduction\": \"TASK 37행은 pace project start에서 항상 전달된다고 정하고 47행은 역할 유무에 따른 workerSpec만 관측한다. src/project/harness.ts 752~755행에서 Orca 밖 또는 --no-launch에 쓰는 수동 명령은 역할이 있을 때만 workerSpec을 넣는다. 767행의 Orca 시작은 역할 유무와 관계없이 넣는다. 55행의 지시 문구 변경과 S-1만으로는 수동 경로의 누락을 해소하거나 관측하지 못한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"T-1\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F3\",\n      \"severity\": \"blocking\",\n      \"category\": \"observable\",\n      \"location\": \"TASK.md:48\",\n      \"scenario\": \"S-2에 적힌 team check가 사용법 오류로 종료한다. 이를 sync --check로 고쳐도 그 출력만으로는 기존 역할이 모두 남았거나 각 역할의 맡는 일이 목표·완료 정의·선으로 바뀌었는지 확인할 수 없다.\",\n      \"reproduction\": \"TASK 38·48행을 src/cli.ts 1059~1069행, src/team/model.ts 103~110행과 대조한다. 기존 sync와 sync --check를 실행하는 관측에 더해, 원본 전후의 역할 명단과 각 맡는 일의 의미를 tester의 판정 대상으로 명시해야 한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"T-2\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F4\",\n      \"severity\": \"blocking\",\n      \"category\": \"observable\",\n      \"location\": \"TASK.md:49\",\n      \"scenario\": \"새 에이전트에 별도로 작성한 한 장을 주어 태스크를 완료하면 S-3을 충족할 수 있다. 그 기록만으로는 변경된 pace project start가 전달한 한 장으로 일을 끝냈는지 판정할 수 없다.\",\n      \"reproduction\": \"BR02 23행과 PROJECT.md 49행은 시작 때 받은 한 장과 수행 기록을 연결한다. TASK 47행은 workerSpec, 49행은 별도 에이전트 실행과 완료·커밋만 관측한다. 실제로 전달된 한 장의 출처와 같은 실행의 완료 증거를 evidence/one-page-run.md에서 대조할 조건이 없다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"T-3\",\n      \"safety_path\": null\n    },\n    {\n      \"id\": \"F5\",\n      \"severity\": \"blocking\",\n      \"category\": \"scope\",\n      \"location\": \"TASK.md:31\",\n      \"scenario\": \"T02의 문구 변경과 임시 태스크가 완료된 뒤에도, 후속 실험에서 허브의 예상·실제 시간과 비용이 비교됐는지, 병합 전 검토와 지적별 이유가 남았는지, 한도에 닿았을 때 결정이 기록됐는지를 맡아 판정할 곳이 없다.\",\n      \"reproduction\": \"BR02 24~25행은 프로젝트 보고와 실험 보고에서의 실제 관측을 요구하고 BACKLOG 25~28·51행은 후속 실험으로 배치한다. TASK 28~31·49~50행은 임시 태스크 완료와 참조 문서의 문구 확인까지만 배정한다. T02에서 후속 실험을 실행할 필요는 없으며, 허브 PM과 후속 보고로 관측을 넘기는 위치를 명시하면 된다. 기록이 없을 때도 BR02에 따라 그 사실을 보고한다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"goal\",\n      \"criterion\": null,\n      \"safety_path\": null\n    }\n  ],\n  \"criteria\": [\n    {\n      \"id\": \"T-1\",\n      \"state\": \"unverified\",\n      \"observation\": \"TASK 37행에 한 장의 구성과 팀 위임·검토·한도가 적혀 있다. 47행은 workerSpec만 확인하므로 실제 시작 경로의 전달과 보안·데이터 손실 지적의 필수 처리를 판정하지 못한다.\"\n    },\n    {\n      \"id\": \"T-2\",\n      \"state\": \"unverified\",\n      \"observation\": \"TASK 38행의 조건은 명시돼 있다. 48행의 team check는 지원되지 않으며, 동기화 출력은 원본 문장의 의미와 기존 역할 명단의 보존을 판정하지 않는다.\"\n    },\n    {\n      \"id\": \"T-3\",\n      \"state\": \"unverified\",\n      \"observation\": \"TASK 39·49행에 임시 저장소, 새 에이전트, 완료·커밋, 증거 파일이 있다. 실제 시작 지시가 같은 실행에 전달됐는지 확인할 관측이 빠져 있다.\"\n    },\n    {\n      \"id\": \"T-4\",\n      \"state\": \"present\",\n      \"observation\": \"TASK 24·40·50행은 coordinator.md의 diff에서 예상 시간·비용의 결정 메모·사건 로그 기록, 종료 뒤 실제값과의 비교, 새 양식 없음 여부를 확인할 수 있게 한다.\"\n    },\n    {\n      \"id\": \"T-5\",\n      \"state\": \"present\",\n      \"observation\": \"TASK 41행은 PACE_SKIP_BROWSER_E2E=1 npm run check의 성공을 요구한다. 51행의 전체 검사 표기는 41행의 환경 변수를 적용해 읽었다.\"\n    }\n  ],\n  \"permission\": {\n    \"mode\": \"implementation\",\n    \"paths\": [],\n    \"protected\": []\n  }\n}\n```\n\nfail",
+    "agent": "codex",
+    "mode": "p",
+    "model": {
+      "value": "gpt-6.2-sol",
+      "source": "reported"
+    },
+    "reported_effort": "high",
+    "provider": {
+      "value": "openai",
+      "source": "reported"
+    },
+    "access": "read-only",
+    "enforcement": "codex exec --sandbox read-only + --ignore-user-config + approval never (사용자 auto_review가 쓰기를 승인하는 것 차단), 실행 뒤 머리글의 sandbox 값으로 재확인",
+    "session_id": null,
+    "stop_reason": "completed",
+    "is_error": false,
+    "duration_ms": 126238,
+    "usage": {
+      "input_tokens": null,
+      "output_tokens": 71924
+    },
+    "usage_total_tokens": 71924,
+    "raw_path": null,
+    "process_cleanup": "verified"
+  },
+  "review": {
+    "target": "TASK.md",
+    "hash": "f18e7767caa751498d21a1462af94d011ba7a8da1edc82eee3df850ee08dc8c1",
+    "kind": "task",
+    "verdict": "fail",
+    "rereview_of": null,
+    "snapshot": "# T02 한 장 지시와 문에서의 검토·한도\n\n- 프로젝트: [P019](../../PROJECT.md) · 백로그: [BL261129_03_최소_하네스_실험_준비](../../../../backlogs/BL261129_03_최소_하네스_실험_준비/BACKLOG.md)\n- 상태: 진행\n- 사전 검토: v1\n- TASK 형식: v2\n\n<!--\n개발 업무의 예시 형식. 형식·추적 정본: pace-project-dev의 references/document-shape.md.\n① 분석 → 목적·재료, ② 설계 → 기준·테스트·접근. 범위는 PROJECT·백로그 절을 링크하고 다시 쓰지 않는다.\n착수 뒤에는 기준을 바꿀 때만 고친다(PROJECT.md 결정 메모에 이유). 작고 분명한 태스크는 각 절을 한두 줄로.\n-->\n\n## 목적\n\n워크트리 PM이 목표에서 출발해 팀 에이전트에게 일을 주게 한다. 계약은 [BR02](../../../../backlogs/BL261129_03_최소_하네스_실험_준비/BR02_한_장_지시와_문에서의_검토·한도.md), 프로젝트 기준 P-3·P-5다.\n\n## 재료\n\n- 시작 지시: `workerSpec`(`src/project/harness.ts:696`) — 지금은 절차 13줄. 역할 접두는 `roleInstruction`(`src/team/worker-role.ts`, 지문 검증 포함 — 그대로).\n- 본보기: 허브가 이 프로젝트에 보낸 한 장 지시(log.jsonl 결정 \"허브 한 장 지시 수신\") — 목표·완료 정의·넘지 않을 선·방법·검토·한도·로그·허브에 올릴 것.\n- 역할 원본 `.pace/team/agents/*.md` — 필수 제목·\"실행 전 대조\" 문단·`vfy-` 표지는 도구가 검사한다(`src/team/model.ts:23-109`, `docs/TEAM.md:72,201`). 생성물은 `pace team sync`.\n- 허브 재료(P018 돌아보기): 팀장·검토자·테스터·문제 해결 담당의 다음에 다르게 할 것.\n- 예상 시간·비용: 허브 몫 — `skills/pace-project-dev/references/coordinator.md`.\n\n## 증명 범위\n\n- 판정 주체: 자동 테스트 + 임시 저장소에서 한 장만 받은 에이전트가 태스크 하나를 끝낸 기록(`evidence/`)을 tester가 판정\n- 구현 후 reviewer: 필요 — 상태(B) 예: 팀 원본 수정과 sync가 호스트 생성물을 바꾼다\n- 포함: 시작 지시 문장, 역할 원본의 맡는 일·하지 않는 일 문장과 생성물, 한 장과 어긋나는 스킬·허브 참조 문장\n- 범위 밖: 역할 지문 검증과 역할 접두(그대로), 필수 제목·실행 전 대조 문단·표지(도구 계약), 한도·검토를 강제하는 도구(BR02 제외)\n\n## 기준\n\n| # | 완료 기준 |\n|---|---|\n| T-1 | `pace project start`가 워크트리 PM에게 주는 지시는 항상 한 장(목표·\"항상 ~이다\" 완료 정의·넘지 않을 선)이고, 일은 팀 에이전트에게 맡긴다는 것, 문에서의 독립 검토 1회와 지적 처리, 태스크 한도와 닿았을 때의 결정이 들어 있다 (P-3) |\n| T-2 | 팀 역할 원본의 맡는 일은 항상 목표·완료 정의·넘지 않을 선으로 적혀 있고 절차와 통과 조건 문장이 없다. 역할은 줄지 않고 `pace team` 검사와 동기화가 통과한다 (P-3, P-5) |\n| T-3 | 한 장만 받은 에이전트가 임시 저장소에서 태스크 하나를 끝까지 수행한 기록이 있다 (P-3) |\n| T-4 | 허브 참조 문서는 시작 때 예상 시간·비용을 결정 메모·사건 로그에 적고 끝나면 실제와 나란히 적는다고 말한다. 새 양식 없음 (P-3) |\n| T-5 | `PACE_SKIP_BROWSER_E2E=1 npm run check` 통과 (P-5) |\n\n## 테스트\n\n| ID | 유형 | 검증 기준 | 조건 | 행동 | 기대 결과 | 방법 |\n|---|---|---|---|---|---|---|\n| S-1 | unit | T-1 | 역할 있음·없음 | `workerSpec` | 목표·완료 정의·넘지 않을 선·검토·한도가 있고 절차 문장(TASK.md → … 순서)이 없다 | `test/project-harness.test.ts` |\n| S-2 | check | T-2 | 역할 원본 7개 | `./bin/pace.ts team check`·sync 뒤 차이 없음 | 통과 | 명령 출력 |\n| S-3 | e2e | T-3 | 임시 `PACE_HOME`·저장소, 작은 태스크 | 한 장 지시만 준 새 에이전트 실행 | 태스크 완료·커밋 | `evidence/one-page-run.md` |\n| S-4 | check | T-4 | coordinator.md | 읽기 | 문장 있음 | diff |\n| S-5 | check | T-5 | | 전체 검사 | 통과 | `npm run check` |\n\n## 접근\n\n역할 원본은 지금(T01과 겹치지 않음), 시작 지시와 스킬 문장은 T01 커밋 뒤 고친다. 한 장의 모양은 허브 지시를 따르고 목표·완료 정의는 PROJECT.md·백로그를 가리킨다.\n",
+    "call_id": "b4a7f148-abfd-4417-b428-7808d21adb0a",
+    "structured_stage": "pre",
+    "required_criteria": [
+      "T-1",
+      "T-2",
+      "T-3",
+      "T-4",
+      "T-5"
+    ],
+    "permission_basis": {
+      "base": "c3dc16e1cbee3443d9b9ffefaabcfcf07b90b4e6",
+      "task_mode": "100644"
+    }
+  },
+  "assessment": {
+    "stage": "pre",
+    "verdict": "fail",
+    "reported_verdict": "fail",
+    "differs": false,
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "blocking",
+        "category": "observable",
+        "confidence": "high",
+        "location": "TASK.md:47",
+        "scenario": "시작 지시가 검토와 지적 처리를 언급하면서도 보안·데이터 손실 지적을 일반 지적처럼 PM 재량으로 남겨 두거나, 검토 주체를 같은 제공자로 두어도 S-1의 기대 결과를 충족한다.",
+        "reproduction": "TASK 37·47행의 판정 조건을 BR02 14행, BACKLOG 27행, docs/PRINCIPLES.md 62행과 대조한다. 한 장에서 허브의 병합 전 다른 제공자 독립 검토 1회, 지적별 판단 기록, 보안·데이터 손실 지적의 필수 처리를 관측할 조건이 빠져 있다.",
+        "impact": "security",
+        "criterion": null,
+        "safety_path": {
+          "input": "검토와 지적 처리만 언급하고 보안·데이터 손실 지적의 필수 처리를 생략한 시작 지시",
+          "reached": "TASK.md:37의 T-1과 TASK.md:47의 S-1",
+          "result": "문구 시험을 통과할 수 있어, 워크트리 PM과 허브가 지시를 따라도 필수 안전 처리가 보존되는지 판정할 수 없다."
+        },
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F2",
+        "severity": "blocking",
+        "category": "scope",
+        "confidence": "high",
+        "location": "TASK.md:47",
+        "scenario": "역할이 없는 수동 시작에서도 한 장을 전달해야 하지만, workerSpec 단위 테스트가 통과해도 실제 수동 시작 명령에는 지시가 빠질 수 있다.",
+        "reproduction": "TASK 37행은 pace project start에서 항상 전달된다고 정하고 47행은 역할 유무에 따른 workerSpec만 관측한다. src/project/harness.ts 752~755행에서 Orca 밖 또는 --no-launch에 쓰는 수동 명령은 역할이 있을 때만 workerSpec을 넣는다. 767행의 Orca 시작은 역할 유무와 관계없이 넣는다. 55행의 지시 문구 변경과 S-1만으로는 수동 경로의 누락을 해소하거나 관측하지 못한다.",
+        "impact": "criterion",
+        "criterion": "T-1",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F3",
+        "severity": "blocking",
+        "category": "observable",
+        "confidence": "high",
+        "location": "TASK.md:48",
+        "scenario": "S-2에 적힌 team check가 사용법 오류로 종료한다. 이를 sync --check로 고쳐도 그 출력만으로는 기존 역할이 모두 남았거나 각 역할의 맡는 일이 목표·완료 정의·선으로 바뀌었는지 확인할 수 없다.",
+        "reproduction": "TASK 38·48행을 src/cli.ts 1059~1069행, src/team/model.ts 103~110행과 대조한다. 기존 sync와 sync --check를 실행하는 관측에 더해, 원본 전후의 역할 명단과 각 맡는 일의 의미를 tester의 판정 대상으로 명시해야 한다.",
+        "impact": "criterion",
+        "criterion": "T-2",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F4",
+        "severity": "blocking",
+        "category": "observable",
+        "confidence": "high",
+        "location": "TASK.md:49",
+        "scenario": "새 에이전트에 별도로 작성한 한 장을 주어 태스크를 완료하면 S-3을 충족할 수 있다. 그 기록만으로는 변경된 pace project start가 전달한 한 장으로 일을 끝냈는지 판정할 수 없다.",
+        "reproduction": "BR02 23행과 PROJECT.md 49행은 시작 때 받은 한 장과 수행 기록을 연결한다. TASK 47행은 workerSpec, 49행은 별도 에이전트 실행과 완료·커밋만 관측한다. 실제로 전달된 한 장의 출처와 같은 실행의 완료 증거를 evidence/one-page-run.md에서 대조할 조건이 없다.",
+        "impact": "criterion",
+        "criterion": "T-3",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      },
+      {
+        "id": "F5",
+        "severity": "blocking",
+        "category": "scope",
+        "confidence": "high",
+        "location": "TASK.md:31",
+        "scenario": "T02의 문구 변경과 임시 태스크가 완료된 뒤에도, 후속 실험에서 허브의 예상·실제 시간과 비용이 비교됐는지, 병합 전 검토와 지적별 이유가 남았는지, 한도에 닿았을 때 결정이 기록됐는지를 맡아 판정할 곳이 없다.",
+        "reproduction": "BR02 24~25행은 프로젝트 보고와 실험 보고에서의 실제 관측을 요구하고 BACKLOG 25~28·51행은 후속 실험으로 배치한다. TASK 28~31·49~50행은 임시 태스크 완료와 참조 문서의 문구 확인까지만 배정한다. T02에서 후속 실험을 실행할 필요는 없으며, 허브 PM과 후속 보고로 관측을 넘기는 위치를 명시하면 된다. 기록이 없을 때도 BR02에 따라 그 사실을 보고한다.",
+        "impact": "goal",
+        "criterion": null,
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      }
+    ],
+    "evidence": {
+      "criteria": [
+        {
+          "id": "T-1",
+          "state": "unverified",
+          "observation": "TASK 37행에 한 장의 구성과 팀 위임·검토·한도가 적혀 있다. 47행은 workerSpec만 확인하므로 실제 시작 경로의 전달과 보안·데이터 손실 지적의 필수 처리를 판정하지 못한다."
+        },
+        {
+          "id": "T-2",
+          "state": "unverified",
+          "observation": "TASK 38행의 조건은 명시돼 있다. 48행의 team check는 지원되지 않으며, 동기화 출력은 원본 문장의 의미와 기존 역할 명단의 보존을 판정하지 않는다."
+        },
+        {
+          "id": "T-3",
+          "state": "unverified",
+          "observation": "TASK 39·49행에 임시 저장소, 새 에이전트, 완료·커밋, 증거 파일이 있다. 실제 시작 지시가 같은 실행에 전달됐는지 확인할 관측이 빠져 있다."
+        },
+        {
+          "id": "T-4",
+          "state": "present",
+          "observation": "TASK 24·40·50행은 coordinator.md의 diff에서 예상 시간·비용의 결정 메모·사건 로그 기록, 종료 뒤 실제값과의 비교, 새 양식 없음 여부를 확인할 수 있게 한다."
+        },
+        {
+          "id": "T-5",
+          "state": "present",
+          "observation": "TASK 41행은 PACE_SKIP_BROWSER_E2E=1 npm run check의 성공을 요구한다. 51행의 전체 검사 표기는 41행의 환경 변수를 적용해 읽었다."
+        }
+      ],
+      "issues": [
+        "permission_unverified"
+      ]
+    }
+  }
+}

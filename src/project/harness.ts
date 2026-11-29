@@ -696,23 +696,21 @@ export function detectAgent(env: NodeJS.ProcessEnv): { agent: string; guessed: b
   return { agent: "claude", guessed: true };
 }
 
+/** 워크트리 PM이 시작 때 받는 한 장 — 목표·완료 정의·넘지 않을 선. 순서·방법은 PM 몫이고 일은 팀 에이전트가 한다. */
 export function workerSpec(ref: ProjectRef, worktree: string, role?: WorkerRole): string {
-  const original = [
-    `${ref.id} ${ref.name} 프로젝트를 이어서 수행한다. 작업 위치(worktree): ${worktree} (브랜치 ${ref.branch}).`,
-    `projects/${ref.dir}/PROJECT.md의 태스크 표에서 대기·진행 중인 다음 태스크부터, 태스크마다 TASK.md → 구현 → 테스트 → TASK-CLOSE.md → pace project check → 커밋 순서로 진행한다.`,
-    `질문 직전에 pace project log ${ref.id} [T##] --type question --by agent --to coordinator --msg "질문 요약"을 기록하고, 답을 받은 직후 같은 범위에 --type answer --by agent --msg "답 요약"을 기록한다. 태스크 질문이면 [T##]를 실제 번호로 바꾸고 프로젝트 질문이면 생략한다. 원문·비밀은 남기지 않는다.`,
-    `기술적 장애를 escalation으로 올릴 때도 직전에 pace project log ${ref.id} [T##] --type escalation --by agent --to coordinator --msg "장애 요약"을 기록하고 답을 받으면 같은 범위의 answer를 기록한다.`,
-    "skills/pace-project-dev/references/decision-rights.md(저장소에 없으면 설치된 pace-project-dev 스킬의 같은 참조 문서)의 A로 결정 주체를 판정한다. owner 결정은 A 항목에 해당할 때만 코디네이터를 통해 요청한다.",
-    "장애로 막히면 B에 따라 코디네이터에게 증거와 재현 조건을 보내 함께 해결한다. 회신의 결정과 근거를 적용하고 재검증한 뒤 태스크를 이어간다.",
-    "`verify`의 `escalation.stage: upper_review` 또는 `review-record`의 `followup.action: upper_review`를 받으면 수정을 멈추고 실패 원문·구조 진단 기록·바뀐 줄을 허브에 넘긴다. 워크트리 PM은 이 기회에 직접 호출하거나 결정하지 않는다.",
-    "예산 소진(`budget_exhausted`, 종료 16)은 소진 보고·지적·재현 근거를 허브에 넘긴다. 워크트리 PM은 같은 기회에 직접 호출하지 않는다. 허브가 공동 시도마다 한 번 부른다.",
-    "예산 안 조기 신호(`test_failures`, `recurring_area`, `superficial_fix`)에서는 워크트리 PM이 기회당 한 번 `pace-troubleshooter`를 부른다. 같은 검토 회차의 여러 조기 신호는 한 기회다. `docs/TEAM.md`의 PACE 직접 p 수단으로 목표·실패 원문·바뀐 줄을 제공하고 반환은 `pace project log`와 호출 원장에만 남긴다. 조기 호출에서 `review-note --diagnosis`는 쓰지 않는다.",
-    "상위 검토와 소진 인계를 조기 호출보다 먼저 확인한다. 일반 산출물의 `review_failures` 분기와 호출·기록·수정 확인은 `skills/pace-project-dev/references/reviewer.md#태스크와-백로그의-수정-확인과-상위-검토`를 따른다.",
-    "코디네이터의 결정이 필요하면 주입된 지시의 ask 명령으로 묻는다. 코디네이터가 대신 답한 결정은 PROJECT.md 결정 메모에 \"(main 판단)\"으로 남긴다.",
-    "되돌리기 어렵거나 밖으로 나가는 행동(푸시·배포·삭제·외부 전송)은 하지 않는다. 병합은 main에서 사람이 승인한다.",
-    `모든 태스크가 끝나면 pace project finish ${ref.id}를 통과시킨 뒤 worker_done을 보낸다.`,
+  const log = `pace project log ${ref.id} [T##]`;
+  const page = [
+    `${ref.id} ${ref.name} 프로젝트를 이어서 수행한다 — 이 세션은 워크트리 PM이다. 이 한 장이 pace-project-dev 스킬의 절차보다 먼저고, 스킬은 명령 이름과 파일 위치를 찾을 때 쓴다.`,
+    `[목표] projects/${ref.dir}/PROJECT.md의 목적과 기준을 이룬다. 머리 \`- 출처:\`가 백로그면 그 백로그의 목표·정의도 함께다. 작업 위치(worktree): ${worktree} (브랜치 ${ref.branch}).`,
+    `[완료 정의] 출처 백로그의 정의("항상 ~이다") — 백로그 출처가 없으면 PROJECT.md 기준 — 가 실제 사용 경로에서 관측된다. 태스크 계약(TASK.md)은 그 정의를 다시 쓰지 않고 링크한다. pace project finish ${ref.id}가 통과한 뒤 worker_done을 보낸다(Orca 밖이면 이 세션을 연 사람에게 보고한다).`,
+    "[넘지 않을 선] 검사 코드·테스트를 지우지 않고 비밀 검사·보안 검사를 약하게 하지 않는다. 새 양식·검사·명령·프로젝트별 스위치를 만들지 않고 로그와 팀 역할을 줄이지 않는다. 되돌리기 어렵거나 밖으로 나가는 행동(푸시·배포·삭제·외부 전송)은 하지 않는다. main으로의 병합·설치도 하지 않는다 — 병합은 main에서 사람이 승인한 뒤다(기준 브랜치를 이 브랜치로 반영하는 rebase·merge는 PM이 고른다). 저장소 규칙은 AGENTS.md를 따른다.",
+    "[방법] 순서와 방법은 PM이 정한다. 일은 팀 에이전트(구현자·테스터·검토자·문제 해결 담당 등)에게 목표·완료 정의·넘지 않을 선만 주어 맡긴다. 파일이 겹치지 않는 독립 작업은 병렬로 돌려도 되고, 태스크 커밋에는 그 태스크의 파일만 담는다.",
+    `[검토] 태스크마다 구현 전에 계약 검토를 한 번 받는다. 보안·데이터 손실 지적은 항상 처리한다. 다른 지적은 PM이 고칠지 정하고 이유를 ${log}로 남긴다 — 지적 0건은 목표가 아니다. 병합 전에는 허브가 다른 제공자의 AI로 전체 변경을 한 번 독립 검토하고 지적별로 한 일을 기록한다.`,
+    `[한도] 태스크마다 작업자 출력 토큰 한도(허브가 정한 한도 — pace project stats ${ref.id}의 태스크별 값으로 잰다)가 있다. 병렬 태스크가 같은 구간을 나눠 써 값이 겹치거나 도구 값이 없으면 그 한계를 함께 적는다. 닿으면 멈추고 추천을 붙여 허브에 보고한다: 한계를 적고 끝낸다, 범위를 줄인다, 문제 해결 담당을 부른다 중 하나.`,
+    `[로그] 결정과 이유는 ${log} --type decision으로 남긴다. 질문 직전에 ${log} --type question --by agent --to coordinator --msg "질문 요약"을, 답을 받은 직후 같은 범위에 --type answer --by agent --msg "답 요약"을 기록한다. 기술 장애를 escalation으로 올릴 때도 직전에 --type escalation --by agent --to coordinator --msg "장애 요약"을, 답을 받으면 answer를 기록한다. [T##]는 태스크면 실제 번호로 바꾸고 프로젝트 범위면 생략한다. 원문·비밀은 남기지 않는다. 일 하나가 끝날 때마다 맡은 에이전트가 형식 없이 몇 줄(한 일·막힌 곳·다음에 바꿀 것)을 --type note --by agent로 남긴다 — 한 줄씩 여러 번 기록하고, 로그를 직접 쓸 수 없는 읽기 전용 호출은 PM이 그 반환을 역할 이름을 앞에 붙여 남긴다.`,
+    "[허브에 올릴 것] 목적을 바꾸거나 버리는 일, 보안·데이터 손실 위험, 새 비용·권한, 사람만 할 수 있는 일. 그 밖은 PM이 정하고 기록한다. 결정 주체는 skills/pace-project-dev/references/decision-rights.md(저장소에 없으면 설치된 pace-project-dev 스킬의 같은 참조 문서)의 A로 판정하고, owner 결정은 A 항목에 해당할 때만 코디네이터를 통해 요청한다. 장애로 막히면 B에 따라 코디네이터에게 증거와 재현 조건을 보내 함께 해결하고, 회신의 결정과 근거를 적용해 재검증한 뒤 태스크를 이어간다. 묻는 법은 주입된 지시의 ask 명령(Orca 밖이면 이 세션을 연 사람에게 묻는다)이고, 코디네이터가 대신 답한 결정은 PROJECT.md 결정 메모에 \"(main 판단)\"으로 남긴다.",
   ].join("\n");
-  return role ? `${roleInstruction(role)}\n${original}` : original;
+  return role ? `${roleInstruction(role)}\n${page}` : page;
 }
 
 function runCommand(command: string, args: string[], cwd: string, env: NodeJS.ProcessEnv, timeout = 120_000): { ok: boolean; json: unknown; output: string; timedOut: boolean } {
@@ -749,7 +747,7 @@ export function launchWorker(ref: ProjectRef, worktree: string, cwd: string, opt
   const manualFlags = agent === "codex"
     ? [...(resolved.model ? ["--model", resolved.model] : []), ...(resolved.effort ? ["--config", `model_reasoning_effort=${JSON.stringify(resolved.effort)}`] : [])]
     : flags;
-  const manual = `cd ${quote(worktree)} && ${[agent, ...manualFlags, ...(role ? [workerSpec(ref, worktree, role)] : [])].map(quote).join(" ")}`;
+  const manual = `cd ${quote(worktree)} && ${[agent, ...manualFlags, workerSpec(ref, worktree, role)].map(quote).join(" ")}`;
   if (options.launch === false) return { status: "skipped", detail: `--no-launch — 작업자 도구 ${agent}${from}`, manual };
   const orca = orcaCommand(env);
   if (orca === null) return { status: "skipped", detail: `Orca 밖 — 새 세션을 직접 연다, 작업자 도구 ${agent}${from}`, manual };

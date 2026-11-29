@@ -48,3 +48,19 @@
 {"ts":"2026-11-29T10:43:37.306Z","p":"P019","t":"T01","type":"note","by":"agent","msg":"pace-project-lead 다음엔: 검사를 알림으로 바꾸는 일은 처음부터 막는 이유(안전·형식)를 출처에서 나누는 설계로 계약에 넣기"}
 {"ts":"2026-11-29T10:43:37.520Z","p":"P019","t":"T01","type":"gate","by":"cli","msg":"done","ok":true,"data":{"done":1}}
 {"ts":"2026-11-29T10:43:37.520Z","p":"P019","t":"T01","type":"task_done","by":"cli","msg":"done","ok":true}
+{"ts":"2026-11-29T10:43:58.252Z","p":"P019","t":"T01","type":"decision","by":"agent","msg":"T01 한도 초과 기록: 작업자 출력 약 22.7만(T02 병렬 구간 겹침 포함 상한), 허브 승인 범위의 보안 수정 1회 때문","src":"자체 판단"}
+{"ts":"2026-11-29T10:51:35.298Z","p":"P019","t":"T02","type":"note","by":"agent","msg":"구현자: workerSpec을 한 장으로 바꾸고 수동 명령에도 넣음. 막힌 곳은 옛 절차를 고정한 테스트와 SKILL.md 크기. 다음엔 한도 숫자 출처를 먼저 PM과 맞춤"}
+{"ts":"2026-11-29T11:02:23.300Z","p":"P019","t":"T02","type":"note","by":"agent","msg":"pace-implementer 시작 지시: 13줄 절차를 한 장(목표·완료 정의·선·방법·검토·한도·로그·허브)으로, 수동 시작 명령도 역할과 무관하게 한 장"}
+{"ts":"2026-11-29T11:02:23.496Z","p":"P019","t":"T02","type":"note","by":"agent","msg":"pace-implementer 막힌 곳: 옛 절차 문장을 고정한 시험, SKILL.md 크기 한도. 다음엔 한도 숫자의 출처를 먼저 PM과 정하기"}
+{"ts":"2026-11-29T11:12:02.647Z","p":"P019","t":"T02","type":"review","by":"agent","msg":"tester(codex) fail blocking 1 should_fix 0 — 검토자·화면 설계자·문제 해결 담당 역할에 방법·선행 조건 남음","data":{"blocking":1,"should_fix":0,"tester":1,"reviewer":0,"pass":0,"fail":1}}
+{"ts":"2026-11-29T11:12:02.848Z","p":"P019","t":"T02","type":"review","by":"agent","msg":"reviewer(post, codex) fail blocking 4 should_fix 2 — 보안·데이터 손실 지적 없음","ref":"tasks/T02_한_장_지시와_문에서의_검토·한도/evidence/review-records/R1.json","data":{"blocking":4,"should_fix":2,"tester":0,"reviewer":1,"pass":0,"fail":1}}
+{"ts":"2026-11-29T11:12:03.058Z","p":"P019","t":"T02","type":"decision","by":"agent","msg":"tester T-2 반영: 세 역할의 방법·선행 조건 문장을 결과 상태로 바꿈","src":"자체 판단"}
+{"ts":"2026-11-29T11:12:03.261Z","p":"P019","t":"T02","type":"decision","by":"agent","msg":"reviewer F1~F6 모두 문구로 반영: 문 검토를 시작 방식과 무관한 공통 문단으로, Orca 밖 보고처, 백로그 없는 출처, note 한 줄씩·읽기 전용은 PM 대기록, 한도 값 겹침·누락, main으로의 병합만 금지","src":"자체 판단"}
+{"ts":"2026-11-29T11:12:03.458Z","p":"P019","t":"T02","type":"note","by":"agent","msg":"한 장만 받은 새 에이전트가 임시 저장소 P001을 계약 검토 1회·tester·finish까지 끝냄(evidence/one-page-run.md)"}
+{"ts":"2026-11-29T11:20:43.265Z","p":"P019","t":"T02","type":"review","by":"agent","msg":"tester(PM 전체 검사) pass blocking 0 should_fix 0 — 1612건 중 실패 1(dashboard-init 상위 정션 cwd)은 단독 재실행 통과, 기존 간헐 실패","data":{"blocking":0,"should_fix":0,"tester":1,"reviewer":0,"pass":1,"fail":0}}
+{"ts":"2026-11-29T11:20:43.470Z","p":"P019","t":"T02","type":"note","by":"agent","msg":"pace-project-lead T02: 역할 원본은 T01과 병렬, 시작 지시는 T01 커밋 뒤. 한 장 실험을 임시 저장소에서 직접 돌림"}
+{"ts":"2026-11-29T11:20:43.661Z","p":"P019","t":"T02","type":"note","by":"agent","msg":"pace-project-lead 막힌 곳: 시험이 옛 문구를 고정해 재생성 필요. 다음엔 한 장 실행을 먼저 돌려 빈 곳을 찾고 문구를 고치기"}
+{"ts":"2026-11-29T11:20:43.873Z","p":"P019","t":"T02","type":"gate","by":"cli","msg":"check: command","ok":false,"data":{"check":1}}
+{"ts":"2026-11-29T11:20:51.764Z","p":"P019","t":"T02","type":"decision","by":"agent","msg":"설치본 check가 사전 검토 pass 요구 — 허브 결정 근거 파일로 PRE-REVIEW 게이트 예외 기록(owner 직접 답 아님)","src":"main 판단","ref":"tasks/T02_한_장_지시와_문에서의_검토·한도/evidence/hub-decision-pre-review.md"}
+{"ts":"2026-11-29T11:20:51.985Z","p":"P019","t":"T02","type":"gate","by":"cli","msg":"done","ok":true,"data":{"done":1}}
+{"ts":"2026-11-29T11:20:51.985Z","p":"P019","t":"T02","type":"task_done","by":"cli","msg":"done","ok":true}

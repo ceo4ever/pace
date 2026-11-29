@@ -40,16 +40,17 @@ PACE는 **계약**(목적·재료·기준), **게이트**(커밋·마감·병합
 1. `pace project new "<이름>" [--from <BL 폴더 또는 앞부분>]` — 번호·폴더·PROJECT.md.
 2. **분석**: 백로그·코드 위치·지금 동작·브레인으로 재료를 모으고 `new`가 넣은 "- 브레인:" 후보 중 관련 없는 줄은 지운다.
 3. **설계**: 목표를 한 단계 위 목적에 대조한 뒤 목적, 기준 `P-n`, 설계·보안 영향, **바꿀 정본 목록**, 태스크 표를 쓴다. 세부: [project-define.md](references/project-define.md).
-4. **착수 결정**: 백로그 지시나 대화에서 확정한 내용이 곧 착수 결정이다. 목적·기준·태스크와 출처를 PROJECT.md 결정 메모에 적고 바로 start한다 — 승인 답을 기다리지 않는다. 복잡한 설계는 `html-plan`으로 보여 줄 수 있다(선택). 진행 중 기준·범위 변경은 §6에 따라 묻는다. 병합·배포는 사람 승인 뒤 수행한다.
+4. **착수 결정**: 백로그 지시나 대화에서 확정한 내용이 곧 착수 결정이다. 목적·기준·태스크와 출처를 PROJECT.md 결정 메모에 적고 바로 start한다 — 승인 답을 기다리지 않는다. 진행 중 기준·범위 변경은 §6에 따라 묻는다. 병합·배포는 사람 승인 뒤 수행한다.
 5. `pace project start P###` — 정의 커밋 + worktree(`../<저장소>.wt/P###`, 브랜치 `project/P###`) + 준비 명령. Orca 안(터미널·채팅 세션)이면 worktree 작업자 세션을 띄우고 이 세션은 코디네이터가 된다(`references/coordinator.md`). Orca 밖이면 출력의 명령으로 worktree에서 새 세션을 연다.
 
-main에서 worktree 파일을 절대 경로로 고치지 않는다 — 프로젝트는 그 worktree의 세션이 맡는다.
+main에서 worktree 파일을 절대 경로로 고치지 않는다
 
 백로그처럼 큰 산출물은 작성자와 **다른 제공자**의 에이전트가 상위 목적 우선으로 독립 검토한다([cross-verify.md](references/cross-verify.md)).
 
 ## 3. 태스크 (worktree, 자율)
 
-태스크 표의 `대기` 중 맨 앞부터 아래 단계를 수행한다. 결정이나 장애의 처리 범위는 §6을 따른다.
+태스크 표의 `대기` 중 맨 앞부터 아래 단계를 수행한다. 결정·장애는 §6을 따른다.
+작업자로 띄워졌으면 시작 지시(목표·완료 정의·넘지 않을 선)가 이 절차보다 먼저고, 이 스킬은 명령 이름·파일 위치를 찾는 데 쓴다.
 
 팀이 있으면 설계 때 [pace-team](../pace-team/SKILL.md)으로 담당과 독립 검토를 정한다.
 
@@ -68,7 +69,7 @@ main에서 worktree 파일을 절대 경로로 고치지 않는다 — 프로젝
 4. 지표(`pace project stats`)·남은 일·브레인 정리는 [finish.md](references/finish.md).
 5. 실제 merge의 FF가 성공한 뒤 완료 기록이 실패하면 [recovery.md](references/recovery.md)를 따른다.
 
-✋ **병합 대기 중 main 커밋은 병합 뒤로 미룬다.** 메모리 파일은 갱신하되, 그 커밋과 [B의 도구 수정](references/decision-rights.md#b-허브의-장애-대응) 커밋을 미룬다. FF 뒤 완료 기록 복구는 위 5번을 따른다.
+✋ **병합 대기 중 main 커밋은 병합 뒤로 미룬다.** 메모리 파일은 갱신하되, 그 커밋과 [B의 도구 수정](references/decision-rights.md#b-허브의-장애-대응) 커밋을 미룬다.
 
 ✋ **merge**는 허브가 main에서 실행한다. `pace project merge P###`의 미리보기 대상과 owner 승인 원문을 [실행 전 확인](references/decision-rights.md#실행-전-승인-확인)으로 대조한 뒤 `--yes`를 입력한다. Orca 작업자면 finish 통과 뒤 `worker_done`으로 끝낸다.
 6. ✋ 배포가 있으면 같은 정본으로 배포 대상의 별도 승인을 확인한다.

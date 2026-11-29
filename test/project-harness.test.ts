@@ -1738,7 +1738,11 @@ test("작업자 설정 CLI와 실행별 우선순위 및 사전 오류", () => {
     : "sh";
   const executed = spawnSync(shell, ["-c", command], { cwd: main, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, ARGS_FILE: argsFile }, encoding: "utf8" });
   assert.equal(executed.status, 0, executed.stderr);
-  assert.deepEqual(readFileSync(argsFile, "utf8").trim().split("\n"), ["--model", "model'$(touch SHOULD_NOT_EXIST)", "--config", 'model_reasoning_effort="high"']);
+  const manualArgs = readFileSync(argsFile, "utf8").trim().split("\n");
+  assert.deepEqual(manualArgs.slice(0, 4), ["--model", "model'$(touch SHOULD_NOT_EXIST)", "--config", 'model_reasoning_effort="high"']);
+  // 역할이 없어도 수동 시작 명령은 한 장 지시를 마지막 인자 하나로 넘긴다
+  assert.match(manualArgs[4]!, /^P002 \S+ 프로젝트를 이어서 수행한다/);
+  assert.match(manualArgs.slice(4).join("\n"), /\[목표\][\s\S]*\[허브에 올릴 것\]/);
   assert.equal(existsSync(join(dirname(main), "app.wt", "P002", "SHOULD_NOT_EXIST")), false);
   assert.equal(runCli(home, main, "new", "명시옵션").status, 0);
   assert.equal(run("project", "start", "P003", "--agent", "codex", "--model", "explicit", "--effort", "low").status, 0);

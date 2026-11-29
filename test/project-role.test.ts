@@ -54,24 +54,50 @@ test("project role: no-role workerSpec matches the decision-rights golden", asyn
   assert.equal(workerSpec(ref, ref.worktree), readFileSync(new URL("./fixtures/worker-spec-before-role.txt", import.meta.url), "utf8"));
 });
 
-test("project role: troubleshooting separates early calls from the two hub handoffs", async () => {
+/** 시작 한 장이 늘 담아야 하는 것 — 항목 제목과 검토·한도의 핵심 문장. 옛 절차 줄은 없어야 한다. */
+const ONE_PAGE = [
+  /\[목표\] projects\/\S+\/PROJECT\.md의 목적.*백로그의 목표·정의.*작업 위치\(worktree\)/,
+  /\[완료 정의\] .*"항상 ~이다".*실제 사용 경로.*TASK\.md.*링크.*pace project finish P\d{3}.*worker_done/,
+  /\[넘지 않을 선\] 검사 코드·테스트를 지우지 않고.*보안 검사를 약하게 하지 않는다.*새 양식·검사·명령·프로젝트별 스위치.*로그와 팀 역할.*\(푸시·배포·삭제·외부 전송\)은 하지 않는다.*병합·설치.*사람이 승인.*AGENTS\.md/,
+  /\[방법\] 순서와 방법은 PM.*팀 에이전트.*목표·완료 정의·넘지 않을 선만.*병렬.*그 태스크의 파일만/,
+  /\[검토\] 태스크마다 구현 전에 계약 검토를 한 번.*보안·데이터 손실 지적은 항상 처리.*PM이 고칠지 정하고 이유를 pace project log.*지적 0건은 목표가 아니다.*다른 제공자의 AI로 전체 변경을 한 번 독립 검토.*지적별로 한 일을 기록/,
+  /\[한도\] 태스크마다 작업자 출력 토큰 한도\(허브가 정한 한도.*pace project stats P\d{3}.*닿으면 멈추고.*허브에 보고.*끝낸다.*범위를 줄인다.*문제 해결 담당을 부른다/,
+  /\[로그\] 결정과 이유는 pace project log.*--type question --by agent --to coordinator.*--type answer --by agent.*--type escalation --by agent --to coordinator.*원문·비밀은 남기지 않는다.*한 일·막힌 곳·다음에 바꿀 것.*--type note --by agent/,
+  /\[허브에 올릴 것\] 목적을 바꾸거나 버리는 일, 보안·데이터 손실 위험, 새 비용·권한, 사람만 할 수 있는 일.*PM이 정하고 기록.*ask 명령.*"\(main 판단\)"/,
+];
+function assertOnePage(spec: string, label: string): void {
+  for (const item of ONE_PAGE) assert.match(spec, item, label);
+  assert.doesNotMatch(spec, /TASK\.md → 구현 → 테스트/, label);
+  for (const old of ["upper_review", "budget_exhausted", "test_failures", "reviewer.md#"]) assert.equal(spec.includes(old), false, `${label}: ${old}`);
+  assert.match(spec, /pace-project-dev 스킬의 절차보다 먼저/, label);
+}
+
+test("project role: workerSpec is one page of goal, done, limits — not the procedure", async () => {
   const { workerSpec } = await import("../src/project/harness.ts");
   const ref = { id: "P123", dir: "P123_261124_role-test", name: "role-test", branch: "project/P123", worktree: "/fixture/app.wt/P123" };
   const spec = workerSpec(ref, ref.worktree);
+  assertOnePage(spec, "no role");
   const lines = spec.split("\n");
-  const upper = lines.findIndex((line) => line.includes("escalation.stage: upper_review"));
-  const exhausted = lines.findIndex((line) => line.includes("budget_exhausted"));
-  const early = lines.findIndex((line) => line.includes("test_failures"));
-  assert.ok(upper >= 0 && upper < exhausted && exhausted < early, "the handoff outputs take priority over early signals");
-  assert.match(lines[upper]!, /`verify`.*`review-record`.*`followup\.action: upper_review`/);
-  assert.match(lines[upper]!, /수정을 멈추고.*실패 원문·구조 진단 기록·바뀐 줄.*허브.*직접 호출하거나 결정하지 않는다/);
-  assert.match(lines[exhausted]!, /종료 16.*소진 보고·지적·재현 근거.*허브.*같은 기회에 직접 호출하지 않는다/);
-  assert.match(lines[exhausted]!, /공동 시도마다 한 번/);
-  assert.match(lines[early]!, /test_failures.*recurring_area.*superficial_fix.*워크트리 PM.*기회당 한 번.*`pace-troubleshooter`/);
-  assert.match(lines[early]!, /같은 검토 회차의 여러 조기 신호는 한 기회/);
-  assert.match(lines[early]!, /docs\/TEAM\.md.*`pace project log`.*호출 원장.*`review-note --diagnosis`는 쓰지 않는다/);
-  assert.match(spec, /상위 검토와 소진 인계를 조기 호출보다 먼저 확인/);
-  assert.match(spec, /reviewer\.md#태스크와-백로그의-수정-확인과-상위-검토/);
+  const heads = lines.slice(1).map((line) => /^\[([^\]]+)\]/.exec(line)?.[1]);
+  assert.deepEqual(heads, ["목표", "완료 정의", "넘지 않을 선", "방법", "검토", "한도", "로그", "허브에 올릴 것"], "항목 하나당 한 줄");
+});
+
+test("project role: every start path hands the one page — role/no-role × Orca/--no-launch", () => {
+  for (const role of [true, false]) {
+    const f = fixture(), orca = fakeOrca(f.home);
+    const roleArgs = role ? ["--role", "builder"] : [];
+    const manual = f.run("project", "start", "P001", "--agent", "codex", ...roleArgs, "--no-launch");
+    assert.equal(manual.status, 0, manual.stderr);
+    const command = manual.stdout.split("직접 열기: ")[1]!;
+    assertOnePage(command, `--no-launch role=${role}`);
+    if (role) assert.match(command, /먼저 \.pace\/team\/agents\/builder\.md를 읽고/);
+    const launched = runPace(["project", "start", "P001", "--agent", "codex", "--launch", ...roleArgs], { cwd: f.root, home: f.home, env: { ...f.env, ...orca.env }, timeout: 30000 });
+    assert.equal(launched.status, 0, launched.stderr);
+    const args = orca.calls().filter((a) => a[1] === "worker-start").at(-1)!;
+    const spec = args[args.indexOf("--spec") + 1]!;
+    assertOnePage(spec, `Orca role=${role}`);
+    assert.equal(spec.startsWith("먼저 .pace/team/agents/builder.md를 읽고"), role);
+  }
 });
 
 test("project role: workerSpec and all team sources apply the same decision and execution boundary", async () => {
