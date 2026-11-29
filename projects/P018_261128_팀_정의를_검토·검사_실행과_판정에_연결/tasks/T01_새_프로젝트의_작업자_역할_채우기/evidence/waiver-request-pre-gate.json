@@ -1,0 +1,38 @@
+{
+  "choices": [
+    "사전 검토 1회 재개로 구현 허가를 받는다",
+    "다른 지시"
+  ],
+  "assessments": [
+    {
+      "finding": "F1 [blocking] TASK.md:46 — 미지원 Git에서 역할 탐색이 팀 트리나 blob을 조회한 뒤 결과를 버리고 빈칸과 종료 0을 반환한다. T-2와 S-2의 관측값을 모두 만족하지만 객체를 읽지 말라는 owner 결정을 위반한다. 미지원 모사에 정상 커밋 lead가 있어야 한다는 조건도 없다.",
+      "decision": "A-1",
+      "reason": "R5(다른 해시 aec9562f의 재개 1회) 지적 — owner 결정 A-1·A-3(evidence/owner-decision-revert-contract.md)으로 TASK 3줄을 R4 판본으로 되돌리고 이 지적은 반영하지 않기로 함. 현재 TASK에는 해당 3줄 수정이 없다."
+    },
+    {
+      "finding": "F2 [blocking] TASK.md:55 — 미지원 Git에서 S-1 또는 역할 채움을 전제로 하는 S-3·S-4의 cursor 사례·S-5를 실행하면, owner 결정대로 동작하는 구현이 역할 채움 전제에서 실패한다.",
+      "decision": "A-1",
+      "reason": "R5(다른 해시 aec9562f의 재개 1회) 지적 — owner 결정 A-1·A-3(evidence/owner-decision-revert-contract.md)으로 TASK 3줄을 R4 판본으로 되돌리고 이 지적은 반영하지 않기로 함. 현재 TASK에는 해당 3줄 수정이 없다."
+    },
+    {
+      "finding": "F3 [blocking] TASK.md:48 — T-4의 첫 문장이 기존 빈칸 PROJECT의 start를 변경 영향 경로의 수용 기준으로 포함한다.",
+      "decision": "A-1",
+      "reason": "R5(다른 해시 aec9562f의 재개 1회) 지적 — owner 결정 A-1·A-3(evidence/owner-decision-revert-contract.md)으로 TASK 3줄을 R4 판본으로 되돌리고 이 지적은 반영하지 않기로 함. 현재 TASK에는 해당 3줄 수정이 없다. F3은 R4가 통과시킨 기존 문장(BR01:26의 기존 빈칸 PROJECT 회귀 요구 근거)."
+    },
+    {
+      "finding": "T-1",
+      "decision": "A-1",
+      "reason": "R5(해시 aec9562f, 되돌린 3줄 반영본)의 기준 증거 상태 unverified — 그 판본은 owner 결정(evidence/owner-decision-revert-contract.md)으로 폐기돼 현재 TASK(R4 판본)에 적용되지 않음. 재개 검토가 현재 TASK 전체를 다시 판정한다."
+    },
+    {
+      "finding": "T-2",
+      "decision": "A-1",
+      "reason": "R5(해시 aec9562f, 되돌린 3줄 반영본)의 기준 증거 상태 absent — 그 판본은 owner 결정(evidence/owner-decision-revert-contract.md)으로 폐기돼 현재 TASK(R4 판본)에 적용되지 않음. 재개 검토가 현재 TASK 전체를 다시 판정한다."
+    },
+    {
+      "finding": "마감 게이트 차단 — 사전 검토 R4 pass의 허가가 probe·빈 paths(R3 fail 값 계승)라 구현 파일 변경이 허가 범위 밖, 사전 검토 예산 소진(rounds 2/2, 공동 2/2, R5 재개 1회 사용)",
+      "decision": "A-3",
+      "reason": "예산 소진 뒤 독립 검토를 추가로 여는 절차 결정 — owner 사전 위임(P018)에 따른 허브 결정(evidence/hub-decision-pre-gate.md), owner가 이 건을 직접 답한 것이 아님. TASK는 R4 판본 그대로이며 기준을 바꾸지 않는다."
+    }
+  ]
+}

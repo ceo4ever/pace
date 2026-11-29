@@ -1,0 +1,141 @@
+{
+  "ran": true,
+  "cross": true,
+  "verifier": "codex",
+  "result": {
+    "text": "**첫 독립 판단은 미달입니다.** T01은 새 PROJECT.md의 역할 자동 채움부터 Orca 시작 인자와 팀 측정 기록까지 검증하도록 설계됐습니다. 직전 F1–F3은 해소됐습니다. F4는 남았습니다. 수정된 S-5에서도 작업자 응답이 실제 부트 맥락과 lead 원본 읽기에서 나왔는지 가려낼 수 없습니다. 실제 세션 동작은 구현 후 검증 대상입니다. [TASK.md](/Volumes/Data/AiStudio/workspace/pace.wt/P018/projects/P018_261128_팀_정의를_검토·검사_실행과_판정에_연결/tasks/T01_새_프로젝트의_작업자_역할_채우기/TASK.md:55)\n\n**올릴 단계는 TASK 시험 설계입니다.** S-5에서 시작 훅이 전달한 맥락과 작업자의 lead 원본 읽기·계산을 관측할 증거를 정해야 합니다. 합의된 BR01 동작을 유지하는 검증 보강이므로 A-1에 해당하지 않습니다. T-4도 기존 실패 감사 행을 보존하면서 새 역할 값이 유발할 수 있는 부작용을 검사합니다. S-2와 S-4는 민감 경로의 손상·거부를 다루며, 구현 후 reviewer를 `필요`로 둔 판단은 PROJECT 필드 쓰기와 후속 역할·측정 분기에 부합합니다. [BR01](/Volumes/Data/AiStudio/workspace/pace.wt/P018/backlogs/BL261128_01_팀_정의를_검토·검사_실행과_판정에_연결/BR01_새_프로젝트의_작업자_역할_채우기.md:19) · [decision-rights.md](/Users/lucas/.agents/skills/pace-project-dev/references/decision-rights.md:11)\n\n**열람 범위와 한계.** 제공된 상위 목적·AGENTS.md 지시·직전 검토 원문과 바뀐 줄을 받았습니다. 저장소의 TASK.md·BR01, PROJECT.md의 P-1·P-5 행, `docs/README.md`·`TEAM.md`·`SECURITY.md`의 관련 절, `pace-project-dev` 스킬과 결정 권한 문서, 역할·start·부트·프로필·검토 판정 코드와 관련 시험 발췌를 읽었습니다. 작성자 마감·자체 판정·지적 대응 문서는 열람하지 않았습니다. 자동 부트·메모리와 별도 호스트 첨부는 확인되지 않았습니다. 현재 검토는 Codex의 별도 읽기 전용 검토이며, 직전 원문도 Codex 검토로 기록돼 있습니다. 검토자 변경 여부와 작성자 제공자는 미확인입니다. 실제 프로필 파일 열람, 파일 변경, 시험 실행, Orca launch는 수행하지 않았습니다.\n\n```pace-review\n{\n  \"version\": 2,\n  \"findings\": [\n    {\n      \"id\": \"F4\",\n      \"severity\": \"blocking\",\n      \"category\": \"detection\",\n      \"location\": \"TASK.md:59\",\n      \"scenario\": \"시작 훅의 프로필 맥락이 빠져도 파일 접근이 가능한 작업자는 로컬 프로필 설정과 USER.md를 읽어 기대값을 응답할 수 있다. lead 원본을 읽지 않아도 시작 지시 첫 줄에 이미 들어 있는 SHA256을 반복할 수 있다. S-5의 값 일치만으로는 두 경우를 정상 수신 및 원본 읽기와 구별할 수 없다. 또한 격리 PACE_HOME에서 훅이 실제로 읽은 프로필과 PM이 기본 홈에서 읽은 기대값을 연결하는 조건이 없다.\",\n      \"reproduction\": \"직전 F4(TASK.md:59)의 부트 맥락 누락을 가정하고 S-5의 원문 증거 요건을 대조한다. 작업자가 로컬 기본 프로필 설정과 USER.md에서 값을 가져오면 TASK.md:47의 시작 지시·lead 정의·임시 저장소에 값이 없다는 조건을 지키고도 응답이 일치한다. src/cli.ts:366과 src/core/paths.ts:42에서 부트 홈이 PACE_HOME 환경에 따라 달라지고, src/profile/profile.ts:109-127과 src/boot.ts:86-99에서 프로필 값이 결정되는 경로를 확인한다. src/team/worker-role.ts:79-80과 src/project/harness.ts:699를 대조하면 작업자가 파일을 읽기 전에도 정규화 SHA256을 시작 지시에서 얻을 수 있다.\",\n      \"confidence\": \"high\",\n      \"impact\": \"criterion\",\n      \"criterion\": \"T-3\",\n      \"safety_path\": null,\n      \"recurrence\": \"superficial_fix\"\n    }\n  ],\n  \"criteria\": [\n    {\n      \"id\": \"T-1\",\n      \"state\": \"present\",\n      \"observation\": \"TASK.md:45,55,64. 예약 메타파일을 후보에서 제외하고, maker·lead와 함께 커밋한 S-1에서 칸 값·템플릿 주석·role.source를 검사한다. 예약 파일을 후보에 넣어 정상 팀이 빈칸이 되는 직전 F2의 결함은 칸 값 단언에서 실패한다.\"\n    },\n    {\n      \"id\": \"T-2\",\n      \"state\": \"present\",\n      \"observation\": \"TASK.md:46,56,64. 기존 손상·중복·링크 대조에 새 미커밋 파일과 커밋된 maker의 미커밋 role 변경을 구분해 추가했다. 커밋된 경로의 본문을 작업본에서 읽는 직전 F3의 결함은 두 번째 사례의 빈칸 또는 역할 부재 단언에서 실패한다.\"\n    },\n    {\n      \"id\": \"T-3\",\n      \"state\": \"unverified\",\n      \"observation\": \"TASK.md:57의 가짜 Orca 인자·측정 사건·팀 계약 검증은 그대로 적용된다. TASK.md:47,59의 실제 세션 응답은 값의 출처를 구별하지 못해 부트 맥락 수신과 lead 원본 읽기를 확인할 수 없다.\"\n    },\n    {\n      \"id\": \"T-4\",\n      \"state\": \"present\",\n      \"observation\": \"TASK.md:48,58. 기존 빈칸 대조를 유지하고, cursor 거부 시 worktree·브랜치·Orca 호출 부재와 main의 실패 start 감사 행 한 건, role·측정 표지 부재, hasTeamContract 거짓을 단언한다. 이는 src/project/harness.ts:2174-2182,2204-2206과 src/project/metrics.ts:34-38의 기존 실패 기록 경로와 일치한다.\"\n    },\n    {\n      \"id\": \"T-5\",\n      \"state\": \"present\",\n      \"observation\": \"직전 확인이 그대로 적용된다. TASK.md:49,60의 PACE_SKIP_BROWSER_E2E=1 npm run check와 종료 코드 0 조건을 확인했다.\"\n    }\n  ],\n  \"permission\": {\n    \"mode\": \"probe\",\n    \"paths\": [],\n    \"protected\": [\n      {\"from\": 16, \"to\": 16},\n      {\"from\": 28, \"to\": 33},\n      {\"from\": 45, \"to\": 46},\n      {\"from\": 48, \"to\": 49},\n      {\"from\": 55, \"to\": 58},\n      {\"from\": 60, \"to\": 60},\n      {\"from\": 64, \"to\": 65}\n    ]\n  }\n}\n```\nfail",
+    "agent": "codex",
+    "mode": "p",
+    "model": {
+      "value": "gpt-6.2-sol",
+      "source": "reported"
+    },
+    "reported_effort": "none",
+    "provider": {
+      "value": "openai",
+      "source": "reported"
+    },
+    "access": "read-only",
+    "enforcement": "codex exec --sandbox read-only + --ignore-user-config + approval never (사용자 auto_review가 쓰기를 승인하는 것 차단), 실행 뒤 머리글의 sandbox 값으로 재확인",
+    "session_id": null,
+    "stop_reason": "completed",
+    "is_error": false,
+    "duration_ms": 89360,
+    "usage": {
+      "input_tokens": null,
+      "output_tokens": 67652
+    },
+    "usage_total_tokens": 67652,
+    "raw_path": null,
+    "process_cleanup": "verified"
+  },
+  "review": {
+    "target": "TASK.md",
+    "hash": "37c2eaa7c3734919dc3d334e864524df7023f2e90cec56a37654cdfe8becae5c",
+    "kind": "task",
+    "verdict": "fail",
+    "rereview_of": "review-records/R1.json",
+    "snapshot": "# T01 새 프로젝트의 작업자 역할 채우기\n\n- 프로젝트: [P018](../../PROJECT.md) · 백로그: [BL261128_01_팀_정의를_검토·검사_실행과_판정에_연결](../../../../backlogs/BL261128_01_팀_정의를_검토·검사_실행과_판정에_연결/BACKLOG.md)\n- 상태: 진행\n- 사전 검토: v1\n- TASK 형식: v2\n\n<!--\n개발 업무의 예시 형식. 형식·추적 정본: pace-project-dev의 references/document-shape.md.\n① 분석 → 목적·재료, ② 설계 → 기준·테스트·접근. 범위는 PROJECT·백로그 절을 링크하고 다시 쓰지 않는다.\n착수 뒤에는 기준을 바꿀 때만 고친다(PROJECT.md 결정 메모에 이유). 작고 분명한 태스크는 각 절을 한두 줄로.\n-->\n\n## 목적\n\nOrca 작업자가 팀 lead 정의로 실행되게 한다. 지금은 새 PROJECT.md의 `- 작업자 역할:` 칸을 채우는 주체가 없어 P015·P017이 빈칸으로 시작했다. 계약 정본은 [BR01](../../../../backlogs/BL261128_01_팀_정의를_검토·검사_실행과_판정에_연결/BR01_새_프로젝트의_작업자_역할_채우기.md)의 범위·완료 기준이다(P-1, owner Q2).\n\n## 재료\n\n- `src/project/harness.ts:522` `newProject` — 템플릿을 채워 PROJECT.md를 쓴다. 브레인 후보 검색은 실패해도 new를 막지 않는다(`brainCandidates`의 try/catch).\n- `src/team/worker-role.ts` — start의 역할 선택(`--role` > PROJECT 칸 > 없음), 새 branch는 `HEAD`의 커밋된 원본을 `refText`로 엄격 판독(일반 파일·64KiB·UTF-8, 링크 거부), 미지원 도구 거부(`팀 역할은 --agent claude|codex에서 지원한다`). `docs/TEAM.md:159` \"새 branch의 역할은 체크아웃될 HEAD의 커밋된 원본에서 읽는다\".\n- `src/team/store.ts` `findTeamSource`(agents·legacy 두 위치 중복 거부), `src/team/model.ts` `parseTeamSource`(role·tier 엄격), `src/project/role-record.ts` `safeRoleName`.\n- `src/project/team-contract.ts:30` `hasTeamContract` — start 사건 `teamMetricsVersion: 1`이면 팀 계약 대상.\n- 실제 launch 관측: 이 P018 작업자 세션 자체가 `pace project start P018`이 PROJECT 칸의 `pace-project-lead`로 띄운 Orca 세션이다(log.jsonl start 사건 `role.source: project`, `teamMetricsVersion: 1`). 이 세션은 칸을 허브가 채웠으므로 new→칸 연결의 증거로 쓰지 않는다. 허브 결정(main 판단): 구현 뒤 격리 임시 Git 저장소·PACE_HOME에서 source CLI(`./bin/pace.ts`)로 new→start를 실제 Orca launch 1회 한다(S-5).\n- 앞 태스크: 없음(첫 태스크).\n- 선례: 브레인 `작업-하네스-흐름`·`저장소-팀-설계와-갱신-흐름` — 자동 lead를 두지 않은 이유는 기존 프로젝트 재시작 동작 유지(BL261123_01 BR03:15). 이 태스크는 새 문서의 칸만 채우고 start 선택은 그대로 둔다.\n\n## 증명 범위\n\n- 판정 주체: 자동 테스트(`node --test`, 임시 Git 저장소·격리 PACE_HOME·가짜 Orca) + 실제 launch 관측 증거는 구현 후 tester가 `evidence/` 원문으로 판정\n- 구현 후 reviewer: 필요 — 민감 경로(`harness.ts` new)가 영속 문서 필드를 새로 쓰고, 그 값이 start의 역할 선택과 팀 측정 활성화(상태 B·흐름 C)로 이어진다\n- 포함: `pace project new`가 저장소 `HEAD`의 커밋된 팀 원본에서 role `lead` 구성원을 찾아 새 PROJECT.md `- 작업자 역할:` 값을 쓰는 경로, 그 칸을 읽는 새 프로젝트의 첫 `start`(역할 선택·미지원 도구 거부·팀 측정 기록)\n- 범위 밖: start의 선택 규칙·역할 판독기·`launchWorker`(기존 동작 — 기존 회귀 시험 `test/project-role.test.ts`), 이미 있는 PROJECT.md(new만 쓴다), 문서 정렬 `docs/TEAM.md:155`·`docs/WORK-PROCESS.md:19`(BR02 → T02), 템플릿 파일\n\n<!--\n경계(A): 아니오. 새 진입점·인가·외부 전송 없음. 팀 원본 읽기는 기존 엄격 판독기(refText) 재사용.\n상태(B): 예. new가 PROJECT.md에 역할 값을 쓰고 그 값이 start에서 팀 측정 v1을 켠다.\n흐름(C): 예. 칸 값이 start의 역할 선택 분기로 이어진다.\n-->\n\n## 기준\n\n| # | 완료 기준 |\n|---|---|\n| T-1 | 커밋된 팀 원본(예약 메타파일 `.pace/team/resources.md`가 함께 있어도)에 role `lead` 구성원이 정확히 하나면 `new`가 만든 PROJECT.md의 `- 작업자 역할:` 값이 그 이름이고, start의 판독기(`start --no-launch`)가 그 값을 `role.source: project`로 선택한다. 템플릿 주석은 줄에 남는다 (P-1) |\n| T-2 | lead 0명, 2명, 팀 원본 없음, 손상(형식 오류·두 위치 중복·링크·다른 구성원 손상), lead가 커밋되지 않은 작업본에만 있음(새 파일, 또는 커밋된 maker 원본의 role만 작업본에서 lead로 바꿈) — 각각 `new`가 종료 0이고 칸이 빈칸이다(start 판독 결과 역할 없음) (P-1) |\n| T-3 | `new`가 채운 칸으로 Orca start 하면 worker-start의 spec 첫 줄이 lead 원본 경로·지문의 역할 지시이고 tier model·effort가 인자로 가며, start 사건에 `teamMetricsVersion: 1`이 남고 `hasTeamContract`가 참이다. 실제 Orca launch 세션이 (a) 시작 지시 첫 줄의 lead 원본을 읽어 계산한 지문이 원본 파일 지문과 같고 (b) 부트 맥락의 프로필 이름 줄과 USER의 호칭 값 — 시작 지시·lead 정의·임시 저장소 어디에도 없는 값 — 을 그대로 인용해, PM이 실제 프로필 파일에서 따로 읽은 기대값과 일치한다는 증거가 `evidence/`에 있다 (P-1) |\n| T-4 | lead가 있는 팀에서도 기존 빈칸 PROJECT의 start는 역할이 없고 팀 측정이 꺼져 있다. `new`가 채운 칸 + claude·codex가 아닌 도구(cursor) start는 worktree·Orca 호출 전에 기존 미지원 거부로 실패하고 worktree·`project/P###` 브랜치·Orca 호출이 남지 않는다. 기존 실패 감사 행(`type: start`, `ok: false`)만 남으며 그 행에 `role`·`data.teamMetricsVersion`이 없어 `hasTeamContract`가 거짓이다 (P-1) |\n| T-5 | `PACE_SKIP_BROWSER_E2E=1 npm run check` 통과 (P-5) |\n\n## 테스트\n\n| ID | 유형 | 검증 기준 | 조건 | 행동 | 기대 결과 | 방법 |\n|---|---|---|---|---|---|---|\n| S-1 | unit | T-1 | 임시 저장소에 maker 1 + lead 1 + 정상 `.pace/team/resources.md` 커밋 | `pace project new` → `start --agent codex --no-launch` | 칸 값 = lead 이름, 줄에 템플릿 주석 유지, start 사건 `role.name`=lead·`source: project`. 음성 대조: 채움 코드를 빼면 칸 빈칸·role 없음으로, legacy의 `resources.md`를 후보에 넣으면 빈칸으로 실패 | `test/project-role.test.ts` |\n| S-2 | unit | T-2 | 각 실패 사례(lead 0·2, 팀 폴더 없음, lead 원본 형식 오류, agents·legacy 중복, lead 원본 심볼릭 링크, maker 원본 손상+lead 정상, 새 lead 파일 미커밋, 커밋된 maker 원본의 role만 작업본에서 lead로 바꾸고 미커밋) | `pace project new` | 각 사례마다 종료 0, 칸 빈칸, `start --no-launch` 성공 사건에 role 없음. 음성 대조: 이름 열거나 본문 중 하나라도 작업본에서 읽으면 두 미커밋 사례가, 오류를 무시하고 남은 lead를 세면 손상 사례가 실패 | `test/project-role.test.ts` |\n| S-3 | unit | T-3 | lead 1 커밋 + 가짜 Orca | `new` → `start --agent claude` | spec이 `먼저 .pace/team/agents/<lead>.md를 읽고`로 시작·지문 포함, `--model`·`--effort`가 tier 값, start 사건 `data.teamMetricsVersion: 1`, `hasTeamContract` 참 | `test/project-role.test.ts` |\n| S-4 | unit | T-4 | lead 1 커밋 + 빈칸 PROJECT(기존 fixture) / `new` 채움 + `--agent cursor` + 가짜 Orca | `start` | 빈칸: role 없음·`teamMetricsVersion` 없음 / cursor: 종료≠0·미지원 거부 문구·worktree·`project/P###` 브랜치 없음·Orca 호출 0, main 프로젝트 log.jsonl의 start 행은 `ok: false` 한 줄뿐이고 `role`·`data.teamMetricsVersion` 없음, `hasTeamContract` 거짓 | `test/project-role.test.ts` |\n| S-5 | e2e | T-3 | 격리 임시 Git 저장소(lead 1 커밋)·격리 PACE_HOME, 임시 PROJECT의 목적·기준은 역할·프로필 수신 보고로 한정 | `./bin/pace.ts project new` → `start --agent claude` 실제 Orca launch, 작업자 응답 수집 뒤 정상 종료 확인 | new가 채운 칸 값, start 사건 `teamMetricsVersion: 1`·`settingsStatus: arguments`, 실제 시작 지시 첫 줄의 lead 원본·지문. 세션 응답이 (a) 읽은 lead 원본의 정규화 SHA256 (b) 부트 맥락의 `프로필:` 줄 값과 USER `호칭` 값을 인용하고, PM이 원본 파일과 `$HOME/.pace/profiles/<이름>/USER.md`에서 따로 읽은 기대값과 각각 같다. 프로필이 빠지면 (b)를 채울 수 없어 실패. 세션 ID·비밀 없음 | `evidence/real-launch.md` |\n| S-6 | unit | T-5 | 전체 | `PACE_SKIP_BROWSER_E2E=1 npm run check` | 종료 0 | 검사 |\n\n## 접근\n\n- `src/team/worker-role.ts`에 `soleLeadRole(root)`를 더한다: `git ls-tree HEAD`로 `.pace/team/agents/`·legacy `.pace/team/`의 `.md` 이름을 모으고(legacy의 예약 메타파일 `resources.md`는 `teamFiles`와 같이 제외) 기존 `refText`·`findTeamSource`·`parseTeamSource`로 엄격 판독해 role `lead`가 정확히 하나이고 `safeRoleName`이면 그 이름, 그 밖의 결과나 어떤 예외든 `undefined`(전체를 try/catch — new를 막지 않는다).\n- `newProject`는 템플릿을 채운 뒤 머리의 `- 작업자 역할:` 줄 값이 비어 있을 때만 이름을 주석 앞에 넣는다. 템플릿 파일은 바꾸지 않는다.\n- 시험은 역할 fixture·`fakeOrca`가 있는 `test/project-role.test.ts`에 둔다(BR01이 이름 붙인 `test/project-harness.test.ts`의 new 시험과 같은 임시 Git 방식).\n",
+    "call_id": "b7cfdaff-5f6b-4fcc-bf9c-cb3f97c1d61c",
+    "structured_stage": "pre",
+    "required_criteria": [
+      "T-1",
+      "T-2",
+      "T-3",
+      "T-4",
+      "T-5"
+    ],
+    "permission_basis": {
+      "base": "0b8bb3c387d7f182b2f41696cf708e5b20710469",
+      "task_mode": "100644"
+    }
+  },
+  "assessment": {
+    "stage": "pre",
+    "verdict": "fail",
+    "reported_verdict": "fail",
+    "differs": false,
+    "findings": [
+      {
+        "id": "F4",
+        "severity": "blocking",
+        "category": "detection",
+        "confidence": "high",
+        "location": "TASK.md:59",
+        "scenario": "시작 훅의 프로필 맥락이 빠져도 파일 접근이 가능한 작업자는 로컬 프로필 설정과 USER.md를 읽어 기대값을 응답할 수 있다. lead 원본을 읽지 않아도 시작 지시 첫 줄에 이미 들어 있는 SHA256을 반복할 수 있다. S-5의 값 일치만으로는 두 경우를 정상 수신 및 원본 읽기와 구별할 수 없다. 또한 격리 PACE_HOME에서 훅이 실제로 읽은 프로필과 PM이 기본 홈에서 읽은 기대값을 연결하는 조건이 없다.",
+        "reproduction": "직전 F4(TASK.md:59)의 부트 맥락 누락을 가정하고 S-5의 원문 증거 요건을 대조한다. 작업자가 로컬 기본 프로필 설정과 USER.md에서 값을 가져오면 TASK.md:47의 시작 지시·lead 정의·임시 저장소에 값이 없다는 조건을 지키고도 응답이 일치한다. src/cli.ts:366과 src/core/paths.ts:42에서 부트 홈이 PACE_HOME 환경에 따라 달라지고, src/profile/profile.ts:109-127과 src/boot.ts:86-99에서 프로필 값이 결정되는 경로를 확인한다. src/team/worker-role.ts:79-80과 src/project/harness.ts:699를 대조하면 작업자가 파일을 읽기 전에도 정규화 SHA256을 시작 지시에서 얻을 수 있다.",
+        "recurrence": "superficial_fix",
+        "impact": "criterion",
+        "criterion": "T-3",
+        "safety_path": null,
+        "effective": "blocking",
+        "reason": null,
+        "handoff": null
+      }
+    ],
+    "evidence": {
+      "criteria": [
+        {
+          "id": "T-1",
+          "state": "present",
+          "observation": "TASK.md:45,55,64. 예약 메타파일을 후보에서 제외하고, maker·lead와 함께 커밋한 S-1에서 칸 값·템플릿 주석·role.source를 검사한다. 예약 파일을 후보에 넣어 정상 팀이 빈칸이 되는 직전 F2의 결함은 칸 값 단언에서 실패한다."
+        },
+        {
+          "id": "T-2",
+          "state": "present",
+          "observation": "TASK.md:46,56,64. 기존 손상·중복·링크 대조에 새 미커밋 파일과 커밋된 maker의 미커밋 role 변경을 구분해 추가했다. 커밋된 경로의 본문을 작업본에서 읽는 직전 F3의 결함은 두 번째 사례의 빈칸 또는 역할 부재 단언에서 실패한다."
+        },
+        {
+          "id": "T-3",
+          "state": "unverified",
+          "observation": "TASK.md:57의 가짜 Orca 인자·측정 사건·팀 계약 검증은 그대로 적용된다. TASK.md:47,59의 실제 세션 응답은 값의 출처를 구별하지 못해 부트 맥락 수신과 lead 원본 읽기를 확인할 수 없다."
+        },
+        {
+          "id": "T-4",
+          "state": "present",
+          "observation": "TASK.md:48,58. 기존 빈칸 대조를 유지하고, cursor 거부 시 worktree·브랜치·Orca 호출 부재와 main의 실패 start 감사 행 한 건, role·측정 표지 부재, hasTeamContract 거짓을 단언한다. 이는 src/project/harness.ts:2174-2182,2204-2206과 src/project/metrics.ts:34-38의 기존 실패 기록 경로와 일치한다."
+        },
+        {
+          "id": "T-5",
+          "state": "present",
+          "observation": "직전 확인이 그대로 적용된다. TASK.md:49,60의 PACE_SKIP_BROWSER_E2E=1 npm run check와 종료 코드 0 조건을 확인했다."
+        }
+      ],
+      "issues": []
+    },
+    "permission": {
+      "mode": "probe",
+      "paths": [],
+      "protected": [
+        {
+          "from": 16,
+          "to": 16
+        },
+        {
+          "from": 28,
+          "to": 33
+        },
+        {
+          "from": 45,
+          "to": 46
+        },
+        {
+          "from": 48,
+          "to": 49
+        },
+        {
+          "from": 55,
+          "to": 58
+        },
+        {
+          "from": 60,
+          "to": 60
+        },
+        {
+          "from": 64,
+          "to": 65
+        }
+      ]
+    }
+  }
+}

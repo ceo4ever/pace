@@ -1,0 +1,10 @@
+{
+  "choices": ["검토 1회를 연다 (추천)", "도구를 고쳐서 생략한다", "3줄을 되돌리고 한계로만 적는다"],
+  "assessments": [
+    {
+      "finding": "owner A-1 반영 TASK 최소 수정 3줄의 사전 범위 재검토 — 앞선 생략(skip) 결정을 PRE-REVIEW 게이트가 받지 않음(review-pre: 허가 줄 밖 TASK 해시 변경 → 범위 재검토 필요), 예산 소진(rounds 2/2, 공동 2/2)",
+      "decision": "A-3",
+      "reason": "필수 사전 범위 재검토를 생략할지 다시 여는지의 결정이라 A-3. 수정 3줄은 owner A-1(evidence/owner-decision-old-git.md)의 지원 Git 한정만 옮겼고 다른 줄은 R4 pass 판본과 같다."
+    }
+  ]
+}

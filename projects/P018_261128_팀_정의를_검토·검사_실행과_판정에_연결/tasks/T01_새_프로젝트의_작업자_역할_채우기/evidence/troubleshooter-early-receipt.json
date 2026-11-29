@@ -1,0 +1,21 @@
+{
+ "caller": "worktree_pm",
+ "opportunity": {
+  "unit": "P018/T01",
+  "stage": "post",
+  "trigger": "tester same_class 반복(2~5회차)",
+  "round": "tester-5"
+ },
+ "calls": [
+  {
+   "callId": "2c376581f823b42842b27c2fd317fd92",
+   "engine": "codex",
+   "status": "completed",
+   "model": "gpt-6.2-astra",
+   "effort": "medium",
+   "note": "요청 astra/medium, 실행 머리글 보고 effort medium"
+  }
+ ],
+ "return": "evidence/troubleshooter-early.md",
+ "decision": "워크트리 PM 결정: 해결안 ① 채택(T01 범위 안, start·판독기 불변)"
+}

@@ -1,0 +1,23 @@
+{
+  "caller": "hub_pm",
+  "opportunity": {
+    "unit": "P018/T01",
+    "stage": "pre",
+    "trigger": "budget_exhausted — pace project check 사전 검토 허가 범위 차단(R4 probe+빈 paths)",
+    "round": "R5 뒤",
+    "attempt": "gate"
+  },
+  "calls": [
+    {
+      "callId": "2b6e2c5977091ddb14bbfb8abf1b7051",
+      "engine": "codex",
+      "status": "completed",
+      "model": "gpt-6.2-astra",
+      "effort": "medium",
+      "note": "허브 실행, 읽기 전용 — 요청·실제 model·effort 일치(host)"
+    }
+  ],
+  "return": "evidence/pre-gate-expert.md",
+  "hub_decision": "owner 사전 위임(P018)에 따른 허브 결정: 전문가 권고 (a) 채택 — 현재 TASK(R4 판본 b26df1ed)를 그대로 두고 사전 독립 검토 1회 재개로 구현 허가(implementation·8경로)를 받는다. 원인: R4가 pass를 주면서 R3(fail)의 probe+빈 paths를 계승. 위임의 태스크당 추가 검토 2회 중 1회째",
+  "excluded": "원본 세션 ID·result 원문은 포함하지 않음"
+}

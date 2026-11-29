@@ -1,7 +1,7 @@
 import { adoptTeamMetrics, teamRetrospectiveIssues, teamRetrospectiveRequired } from "./team-retrospective.ts";
 import { InputSnapshot } from "../core/input-snapshot.ts";
 import { assertTeamFinishDestination, assertTeamFinishInputs, assertTeamFinishScope, checkedTeamTarget, commitTeamFinish, hasTeamFinishHistory, teamFinishFile, writeTeamFinish } from "./team-finish.ts";
-import { resolveWorkerRole, roleInstruction, startRoleRecord, type WorkerRole } from "../team/worker-role.ts";
+import { resolveWorkerRole, roleInstruction, soleLeadRole, startRoleRecord, type WorkerRole } from "../team/worker-role.ts";
 import { safeTeamPath } from "../team/store.ts";
 import { hasPermissionReview, reviewIssues, taskPlanWarnings, workingReview, type PermissionCheck, type ReviewCandidate } from "./pre-review.ts";
 import { APPLIED_REVIEW, isGitObject, permissionPath, type ApprovedTaskEdit, type ReviewPermission } from "./review-permission.ts";
@@ -522,6 +522,8 @@ function requireOwnWorktree(repo: Repo, ref: ProjectRef, command: string): void 
 export function newProject(repo: Repo, name: string, options: { from?: string; date?: string } = {}): ProjectRef {
   if (repo.inWorktree) throw new HarnessError("new는 main 체크아웃에서만 실행한다 — worktree 안에서는 새 프로젝트를 만들지 않는다");
   requireBase(repo, "new");
+  // Role discovery runs Git reads; finish it before the number is taken so it never widens number→write.
+  const lead = soleLeadRole(repo.root);
   const date = options.date ?? today();
   const number = String(nextProjectNumber(repo)).padStart(3, "0");
   const dirName = `P${number}_${yymmdd(date)}_${folderName(name)}`;
@@ -533,8 +535,19 @@ export function newProject(repo: Repo, name: string, options: { from?: string; d
   const rel = relativeGitPath(repo.mainRoot, ref.worktree);
   let filled = fillTemplate(template("PROJECT.md"), { projectId: ref.id, projectName: name.trim(), date, datetime: options.date ? `${options.date} ${memoDateTime(new Date()).slice(11)}` : memoDateTime(new Date()), source, branch: ref.branch, worktree: `${rel}/` });
   for (const brief of briefs) filled = appendRow(filled, "## 태스크", `| T${brief.id} | ${brief.name} | 대기 | |`);
+  filled = withLeadRole(filled, lead);
   writeFileAtomic(join(dir, "PROJECT.md"), withBrainMaterials(filled, brainCandidates(repo.root, name, backlog ? join(backlog, "BACKLOG.md") : undefined)));
   return ref;
+}
+
+/** 머리의 빈 `- 작업자 역할:` 줄 하나에만 이름을 넣는다. 주석은 남기고, 값이 있거나 줄이 없거나 여럿이면 그대로 둔다. */
+function withLeadRole(text: string, lead: string | undefined): string {
+  if (lead === undefined) return text;
+  const at = text.search(/\n## /), head = at < 0 ? text : text.slice(0, at);
+  const rows = [...head.matchAll(/^- 작업자 역할:([ \t]*)((?:<!--.*?-->)?)[ \t]*$/gm)];
+  if (rows.length !== 1 || [...head.matchAll(/^- 작업자 역할:/gm)].length !== 1) return text;
+  const row = rows[0]!;
+  return text.slice(0, row.index) + `- 작업자 역할: ${lead}${row[2] ? ` ${row[2]}` : ""}` + text.slice(row.index! + row[0].length);
 }
 
 /** 계약의 재료 후보 — 프로젝트 이름(과 백로그 단계 제목)으로 브레인을 찾는다. 브레인이 없으면 null. */

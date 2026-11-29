@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "author": "anthropic",
+  "attempts": [
+    {
+      "hash": "d0cc358704eabd2fd16d88f9bf9e00fc90232e1baea0783dd44e0392da2cec08",
+      "provider": "openai",
+      "cross": true,
+      "status": "fail",
+      "blocking": 4,
+      "evidence": "review-records/R1.json",
+      "continuity": "new"
+    },
+    {
+      "hash": "37c2eaa7c3734919dc3d334e864524df7023f2e90cec56a37654cdfe8becae5c",
+      "provider": "openai",
+      "cross": true,
+      "status": "fail",
+      "blocking": 1,
+      "evidence": "review-records/R2.json",
+      "continuity": "changed",
+      "reason": "원장 기준점 review-records/R1.json에서 재검토"
+    },
+    {
+      "hash": "3e4b5e49ebc535cfb2cd37824dab5997ec01a4f0fe03a95094f73d59239a5381",
+      "provider": "openai",
+      "cross": true,
+      "status": "fail",
+      "blocking": 1,
+      "evidence": "review-records/R3.json",
+      "continuity": "changed",
+      "reason": "원장 기준점 review-records/R2.json에서 재검토"
+    },
+    {
+      "hash": "b26df1ed4f2a9b1800e1d2967a7b517553c22616332c59d354ab86d805ded0f1",
+      "provider": "openai",
+      "cross": true,
+      "status": "pass",
+      "blocking": 0,
+      "evidence": "review-records/R4.json",
+      "continuity": "changed",
+      "reason": "원장 기준점 review-records/R3.json에서 재검토",
+      "permission": {
+        "mode": "probe",
+        "paths": [],
+        "protected": [
+          {
+            "from": 6,
+            "to": 6
+          },
+          {
+            "from": 16,
+            "to": 16
+          },
+          {
+            "from": 28,
+            "to": 33
+          },
+          {
+            "from": 45,
+            "to": 49
+          },
+          {
+            "from": 55,
+            "to": 60
+          },
+          {
+            "from": 64,
+            "to": 65
+          }
+        ],
+        "base": "0b8bb3c387d7f182b2f41696cf708e5b20710469",
+        "task_mode": "100644"
+      }
+    },
+    {
+      "hash": "aec9562fcc793d4408983636f146d4ca2665c5b2637a06c21816b8432260542e",
+      "provider": "openai",
+      "cross": true,
+      "status": "fail",
+      "blocking": 3,
+      "evidence": "review-records/R5.json",
+      "continuity": "changed",
+      "reason": "기록된 사용자 결정 뒤 새 전체 검토"
+    },
+    {
+      "hash": "b26df1ed4f2a9b1800e1d2967a7b517553c22616332c59d354ab86d805ded0f1",
+      "provider": "openai",
+      "cross": true,
+      "status": "fail",
+      "blocking": 2,
+      "evidence": "review-records/R6.json",
+      "continuity": "changed",
+      "reason": "기록된 사용자 결정 뒤 새 전체 검토"
+    },
+    {
+      "hash": "18901c119024197228bb095f55f3414deea8ecc662edc77c5f07043eaab8f0ae",
+      "provider": "openai",
+      "cross": true,
+      "status": "pass",
+      "blocking": 0,
+      "evidence": "review-records/R7.json",
+      "continuity": "changed",
+      "reason": "기록된 사용자 결정 뒤 새 전체 검토",
+      "permission": {
+        "mode": "implementation",
+        "paths": [
+          "src/project/harness.ts",
+          "src/team/worker-role.ts",
+          "test/project-role.test.ts",
+          ".pace/memory/project-new-번호-할당과-쓰기-경합.md",
+          ".pace/memory/INDEX.md",
+          "projects/P018_261128_팀_정의를_검토·검사_실행과_판정에_연결/evidence/owner-delegation-p018.md",
+          "projects/P018_261128_팀_정의를_검토·검사_실행과_판정에_연결/tasks/T01_새_프로젝트의_작업자_역할_채우기/REVIEW-FOLLOWUPS.jsonl",
+          "projects/P018_261128_팀_정의를_검토·검사_실행과_판정에_연결/tasks/T01_새_프로젝트의_작업자_역할_채우기/evidence/s5check.py"
+        ],
+        "protected": [
+          {
+            "from": 5,
+            "to": 6
+          },
+          {
+            "from": 14,
+            "to": 16
+          },
+          {
+            "from": 20,
+            "to": 26
+          },
+          {
+            "from": 28,
+            "to": 39
+          },
+          {
+            "from": 41,
+            "to": 49
+          },
+          {
+            "from": 51,
+            "to": 60
+          },
+          {
+            "from": 62,
+            "to": 66
+          }
+        ],
+        "base": "0b8bb3c387d7f182b2f41696cf708e5b20710469",
+        "task_mode": "100644"
+      }
+    }
+  ],
+  "inactive_waiver": {
+    "by": "user",
+    "date": "2026-11-29",
+    "reason": "owner A-1·A-3(허브 경유): 사전 범위 재검토 R5(재개 1회) fail 지적 3건을 반영하지 않고 TASK 3줄을 R4 pass 판본으로 되돌려 한계로 기록 — 구형 Git 예외 범위는 owner 결정 기록(evidence/owner-decision-old-git.md)이 정함",
+    "evidence": "evidence/owner-decision-revert-contract.md",
+    "hash": "b26df1ed4f2a9b1800e1d2967a7b517553c22616332c59d354ab86d805ded0f1"
+  }
+}

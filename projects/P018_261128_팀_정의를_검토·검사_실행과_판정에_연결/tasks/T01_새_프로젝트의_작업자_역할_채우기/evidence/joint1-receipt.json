@@ -1,0 +1,11 @@
+{
+  "caller": "hub_pm",
+  "opportunity": { "unit": "P018/T01", "stage": "pre", "trigger": "budget_exhausted", "round": "R2", "attempt": "joint1" },
+  "calls": [
+    { "callId": "c70c2f286300f85986f6042062253c71", "engine": "claude", "status": "failed", "reason": "agent_failed", "note": "기본 Claude fable/high 시도 — 자문 미반환" },
+    { "callId": "c98eeed6e009c9cdf0eaef60e2d3817c", "engine": "codex", "status": "completed", "model": "gpt-6.2-astra", "effort": "medium", "note": "같은 기회 Codex 복구 1회 — 요청·실제 model·effort 일치(host)" }
+  ],
+  "return": "evidence/joint1-expert.md",
+  "hub_decision": "호스트 원문 기반 관측 채택(main 판단): T-3·S-5를 같은 세션의 시작 지시·SessionStart 훅 첨부·lead 읽기 성공 결과·짧은 시작 응답 대조로 바꾼다. 실제 훅 홈 확인, 도구명·호출 순서 비고정, 프로필 첨부·lead 읽기 결과를 가린 음성 대조",
+  "excluded": "원본 세션 ID·result.json·codex-result.json 원문은 포함하지 않음"
+}

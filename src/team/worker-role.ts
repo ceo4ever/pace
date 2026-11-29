@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { parseTeamSource, type TeamMember } from "./model.ts";
+import { LEGACY_TEAM_DIR, parseTeamSource, TEAM_AGENTS_DIR, type TeamMember } from "./model.ts";
 import { findTeamSource, readTeamFile } from "./store.ts";
 import { resolveTeamSettings } from "../core/worker-tiers.ts";
 import { resolveWorkerSettings } from "../core/worker-settings.ts";
@@ -12,11 +12,12 @@ export interface WorkerRole {
   settings: { model: string; effort?: string };
 }
 /** Definitions are strict. PROJECT discovery preserves legacy reads until a role is selected. */
-function refText(root: string, ref: string, path: string, strict = true): string | null {
+/** `git` = leading global options; `project new` passes its lazy-fetch policy, start keeps the default. */
+function refText(root: string, ref: string, path: string, strict = true, git: string[] = []): string | null {
   const env: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" };
   for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"]) delete env[key];
   const run = (args: string[], maxBuffer = 65537) => {
-    const r = spawnSync("git", ["--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", root, ...args], { env, timeout: 5000, maxBuffer });
+    const r = spawnSync("git", [...git, "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", root, ...args], { env, timeout: 5000, maxBuffer });
     if (r.status !== 0 || r.error) throw new Error(`역할 원본 ref를 읽을 수 없다: ${path}`);
     return r.stdout;
   };
@@ -34,6 +35,86 @@ function refText(root: string, ref: string, path: string, strict = true): string
   const text = bytes.toString("utf8");
   if (strict && !Buffer.from(text).equals(bytes)) throw new Error(`역할 ref UTF-8 오류: ${path}`);
   return text;
+}
+/** Blob names directly under a committed team folder; strict reading stays in refText. */
+function refTeamFiles(root: string, ref: string, dir: string, git: string[]): string[] {
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" };
+  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"]) delete env[key];
+  const list = (path: string) => {
+    const r = spawnSync("git", [...git, "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", root, "ls-tree", "-z", ref, "--", path], { env, timeout: 5000, maxBuffer: 8 << 20 });
+    if (r.status !== 0 || r.error) throw new Error(`팀 원본 목록을 읽을 수 없다: ${dir}`);
+    return r;
+  };
+  // The folder itself must be a tree; a committed link or file in its place is a damaged team, not an empty one.
+  const self = list(dir).stdout.toString("utf8").split("\0").filter(Boolean);
+  if (self.some((entry) => !/^\d+ tree /.test(entry))) throw new Error(`팀 폴더는 일반 디렉터리여야 한다: ${dir}`);
+  const r = list(`${dir}/`);
+  return r.stdout.toString("utf8").split("\0").filter(Boolean).flatMap((entry) => {
+    const match = /^\d+ (\w+) [a-f0-9]+\t([^\x00]+)$/.exec(entry);
+    if (!match || !match[2]!.startsWith(`${dir}/`)) throw new Error(`팀 원본 목록 형식 오류: ${dir}`);
+    const file = match[2]!.slice(dir.length + 1);
+    if (file.includes("/") || !file.endsWith(".md") || (dir === LEGACY_TEAM_DIR && file === "resources.md")) return [];
+    // A member-shaped name that is not a blob (folder, submodule) is a damaged team, never skipped.
+    if (match[1] !== "blob") throw new Error(`팀 원본은 일반 파일이어야 한다: ${match[2]}`);
+    return [file];
+  });
+}
+function gitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" };
+  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"]) delete env[key];
+  return env;
+}
+function gitOut(root: string, args: string[], git: string[]): string {
+  const r = spawnSync("git", [...git, "--literal-pathspecs", "-c", "core.fsmonitor=false", "-C", root, ...args], { env: gitEnv(), timeout: 5000, maxBuffer: 8 << 20 });
+  if (r.error || r.status !== 0) throw new Error("팀 원본 트리를 읽을 수 없다");
+  return r.stdout.toString("utf8");
+}
+/**
+ * `project new` reads objects on its own initiative, so it must never fetch a missing one from a promisor remote.
+ * Every object read carries `--no-lazy-fetch` (a missing object then fails → blank; never retried without it).
+ * A Git that does not know the option gets no discovery at all (owner decision A-1): blank, `new` still succeeds.
+ * Decided per call with the same `git` and environment as the reads; start and shared Git paths are unchanged.
+ */
+function newReadOptions(): string[] {
+  const probe = spawnSync("git", ["--no-lazy-fetch", "--version"], { env: gitEnv(), timeout: 5000, maxBuffer: 1 << 16 });
+  if (probe.error || probe.status !== 0) throw new Error("Git이 지연 가져오기 차단(--no-lazy-fetch)을 지원하지 않는다");
+  return ["--no-lazy-fetch"];
+}
+/** Case- and normalization-insensitive key: what a case-folding filesystem (e.g. APFS, NTFS) may treat as the same name. */
+const fold = (name: string) => name.normalize("NFC").toUpperCase().toLowerCase().normalize("NFC");
+/**
+ * `new` reads the commit; start later opens the checked-out files. Fill only when every path start looks up
+ * means the same thing in any checkout: no entry beside a looked-up name may fold onto it with another spelling.
+ */
+function assertLookupNamesUnambiguous(root: string, ref: string, members: string[], git: string[]): void {
+  const entries = (dir: string) => gitOut(root, ["ls-tree", "-z", "--name-only", ref, ...(dir ? ["--", `${dir}/`] : [])], git).split("\0").filter(Boolean).map((path) => path.slice(dir ? dir.length + 1 : 0));
+  const files = members.map((name) => `${name}.md`);
+  for (const [dir, lookups] of [["", [".pace"]], [".pace", ["team"]], [".pace/team", ["agents", ...files]], [TEAM_AGENTS_DIR, files]] as const) {
+    const wanted = new Map(lookups.map((name) => [fold(name), name]));
+    for (const entry of entries(dir)) {
+      const name = wanted.get(fold(entry));
+      if (name !== undefined && name !== entry) throw new Error(`팀 원본 경로 별칭: ${dir}/${entry}`);
+    }
+  }
+}
+/** `project new` only: the committed team (the HEAD that start checks out) names exactly one lead → its name. None, many, or any unreadable source → undefined. */
+export function soleLeadRole(root: string, head = "HEAD"): string | undefined {
+  try {
+    const git = newReadOptions();
+    // One commit for every read: a HEAD that moves mid-discovery must not mix two trees.
+    const ref = gitOut(root, ["rev-parse", "--verify", "--quiet", `${head}^{commit}`], git).trim();
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(ref)) throw new Error("HEAD 커밋을 확인할 수 없다");
+    const names = [...new Set([TEAM_AGENTS_DIR, LEGACY_TEAM_DIR].flatMap((dir) => refTeamFiles(root, ref, dir, git)).map((file) => file.slice(0, -3)))];
+    assertLookupNamesUnambiguous(root, ref, names, git);
+    const leads = names.flatMap((name) => {
+      const source = findTeamSource(name, (path) => refText(root, ref, path, true, git));
+      if (!source) throw new Error(`팀 역할 원본이 없다: ${name}`);
+      return parseTeamSource(source.text, name, source.path).role === "lead" ? [{ name }] : [];
+    });
+    return leads.length === 1 && safeRoleName(leads[0]!.name) ? leads[0]!.name : undefined;
+  } catch {
+    return undefined;
+  }
 }
 function projectRole(project: string): string | undefined {
   const text = project.replace(/<!--[\s\S]*?(?:-->|$)/g, "");

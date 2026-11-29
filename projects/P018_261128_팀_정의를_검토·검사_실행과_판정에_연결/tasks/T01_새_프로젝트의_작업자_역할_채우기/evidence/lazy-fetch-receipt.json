@@ -1,0 +1,22 @@
+{
+ "caller": "hub_pm",
+ "opportunity": {
+  "unit": "P018/T01",
+  "stage": "post",
+  "trigger": "owner 요청 — tester 8회차 신규 T-2(구형 Git 부분 클론 지연 가져오기)",
+  "round": "tester-8"
+ },
+ "calls": [
+  {
+   "callId": "00bc8f868b6f3ca81cef9cfb705dad2d",
+   "engine": "codex",
+   "status": "completed",
+   "model": "gpt-6.2-astra",
+   "effort": "medium",
+   "access": "read-only",
+   "note": "허브 실행, 안전 반환(expert-sanitized)만 보존 — 원본 result.json 미복사"
+  }
+ ],
+ "return": "evidence/lazy-fetch-expert.md",
+ "decision": "(main 판단) 허브 채택: new 역할 탐색 모든 객체 조회에 --no-lazy-fetch, 미지원 확인 때만 설정 판독(부분 클론 표지·불명=빈칸), 객체 누락 뒤 옵션 없는 재시도 금지, start·공용 정책 불변"
+}

@@ -1,0 +1,8 @@
+{
+  "caller": "hub_pm",
+  "opportunity": { "unit": "P018/T01", "stage": "S-5", "trigger": "selector_not_found" },
+  "calls": [ { "callId": "a160e714317f31026fa3a951a7ae72a3", "engine": "codex", "status": "completed", "model": "gpt-6.2-astra", "effort": "medium", "note": "요청·실제 일치(host). 자문은 샌드박스에서 Orca 환경을 직접 읽지 못함 — 현장 출력으로 확인" } ],
+  "return": "evidence/orca-selector-expert.md",
+  "hub_decision": "(main 판단) repo list·worktree show로 별칭/미등록 판별, 미등록일 때만 시험 저장소 하나를 orca repo add --environment local로 등록, 경로 조회 확인 뒤 같은 격리 PACE_HOME·source CLI로 start P001 --launch --agent claude 1회, 관측 뒤 추가한 repo ID만 hide",
+  "field": "realpath 동일(별칭 아님), repo list에 임시 경로 0건, worktree show selector_not_found → repo add로 ID ecc0111c-e952-4ed0-822a-baa0578bd520 등록 → worktree show ok → start --launch 1회 launched"
+}
