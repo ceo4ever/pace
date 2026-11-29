@@ -1,0 +1,22 @@
+{
+ "caller": "hub_pm",
+ "opportunity": {
+  "unit": "backlog/BL261129_01",
+  "stage": "backlog",
+  "trigger": "R2 fail — 백로그 일반 검토 예산 2/2 소진",
+  "round": "R2"
+ },
+ "calls": [
+  {
+   "callId": "92fe3f345c14c654e6d7357c5fbb6186",
+   "engine": "codex",
+   "status": "completed",
+   "model": "gpt-6.2-astra",
+   "effort": "medium",
+   "access": "read-only",
+   "note": "허브 실행. text만 evidence/r2-expert.md로 보존, 세션 ID·원본 출력 파일 미복사"
+  }
+ ],
+ "return": "evidence/r2-expert.md",
+ "decision": "(main 판단) 허브 채택: 권고 (b) — 지금 BR01·BR02의 판별 규칙과 완료 기준을 반환의 최소 수정 문안대로 고치고 백로그를 대기로 보존, P018 병합·마감 근거를 반영한 판본에서 착수 직전 공동 검토를 연다(2026-11-29)"
+}
