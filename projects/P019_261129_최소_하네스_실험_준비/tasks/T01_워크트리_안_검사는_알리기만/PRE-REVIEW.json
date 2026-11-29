@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "author": "anthropic",
+  "attempts": [
+    {
+      "hash": "f3855226262ca90b8c4a4beea8a55f2c9219c57da0a95cde4b2bf2b6c44b2481",
+      "provider": "openai",
+      "cross": true,
+      "status": "fail",
+      "blocking": 6,
+      "evidence": "review-records/R1.json",
+      "continuity": "new"
+    }
+  ],
+  "waiver": {
+    "by": "user",
+    "date": "2026-11-29",
+    "reason": "허브 결정(owner 위임, msg_ec402824e603): 사전 검토 1회 fail 상태로 진행 — 보안 지적 F6 반영, 나머지 지적은 PM이 이유와 함께 기록. owner 직접 답이 아님",
+    "evidence": "evidence/hub-decision-pre-review.md",
+    "hash": "79ac8a4bebbc08fdc77993560a0e0f6616da72f840fac9e7e45b0e4ee346af56"
+  }
+}

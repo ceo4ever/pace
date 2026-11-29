@@ -110,10 +110,12 @@ export function replaceMetricsSection(close: string, body: string): string {
   return replaced ? text : `${close.trimEnd()}\n\n${generated}`;
 }
 /** A generated document must never import a linked external document into git. */
-export function assertMetricsDestination(repo: Repo, ref: ProjectRef): void {
+export function assertMetricsDestination(repo: Repo, ref: ProjectRef, allowMissingClose = false): void {
   try {
-    if (!lstatSync(join(repo.root, "projects")).isDirectory() || !lstatSync(metricDir(repo, ref)).isDirectory() || !lstatSync(join(metricDir(repo, ref), "PROJECT-CLOSE.md")).isFile()) throw new Error();
+    if (!lstatSync(join(repo.root, "projects")).isDirectory() || !lstatSync(metricDir(repo, ref)).isDirectory()) throw new Error();
   } catch { throw new Error("지표 생성 대상은 프로젝트 안의 일반 파일이어야 한다"); }
+  try { if (!lstatSync(join(metricDir(repo, ref), "PROJECT-CLOSE.md")).isFile()) throw new Error(); }
+  catch (error) { if (!allowMissingClose || (error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("지표 생성 대상은 프로젝트 안의 일반 파일이어야 한다"); }
   assertComparisonDestination(repo);
   try { if (!lstatSync(join(metricDir(repo, ref), "METRICS.md")).isFile()) throw new Error("일반 파일"); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("지표 생성 대상은 일반 파일이어야 한다"); }
@@ -136,7 +138,9 @@ export function metricsSummaryIssues(close: string): string[] {
   return issues;
 }
 export function refreshProjectMetrics(repo: Repo, ref: ProjectRef, options: TokenOptions = {}, inputs?: InputTrace): Dashboard {
-  readClose(repo, ref); // Validate the legacy input even though it is never copied.
+  // Validate the legacy input even though it is never copied. A missing PROJECT-CLOSE is a finish notice, not a stop.
+  assertMetricsDestination(repo, ref, true);
+  if (existsSync(join(metricDir(repo, ref), "PROJECT-CLOSE.md"))) readClose(repo, ref);
   const path = join(metricDir(repo, ref), "METRICS.md");
   try { if (!lstatSync(path).isFile()) throw new Error("일반 파일"); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new Error("지표 생성 대상은 일반 파일이어야 한다"); }

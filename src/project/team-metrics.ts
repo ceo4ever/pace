@@ -109,7 +109,12 @@ function sumReviewed(rows: readonly ProjectEvent[], key: "blocking" | "should_fi
 }
 function completeGateEvent(event: ProjectEvent): boolean {
   const keys = Object.keys(event.data ?? {}), cmd = keys[0];
-  if (keys.length !== 1 || !cmd || !["check", "done", "finish"].includes(cmd) || event.data?.[cmd] !== 1) return false;
+  if (!cmd || !["check", "done", "finish"].includes(cmd) || event.data?.[cmd] !== 1) return false;
+  // Notices are a count with per-category counts that add up to it.
+  const notices = keys.slice(1);
+  if (notices.length && (notices[0] !== "notices" || notices.length < 2 ||
+      !notices.slice(1).every((key) => gateFailureReasons.some((reason) => key === `notice_${reason}`)) ||
+      notices.slice(1).reduce((sum, key) => sum + (event.data?.[key] ?? 0), 0) !== event.data?.notices)) return false;
   if (event.ok === true) return event.msg === cmd;
   return event.ok === false && gateFailureReasons.some((reason) => event.msg === `${cmd}: ${reason}`);
 }

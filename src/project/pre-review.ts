@@ -128,8 +128,15 @@ export function safeReviewFile(dir: string, path: string): boolean {
   } catch { return false; }
 }
 
+/** Path safety, not procedure: the reviewed TASK is a link or changed file type. Callers keep blocking on it. */
+export const UNSAFE_TASK_MODE = '검토 대상이 일반 파일이 아니거나 파일 모드가 달라졌다';
+/** Every review-record path rejection (escaping path, link, non-regular entry) ends with this. Callers keep blocking on it. */
+export const UNSAFE_PATH = '경로가 안전하지 않다';
+
 export interface ReviewCandidate {
   hasEntry(path: string): boolean;
+  /** The entry exists but is a link, sits under a link, or is not a regular file. Missing entries are not unsafe. */
+  unsafeEntry?(path: string): boolean;
   hasProof(path: string): boolean;
   readText(path: string): string | null;
   taskMode?(path: string): string | null;
@@ -145,6 +152,16 @@ export interface PermissionCheck {
 export function workingReview(dir: string): ReviewCandidate {
   return {
     hasEntry(path) { try { lstatSync(join(dir, path)); return true; } catch { return false; } },
+    unsafeEntry(path) {
+      let current = dir;
+      try {
+        for (const part of path.split('/')) {
+          current = join(current, part);
+          if (lstatSync(current).isSymbolicLink()) return true;
+        }
+        return !lstatSync(current).isFile();
+      } catch { return false; }
+    },
     hasProof: (path) => safeReviewFile(dir, path),
     readText: (path) => safeReviewFile(dir, path) ? readFileSync(join(dir, path), 'utf8') : null,
     taskMode: (path) => safeReviewFile(dir, path) ? taskFileMode(join(dir, path)) : null,
@@ -245,11 +262,12 @@ export function reviewIssues(dir: string, task: string, candidate = workingRevie
   const marker = markers[0]?.[1]?.trim();
   const name = 'PRE-REVIEW.json';
   const canReadProof = (path: string) => safeReviewPath(path) && candidate.hasProof(path);
+  const unsafeProof = (path: string) => !safeReviewPath(path) || (candidate.unsafeEntry?.(path) ?? false);
   const required = gate.required || hasPermissionReview(candidate);
   if (!required && markers.length === 0 && !candidate.hasEntry(name)) return [];
   const bad = (reason: string) => [`사전 검토: ${reason}`];
   if (markers.length !== 1 || marker !== 'v1') return bad('마커가 없거나 지원하지 않는 버전');
-  if (!canReadProof(name)) return bad('기록 파일이 없거나 안전하지 않다');
+  if (!canReadProof(name)) return bad(unsafeProof(name) ? `기록 파일 ${UNSAFE_PATH}` : '기록 파일이 없거나 안전하지 않다');
   let data: unknown;
   try { data = JSON.parse(candidate.readText(name) ?? ''); } catch { return bad('기록 JSON이 잘못됐다'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return bad('기록 형식 오류');
@@ -258,6 +276,7 @@ export function reviewIssues(dir: string, task: string, candidate = workingRevie
   const attempts = record.attempts as Record<string, unknown>[];
   for (let i = 0; i < attempts.length; i++) {
     const a = attempts[i];
+    if (a && typeof a === 'object' && typeof a.evidence === 'string' && unsafeProof(a.evidence)) return bad(`시도 ${i + 1} 증거 ${UNSAFE_PATH}`);
     if (!a || typeof a !== 'object' || (typeof a.provider !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(a.provider)) || a.cross !== (a.provider !== record.author) || (typeof a.status !== 'string' || !['pass', 'fail', 'unavailable'].includes(a.status)) || !Number.isInteger(a.blocking) || Number(a.blocking) < 0 || typeof a.hash !== 'string' || !/^[a-f0-9]{64}$/.test(a.hash) || typeof a.evidence !== 'string' || !canReadProof(a.evidence) || (typeof a.continuity !== 'string' || !['new', 'same', 'changed'].includes(a.continuity)) || (a.continuity === 'changed' && (typeof a.reason !== 'string' || !a.reason.trim()))) return bad(`시도 ${i + 1} 형식 또는 증거 오류`);
     if (attempts.slice(0, i).some(p => p.status === 'fail') && a.status === 'pass' && a.continuity === 'new') return bad('실패 뒤 재검토 연속성이 없다');
     if (a.status === 'pass' && a.blocking !== 0) return bad('pass 판정에 blocking이 있다');
@@ -267,7 +286,7 @@ export function reviewIssues(dir: string, task: string, candidate = workingRevie
   }
   const last = attempts.at(-1)!;
   if (record.waiver !== undefined) {
-    const waiver = waiverIssues(task, record.waiver, attempts, canReadProof);
+    const waiver = waiverIssues(task, record.waiver, attempts, canReadProof, unsafeProof);
     if (!required || waiver.length) return waiver.map((r) => `사전 검토: ${r}`);
     // A user may waive a failed review. It does not erase a previously recorded permission.
     try {
@@ -307,7 +326,7 @@ export function reviewIssues(dir: string, task: string, candidate = workingRevie
     catch { return scope('허가 원문 또는 원장을 확인할 수 없다'); }
     if (!verified || !samePermission(verified.permission, copied)) return scope('허가 범위가 최신 검토 원장·검토 원문과 맞지 않는다');
     const { permission, snapshot, findings } = verified;
-    if (candidate.taskMode?.('TASK.md') !== permission.task_mode) return scope('검토 대상이 일반 파일이 아니거나 파일 모드가 달라졌다');
+    if (candidate.taskMode?.('TASK.md') !== permission.task_mode) return scope(UNSAFE_TASK_MODE);
     const scopeIssues = gate.checkScope?.(permission) ?? [];
     if (scopeIssues.length) return scopeIssues.flatMap(scope);
     if (!isReviewText(task)) return scope('검토 대상이 UTF-8 텍스트로 확인되지 않는다');
@@ -328,12 +347,13 @@ export function reviewIssues(dir: string, task: string, candidate = workingRevie
  * 검토 이력은 그대로 두고(pass로 위장하지 않는다), 현재 TASK 해시·사용자 결정 근거 파일·사유·날짜에 묶는다.
  * 실행된 검토(pass·fail) 없이 쓸 수 없고, 마지막 시도가 pass면 예외가 필요 없으므로 거부한다.
  */
-function waiverIssues(task: string, raw: unknown, attempts: Record<string, unknown>[], canReadProof: (path: string) => boolean): string[] {
+function waiverIssues(task: string, raw: unknown, attempts: Record<string, unknown>[], canReadProof: (path: string) => boolean, unsafeProof: (path: string) => boolean): string[] {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return ['게이트 예외 형식 오류'];
   const w = raw as Record<string, unknown>;
   if (w.by !== 'user') return ['게이트 예외는 사용자 결정만 허용한다(by: "user")'];
   if (typeof w.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(w.date)) return ['게이트 예외 날짜(YYYY-MM-DD)가 없다'];
   if (typeof w.reason !== 'string' || !w.reason.trim()) return ['게이트 예외 사유가 없다'];
+  if (typeof w.evidence === 'string' && unsafeProof(w.evidence)) return [`게이트 예외 근거 파일 ${UNSAFE_PATH}`];
   if (typeof w.evidence !== 'string' || !canReadProof(w.evidence)) return ['게이트 예외 근거 파일(사용자 결정 원문)이 없거나 안전하지 않다'];
   if (w.hash !== reviewHash(task)) return ['게이트 예외의 TASK 해시가 현재 TASK와 다르다'];
   if (!attempts.some((a) => a.status === 'pass' || a.status === 'fail')) return ['실행된 검토 없이 게이트 예외를 쓸 수 없다'];

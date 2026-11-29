@@ -2354,7 +2354,7 @@ for (const sourceInProject of [false, true]) test(`R83 비팀 보안 검사의 �
   }
 });
 
-test("R81 작업 폴더의 ignored 태스크 증거만으로 팀 후보를 봉인하지 않는다", () => {
+test("R81 작업 폴더의 ignored 태스크 증거는 팀 후보에 없다고 알린다", () => {
   const { f, worktree, dir, run, reviewed } = mergeFixture();
   const opened = run("project", "task", "P001", "synthetic evidence");
   assert.equal(opened.status, 0, opened.stdout + opened.stderr);
@@ -2373,15 +2373,12 @@ test("R81 작업 폴더의 ignored 태스크 증거만으로 팀 후보를 봉�
   reviewed("feat(P001/T01): synthetic checked task", contract, close, ignore, bundle, join(dir, "PROJECT.md"), join(dir, "log.jsonl"));
   const git = (...args: string[]) => f.git("-C", worktree, ...args);
   const head = git("rev-parse", "HEAD").stdout;
-  const rejected = run("project", "finish", "P001");
-  assert.notEqual(rejected.status, 0, rejected.stdout + rejected.stderr);
-  assert.match(rejected.stdout + rejected.stderr, /검사 후보의 증거 파일이 없다.*evidence\/proof\.txt/);
-  assert.equal(git("rev-parse", "HEAD").stdout, head);
-  assert.equal(readFileSync(evidence, "utf8"), "Synthetic working-only proof.\n");
-  assert.equal(git("add", "-f", "--", evidence).status, 0);
-  reviewed("synthetic add reviewed evidence", join(dir, "log.jsonl"));
-  const accepted = run("project", "finish", "P001");
-  assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+  const noticed = run("project", "finish", "P001");
+  assert.equal(noticed.status, 0, noticed.stdout + noticed.stderr);
+  assert.match(noticed.stdout, /알림[\s\S]*검사 후보의 증거 파일이 없다.*evidence\/proof\.txt/);
+  assert.doesNotMatch(noticed.stdout, /검사 후보의 증거 파일이 없다.*evidence\/bundle/, "커밋된 증거 묶음은 후보에서 찾는다");
+  assert.notEqual(git("rev-parse", "HEAD").stdout, head);
+  assert.equal(git("ls-files", "--", evidence).stdout, "", "작업 폴더의 ignored 증거는 마감 커밋에 들어가지 않는다");
   assert.ok(readdirSync(dir).includes("TEAM-FINISH.json"));
 });
 
@@ -2407,14 +2404,11 @@ for (const omitted of ["record", "attempt", "waiver"] as const) test(`R82 팀 �
   const git = (...args: string[]) => f.git("-C", worktree, ...args);
   const head = git("rev-parse", "HEAD").stdout, original = readFileSync(ignored, "utf8");
   const missing = run("project", "finish", "P001");
-  assert.notEqual(missing.status, 0, missing.stdout + missing.stderr);
-  assert.match(missing.stdout + missing.stderr, /사전 검토: .*(?:증거|근거)|사전 검토: 기록 파일/);
-  assert.equal(git("rev-parse", "HEAD").stdout, head);
+  assert.equal(missing.status, 0, missing.stdout + missing.stderr);
+  assert.match(missing.stdout, /알림[\s\S]*(?:사전 검토: .*(?:증거|근거)|사전 검토: 기록 파일)/);
+  assert.notEqual(git("rev-parse", "HEAD").stdout, head);
   assert.equal(readFileSync(ignored, "utf8"), original);
-  assert.equal(git("add", "-f", "--", ignored).status, 0);
-  reviewed("synthetic add reviewed proof", join(dir, "log.jsonl"));
-  const accepted = run("project", "finish", "P001");
-  assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
+  assert.equal(git("ls-files", "--", ignored).stdout, "", "작업 폴더의 ignored 근거는 마감 커밋에 들어가지 않는다");
   assert.ok(readdirSync(dir).includes("TEAM-FINISH.json"));
 });
 
@@ -2509,7 +2503,7 @@ test("R77 rebase 이후 검사 후보에서도 선언된 보안 검사를 통과
   assert.ok(!readdirSync(dir).includes("TEAM-FINISH.json"));
 });
 
-test("R80 rebase로 바뀐 마감 문서에 공통 검증을 적용한다", () => {
+test("R80 rebase로 바뀐 마감 문서에도 공통 검증을 적용해 알린다", () => {
   const { f, worktree, dir, run, reviewed } = mergeFixture();
   assert.equal(f.git("merge", "--ff-only", "project/P001").status, 0);
   const topic = join(worktree, "reviewed.txt");
@@ -2520,10 +2514,10 @@ test("R80 rebase로 바뀐 마감 문서에 공통 검증을 적용한다", () =
   assert.equal(f.git("add", "--", close).status, 0);
   assert.equal(f.git("commit", "-qm", "synthetic-base-with-empty-security-section").status, 0);
   const result = run("project", "finish", "P001");
-  assert.notEqual(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout + result.stderr, /PROJECT-CLOSE: ## 보안 절이 비었다/);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /알림[\s\S]*PROJECT-CLOSE: ## 보안 절이 비었다/);
   assert.equal(f.git("-C", worktree, "merge-base", "--is-ancestor", "main", "HEAD").status, 0);
-  assert.ok(!readdirSync(dir).includes("TEAM-FINISH.json"));
+  assert.ok(readdirSync(dir).includes("TEAM-FINISH.json"));
 });
 
 for (const protectionAfterFinish of [false, true]) test(`R80 새로 편입할 중간 커밋의 보호 경로를 검사한다 (merge=${protectionAfterFinish})`, () => {

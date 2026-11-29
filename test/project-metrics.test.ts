@@ -67,11 +67,14 @@ test("metrics: CLI boundaries, fixed failure reason, blocked logging preserves g
   const dir = join(root, "projects", readdirSync(join(root, "projects"))[0]!);
   // Task commands also work for main-direct projects.
   assert.equal(runCli("task", "P001", "first").status, 0);
-  assert.equal(runCli("check", "P001", "T01").status, 1);
-  assert.equal(runCli("done", "P001", "T01").status, 1);
+  // Procedure findings are notices: the gate passes and records only a count and fixed categories.
+  assert.equal(runCli("check", "P001", "T01").status, 0);
+  assert.equal(runCli("done", "P001", "T01").status, 0);
   let es = readMetrics(dir);
-  assert.deepEqual(es.map((e) => [e.cmd, e.ok, e.task]), [["task", true, "T01"], ["check", false, "T01"], ["done", false, "T01"]]);
-  assert.equal(es[1]!.reason, "contract");
+  assert.deepEqual(es.map((e) => [e.cmd, e.ok, e.task]), [["task", true, "T01"], ["check", true, "T01"], ["done", true, "T01"]]);
+  const gates = readFileSync(join(dir, "log.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((e) => e.type === "gate");
+  assert.equal(gates[0].msg, "check");
+  assert.ok(gates[0].data.notice_contract >= 1, JSON.stringify(gates[0]));
   assert.ok(es.every((e) => e.project === "P001" && Number.isFinite(Date.parse(e.ts))));
   const target = join(dir, "tasks", readdirSync(join(dir, "tasks"))[0]!);
   writeFileSync(join(target, "TASK.md"), "# T01\n\n## 기준\n| # | 기준 |\n|---|---|\n| T-1 | ready |\n");

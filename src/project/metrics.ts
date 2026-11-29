@@ -29,6 +29,16 @@ export function failureReason(text: string): string {
   if (/상태|완료/.test(text)) return "state";
   return "command";
 }
+/** Worktree notices are recorded as a count and categories only, never as message text. */
+export function noticeData(notices: readonly string[] | undefined): Record<string, number> {
+  if (!notices?.length) return {};
+  const data: Record<string, number> = { notices: notices.length };
+  for (const notice of notices) {
+    const key = `notice_${failureReason(notice)}`;
+    data[key] = (data[key] ?? 0) + 1;
+  }
+  return data;
+}
 export function recordMetric(dir: string, event: MetricEvent, required = false): boolean {
   const reason = gateFailureReasons.includes(event.reason ?? "") ? event.reason : "command";
   const base = { ts: event.ts, p: event.project, ...(/^T\d{2}$/.test(event.task ?? "") ? { t: event.task } : {}), by: "cli" as const, ok: event.ok };

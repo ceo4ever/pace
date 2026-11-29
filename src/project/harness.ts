@@ -3,7 +3,7 @@ import { InputSnapshot } from "../core/input-snapshot.ts";
 import { assertTeamFinishDestination, assertTeamFinishInputs, assertTeamFinishScope, checkedTeamTarget, commitTeamFinish, hasTeamFinishHistory, teamFinishFile, writeTeamFinish } from "./team-finish.ts";
 import { resolveWorkerRole, roleInstruction, soleLeadRole, startRoleRecord, type WorkerRole } from "../team/worker-role.ts";
 import { safeTeamPath } from "../team/store.ts";
-import { hasPermissionReview, reviewIssues, taskPlanWarnings, workingReview, type PermissionCheck, type ReviewCandidate } from "./pre-review.ts";
+import { hasPermissionReview, reviewIssues, taskPlanWarnings, UNSAFE_PATH, UNSAFE_TASK_MODE, workingReview, type PermissionCheck, type ReviewCandidate } from "./pre-review.ts";
 import { APPLIED_REVIEW, isGitObject, permissionPath, type ApprovedTaskEdit, type ReviewPermission } from "./review-permission.ts";
 import { shellState } from "./shell-result.ts";
 import { generateDashboard, refreshDashboard } from "./dashboard.ts";
@@ -17,7 +17,7 @@ import { hasSecret, isCodeFile } from "./secrets.ts";
 export { hasSecret } from "./secrets.ts";
 import { assertMetricsDestination, refreshProjectMetrics, metricsSummaryIssues, collectDashboard } from "./metrics-report.ts";
 import { assertTeamCommitReceipts } from "./team-input.ts";
-import { recordMetric, metricDir, failureReason } from "./metrics.ts";
+import { recordMetric, metricDir, failureReason, noticeData } from "./metrics.ts";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync, renameSync } from "node:fs";
@@ -62,7 +62,10 @@ export interface ProjectRef {
 
 export interface Report {
   ok: boolean;
+  /** Blocking problems: the command fails. */
   issues: string[];
+  /** Procedure/format findings inside a worktree: shown and logged as counts, never blocking. */
+  notices?: string[];
   notes: string[];
   reviewEdit?: ApprovedTaskEdit;
 }
@@ -1070,6 +1073,7 @@ function writeBacklogState(repo: Repo, change: { path: string; text: string } | 
  */
 function doneTaskRaw(repo: Repo, id: string, taskId: string): Report {
   if (!/^T\d{2}$/i.test(taskId)) throw new HarnessError(`태스크 번호 형식이 아니다: ${taskId} (T01처럼)`);
+  // Procedure findings are notices: done still records completion. Only path-safety rejections stop it.
   const report = checkTaskRaw(repo, id, taskId);
   if (!report.ok) return report;
   const ref = findProject(repo, id);
@@ -1077,6 +1081,7 @@ function doneTaskRaw(repo: Repo, id: string, taskId: string): Report {
   const dir = taskDir(repo, ref, want);
   const writes = new Map<string, string>();
   const taskPath = join(dir, "TASK.md");
+  if (!existsSync(taskPath)) throw new HarnessError(`${ref.id} ${want}: TASK.md가 없다`);
   if (report.reviewEdit) {
     const path = relativeGitPath(repo.root, join(dir, APPLIED_REVIEW));
     if (workingPathKind(repo.root, path) === "unsafe") {
@@ -1139,7 +1144,7 @@ function doneTaskRaw(repo: Repo, id: string, taskId: string): Report {
   }
   const notes = [...report.notes, `${ref.id} ${want} 완료${filled.filled.length > 0 ? ` · 커밋 칸 ${filled.filled.join(", ")}` : ""}`];
   notes.push(changed.length > 0 ? `바뀐 파일(커밋은 직접): ${changed.join(", ")}` : "바뀐 파일 없음 — 이미 완료");
-  return { ok: true, issues: [], notes };
+  return { ok: true, issues: [], notices: report.notices ?? [], notes };
 }
 
 function taskDir(repo: Repo, ref: ProjectRef, taskId: string): string {
@@ -1243,6 +1248,13 @@ function indexTaskFiles(repo: Repo, dir: string): TaskCandidateFiles {
 function candidateReviewAt(dir: string, source: TaskCandidateFiles): ReviewCandidate {
   return {
     hasEntry: (path) => source.hasEntry(join(dir, path)),
+    unsafeEntry: (path) => {
+      const parts = path.split("/");
+      return parts.some((_, index) => {
+        const mode = source.mode(join(dir, ...parts.slice(0, index + 1)));
+        return mode !== null && (index === parts.length - 1 ? !/^100(644|755)$/.test(mode) : mode !== "040000");
+      });
+    },
     hasProof: (path) => source.hasProof(join(dir, path)),
     readText: (path) => source.readText(join(dir, path)),
     taskMode: (path) => source.mode(join(dir, path)),
@@ -1268,7 +1280,9 @@ function workingPathKind(root: string, path: string): "file" | "missing" | "unsa
   return "unsafe";
 }
 
-function permissionScopeIssues(repo: Repo, ref: ProjectRef, dir: string, permission: ReviewPermission, candidate?: TaskCandidateFiles): string[] {
+/** `unsafe` collects the returned messages that are path-safety rejections; the rest are procedure findings. */
+function permissionScopeIssues(repo: Repo, ref: ProjectRef, dir: string, permission: ReviewPermission, candidate: TaskCandidateFiles | undefined, unsafe: Set<string>): string[] {
+  const reject = (message: string) => { unsafe.add(message); return [message]; };
   const read = (args: string[]) => gitSpawn(repo.root, args, REVIEW_GIT_ENV);
   const headResult = candidate?.head ? null : read(["rev-parse", "--verify", "HEAD"]);
   const head = candidate?.head ?? headResult?.stdout.trim();
@@ -1296,9 +1310,9 @@ function permissionScopeIssues(repo: Repo, ref: ProjectRef, dir: string, permiss
   if (!candidate) {
     const flags = read(["ls-files", "-v", "-z"]);
     if (flags.status !== 0 || flags.stdout.split("\0").some((entry) => entry && !entry.startsWith("H "))) {
-      return ["작업본에서 추적 상태가 숨겨졌거나 확인할 수 없다"];
+      return reject("작업본에서 추적 상태가 숨겨졌거나 확인할 수 없다");
     }
-    if (permission.paths.some((path) => workingPathKind(repo.root, path) === "unsafe")) return ["허가 경로가 일반 파일 경로로 확인되지 않는다"];
+    if (permission.paths.some((path) => workingPathKind(repo.root, path) === "unsafe")) return reject("허가 경로가 일반 파일 경로로 확인되지 않는다");
   }
   const changes = (args: string[]) => read(["-c", "core.fileMode=true", "-c", "core.fsmonitor=false", "diff", "--no-ext-diff", "--no-renames", "--no-relative", "--raw", "--abbrev=64", "-z", ...args, "--"]);
   const history = base === head ? null : read(["log", "--format=", "--no-ext-diff", "--no-renames", "--raw", "--abbrev=64", "-m", "-z", `${base}..${head}`, "--"]);
@@ -1313,14 +1327,18 @@ function permissionScopeIssues(repo: Repo, ref: ProjectRef, dir: string, permiss
       const item = view === 0 ? parts[index]!.replace(/^\n+/, "") : parts[index]!;
       if (!item) continue;
       const meta = view === 3 ? null : /^:(\d{6}) (\d{6}) [a-f0-9]+ [a-f0-9]+ [AMD][0-9]*$/.exec(item);
-      if (view !== 3 && !meta) return ["후보의 Git 변경 형식을 확인하지 못했다"];
+      // 해석하지 못한 변경 행(종류 변경 T 등)은 안전을 확인할 수 없으므로 막는다.
+      if (view !== 3 && !meta) return reject("후보의 Git 변경 형식을 확인하지 못했다");
       const path = meta ? parts[++index] : item;
-      if (!permissionPath(path)) return ["후보의 변경 경로가 안전하지 않다"];
+      if (!permissionPath(path)) return reject("후보의 변경 경로가 안전하지 않다");
       const legalMode = !meta || [meta[1], meta[2]].every((mode) => /^(000000|100644|100755)$/.test(mode ?? "")) &&
         (meta[1] === "000000" || meta[2] === "000000" || meta[1] === meta[2]);
       const workingSafe = view !== 2 && view !== 3 || workingPathKind(repo.root, path) === (meta?.[2] === "000000" ? "missing" : "file");
       if ((!administrative.has(path) && !insideTask(path) && !permitted.has(path)) || !legalMode || !workingSafe) {
-        errors.add(`허가 범위 밖이거나 일반 파일 변경으로 확인할 수 없다 — ${path}`);
+        const message = `허가 범위 밖이거나 일반 파일 변경으로 확인할 수 없다 — ${path}`;
+        errors.add(message);
+        // Out of scope alone is procedure. A link, special mode or unsafe working path keeps blocking.
+        if (!legalMode || !workingSafe) unsafe.add(message);
       }
     }
   }
@@ -1329,6 +1347,109 @@ function permissionScopeIssues(repo: Repo, ref: ProjectRef, dir: string, permiss
 
 function reviewEditText(edit: ApprovedTaskEdit): string {
   return JSON.stringify({ version: 1, ...edit }, null, 2) + "\n";
+}
+
+// ── 경로 안전 (절차·형식 검사와 별개로 먼저, 항상 막는다) ─────────────
+
+/** 저장소 안의 상대 경로 문자열인가. */
+function safeRelativePath(path: string): boolean {
+  return path !== "" && !isAbsolute(path) && !path.includes("\\") && !path.includes("\0") && path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+
+/** 작업본 항목이 링크이거나 링크 부모 아래이거나 일반 파일(allowDir면 폴더도)이 아니면 true. 없으면 false — 부재는 알림 몫이다. */
+function workingEntryUnsafe(root: string, rel: string, allowDir = false): boolean {
+  if (!safeRelativePath(rel)) return true;
+  const parts = rel.split("/");
+  let current = root;
+  for (const [index, part] of parts.entries()) {
+    current = join(current, part);
+    let stat;
+    try { stat = lstatSync(current); }
+    catch (error) { return (error as NodeJS.ErrnoException).code !== "ENOENT"; }
+    if (stat.isSymbolicLink()) return true;
+    if (index < parts.length - 1) { if (!stat.isDirectory()) return true; }
+    else return !(stat.isFile() || (allowDir && stat.isDirectory()));
+  }
+  return true;
+}
+
+/** Git 후보(index·커밋 tree)의 항목과 그 부모가 일반 파일·폴더 모드인가. 없으면 안전. */
+function candidateEntryUnsafe(root: string, view: TaskCandidateFiles, rel: string, allowDir = false): boolean {
+  if (!safeRelativePath(rel)) return true;
+  const parts = rel.split("/");
+  return parts.some((_, index) => {
+    const mode = view.mode(join(root, ...parts.slice(0, index + 1)));
+    if (mode === null || mode === "conflict") return false;
+    if (index < parts.length - 1) return mode !== "040000";
+    return !(/^100(644|755)$/.test(mode) || (allowDir && mode === "040000"));
+  });
+}
+
+/** TASK-CLOSE 본문에 적힌 evidence/… 경로(태스크 폴더 기준). */
+function evidenceRefs(text: string): string[] {
+  const refs = new Set<string>();
+  for (const m of stripComments(text).matchAll(/`?((?:\.\/)?evidence\/[^\s`|()[\]]+)`?/g)) refs.add(m[1]!.replace(/^\.\//, "").replace(/[,.:;]+$/, ""));
+  return [...refs];
+}
+
+/** 사전 검토 기록·원장이 가리키는 근거·보관 원문 경로(태스크 폴더 기준). 형식이 깨졌으면 읽을 수 있는 것만. */
+function reviewRecordRefs(record: string | null, ledger: string | null): string[] {
+  const refs: string[] = [];
+  try {
+    const data = JSON.parse(record ?? "null");
+    for (const attempt of Array.isArray(data?.attempts) ? data.attempts : []) if (typeof attempt?.evidence === "string") refs.push(attempt.evidence);
+    if (typeof data?.waiver?.evidence === "string") refs.push(data.waiver.evidence);
+  } catch { /* 형식 지적은 사전 검토가 알린다 */ }
+  for (const line of (ledger ?? "").split("\n")) {
+    try { const row = JSON.parse(line); if (typeof row?.record === "string") refs.push(row.record); } catch { /* 형식 지적은 사전 검토가 알린다 */ }
+  }
+  return refs;
+}
+
+const TASK_GATE_FILES = ["TASK.md", "TASK-CLOSE.md", "PRE-REVIEW.json", "REVIEW-LOG.jsonl", "REVIEW-FOLLOWUPS.jsonl", "REVIEW-ESCALATION-pre.json", "REVIEW-ESCALATION-post.json", APPLIED_REVIEW];
+
+/**
+ * 태스크 게이트가 읽고 쓰는 모든 경로를 작업본과 Git 후보에서 확인한다 — 형식 검사보다 먼저, 형식 결과와 관계없이.
+ * 위반은 항상 막는 지적이다. 단순 부재는 여기서 다루지 않는다(알림).
+ */
+function taskPathSafetyIssues(repo: Repo, dir: string, label: string, views: TaskCandidateFiles[]): string[] {
+  const root = repo.root;
+  const taskRel = relativeGitPath(root, dir);
+  const issues = new Set<string>();
+  const flag = (where: string, rel: string) => issues.add(`${label}: ${where} ${rel} — ${UNSAFE_PATH}`);
+  const sources: { where: string; unsafe: (rel: string, allowDir?: boolean) => boolean; read: (rel: string) => string | null; records: () => string[] }[] = [
+    {
+      where: "작업본",
+      unsafe: (rel, allowDir) => workingEntryUnsafe(root, rel, allowDir),
+      read: (rel) => { try { return !workingEntryUnsafe(root, rel) && lstatSync(join(root, rel)).isFile() ? readFileSync(join(root, rel), "utf8") : null; } catch { return null; } },
+      records: () => {
+        const folder = `${taskRel}/review-records`;
+        try { return !workingEntryUnsafe(root, folder, true) && lstatSync(join(root, folder)).isDirectory() ? readdirSync(join(root, folder)).map((name) => `review-records/${name}`) : []; } catch { return []; }
+      },
+    },
+    ...views.map((view) => ({
+      where: "검사 후보",
+      unsafe: (rel: string, allowDir?: boolean) => candidateEntryUnsafe(root, view, rel, allowDir),
+      read: (rel: string) => view.readText(join(root, rel)),
+      records: () => view.records(dir),
+    })),
+  ];
+  for (const source of sources) {
+    if (source.unsafe(taskRel, true)) { flag(source.where, taskRel); continue; }
+    for (const name of [...TASK_GATE_FILES, "review-records"]) {
+      if (source.unsafe(`${taskRel}/${name}`, name === "review-records")) flag(source.where, `${taskRel}/${name}`);
+    }
+    for (const record of source.records()) if (source.unsafe(`${taskRel}/${record}`)) flag(source.where, `${taskRel}/${record}`);
+    const close = source.unsafe(`${taskRel}/TASK-CLOSE.md`) ? null : source.read(`${taskRel}/TASK-CLOSE.md`);
+    for (const ref of close === null ? [] : evidenceRefs(close)) {
+      if (!safeRelativePath(ref) || source.unsafe(`${taskRel}/${ref}`, true)) flag(source.where, `${taskRel}/${ref}`);
+    }
+    const readSafe = (name: string) => source.unsafe(`${taskRel}/${name}`) ? null : source.read(`${taskRel}/${name}`);
+    for (const ref of reviewRecordRefs(readSafe("PRE-REVIEW.json"), readSafe("REVIEW-LOG.jsonl"))) {
+      if (!safeRelativePath(ref) || source.unsafe(`${taskRel}/${ref}`)) flag(source.where, `${taskRel}/${ref}`);
+    }
+  }
+  return [...issues];
 }
 
 /** 적힌 증거 경로가 있는지 확인하고, 서로 다른 경로 수를 돌려준다. */
@@ -1350,12 +1471,17 @@ function checkEvidencePaths(dir: string, text: string, label: string, issues: st
   return seen.size;
 }
 
-/** scopeVerified: 완료 처리 때 허가 범위를 이미 확인한 태스크를 마감에서 다시 볼 때 — 이력으로 범위를 다시 검사하지 않는다. */
+/**
+ * scopeVerified: 완료 처리 때 허가 범위를 이미 확인한 태스크를 마감에서 다시 볼 때 — 이력으로 범위를 다시 검사하지 않는다.
+ * 절차·형식 지적은 `notices`로 알리기만 한다(워크트리 안은 되돌릴 수 있다). 경로 안전 거부만 `issues`로 막는다.
+ */
 function checkTaskRaw(repo: Repo, id: string, taskId: string, candidate?: TaskCandidateFiles, scopeVerified = false): Report {
   const ref = findProject(repo, id);
   requireOwnWorktree(repo, ref, "check");
   const dir = taskDir(repo, ref, taskId);
   const issues: string[] = [];
+  const blocking: string[] = [];
+  const unsafe = new Set<string>([UNSAFE_TASK_MODE, UNSAFE_PATH]);
   const label = `${ref.id} ${taskId.toUpperCase()}`;
   const contractPath = join(dir, "TASK.md");
   const closePath = join(dir, "TASK-CLOSE.md");
@@ -1363,10 +1489,28 @@ function checkTaskRaw(repo: Repo, id: string, taskId: string, candidate?: TaskCa
   const projectRel = `projects/${ref.dir}`;
   const hook = !candidate && process.env.PACE_COMMIT_CHECK === "1";
   const index = !candidate ? indexTaskFiles(repo, dir) : undefined;
+  // 경로 안전이 먼저다 — 형식 지적이 있어도 링크·특수 파일·바깥 경로는 항상 막고, done은 아무것도 쓰지 않는다.
+  const pathIssues = taskPathSafetyIssues(repo, dir, label, [candidate ?? index!]);
+  if (pathIssues.length) return { ok: false, issues: pathIssues, notes: [] };
   const head = gitSpawn(repo.root, ["rev-parse", "--verify", "HEAD"], REVIEW_GIT_ENV);
   const headFiles = !candidate && head.status === 0 && isGitObject(head.stdout.trim()) ? taskCandidateFiles(repo, projectRel, head.stdout.trim()) : undefined;
   const views = [index, candidate, headFiles].flatMap((view) => view ? [candidateReviewAt(dir, view)] : []);
   const required = views.some(hasPermissionReview) || (!candidate && hasPermissionReview(working));
+  // 허가 범위 태스크는 숨긴 추적 상태를 형식 지적보다 먼저 막는다 — 숨김은 범위 확인을 가린다.
+  if (required && !candidate) {
+    const flags = gitSpawn(repo.root, ["ls-files", "-v", "-z"], REVIEW_GIT_ENV);
+    if (flags.status !== 0 || flags.stdout.split("\0").some((entry) => entry && !entry.startsWith("H "))) {
+      return { ok: false, issues: [`${label}: 작업본에서 추적 상태가 숨겨졌거나 확인할 수 없다 — ${UNSAFE_PATH}`], notes: [] };
+    }
+    // 링크·Gitlink로 바뀐 변경도 형식 지적에 가려지지 않게 먼저 막는다(커밋 훅은 인덱스, check·done은 인덱스와 작업본).
+    for (const args of [["--cached", "HEAD"], ...(hook ? [] : [[]])]) {
+      const raw = gitSpawn(repo.root, ["-c", "core.fileMode=true", "diff", "--no-ext-diff", "--no-renames", "--raw", "-z", ...args, "--"], REVIEW_GIT_ENV);
+      const linked = raw.stdout.split("\0").find((entry) => /^:\d{6} (120000|160000) /.test(entry));
+      if (raw.status !== 0 || linked !== undefined) {
+        return { ok: false, issues: [`${label}: 링크 또는 Gitlink 변경을 확인했다 — ${UNSAFE_PATH}`], notes: [] };
+      }
+    }
+  }
   if (hook && required) candidate = index;
   if (required && !candidate) {
     for (const path of [contractPath, closePath]) {
@@ -1385,9 +1529,12 @@ function checkTaskRaw(repo: Repo, id: string, taskId: string, candidate?: TaskCa
     contract = null;
   }
   const notes = contract === null ? [] : taskPlanWarnings(contract, taskId).map(warning => `${label}: 계획 경고 · ${warning}`);
-  if (close === null) return { ok: false, issues: [`${label}: TASK-CLOSE.md가 없다`], notes };
-  if (!/^- 태스크: .*판정: 통과/m.test(close)) issues.push(`${label}: 판정이 "통과"가 아니다`);
-  if (contract === null) return { ok: false, issues: [`${label}: 검사 후보의 TASK.md가 없다`], notes: [] };
+  // 후보에 있는데 읽을 수 없는 항목은 링크·특수 파일이다 — 없는 것과 달리 막는다.
+  const unreadable = [closePath, contractPath].filter((path, index) => candidate?.hasEntry(path) && (index === 0 ? close : contract) === null);
+  if (unreadable.length) return { ok: false, issues: unreadable.map((path) => `${label}: 검사 후보의 ${basename(path)} ${UNSAFE_PATH}`), notes: [] };
+  if (close === null) issues.push(`${label}: TASK-CLOSE.md가 없다`);
+  else if (!/^- 태스크: .*판정: 통과/m.test(close)) issues.push(`${label}: 판정이 "통과"가 아니다`);
+  if (contract === null) return { ok: true, issues: [], notices: [...issues, `${label}: 검사 후보의 TASK.md가 없다`], notes: [] };
   const reader = candidate ? candidateReviewAt(dir, candidate) : working;
   const gate: PermissionCheck = { required, checkScope: (permission) => {
     if (scopeVerified) return [];
@@ -1399,17 +1546,19 @@ function checkTaskRaw(repo: Repo, id: string, taskId: string, candidate?: TaskCa
       if (completed.status !== 0 || !isGitObject(commit)) return ["검사 후보에 태스크 완료 커밋이 없다"];
       range = { ...candidate, head: commit };
     }
-    return permissionScopeIssues(repo, ref, dir, permission, range);
+    return permissionScopeIssues(repo, ref, dir, permission, range, unsafe);
   } };
-  issues.push(...reviewIssues(dir, contract, reader, gate).map(issue => `${label}: ${issue}`));
+  const reviewed = reviewIssues(dir, contract, reader, gate).map(issue => `${label}: ${issue}`);
+  issues.push(...reviewed);
   // Staging can leave a different TASK in the index than the reader just approved.
   // Use the working approval to check any staged TASK without requiring unrelated evidence to be staged before done.
-  if (required && !candidate && index && issues.length === 0) {
+  // It also runs when the working review has findings: a staged link must still be refused.
+  if (required && !candidate && index) {
     const indexMode = index.mode(contractPath);
     const indexContract = index.readText(contractPath);
     if (indexMode !== (headFiles?.mode(contractPath) ?? null) || indexContract !== (headFiles?.readText(contractPath) ?? null)) {
-      if (indexContract === null) issues.push(`${label}: index의 검토 대상이 일반 파일로 확인되지 않는다 · 범위 재검토 필요`);
-      else {
+      if (indexContract === null) blocking.push(`${label}: index의 검토 대상이 일반 파일로 확인되지 않는다 · 범위 재검토 필요`);
+      else if (reviewed.length === 0) {
         const staged = { ...working, taskMode: () => indexMode };
         issues.push(...reviewIssues(dir, indexContract, staged, { required }).map(issue => `${label} index: ${issue}`));
       }
@@ -1418,17 +1567,24 @@ function checkTaskRaw(repo: Repo, id: string, taskId: string, candidate?: TaskCa
   if (candidate && gate.edit && reader.readText(APPLIED_REVIEW) !== reviewEditText(gate.edit)) {
     issues.push(`${label}: 허용 TASK 변경의 증거가 후보와 다르다 — done으로 기록한다`);
   }
-  checkCriteria(contract, close, "T", label, issues);
   const headings = ["## 단위 테스트", "## E2E", "## 리뷰", "## 남긴 것"];
-  for (const heading of headings) {
-    const section = sectionBody(close, heading);
-    if (section === null) issues.push(`${label}: ${heading} 절이 없다`);
-    else if (section.replace(/<!--[\s\S]*?-->/g, "").trim() === "") issues.push(`${label}: ${heading} 절이 비었다`);
+  let evidence = 0;
+  if (close !== null) {
+    checkCriteria(contract, close, "T", label, issues);
+    for (const heading of headings) {
+      const section = sectionBody(close, heading);
+      if (section === null) issues.push(`${label}: ${heading} 절이 없다`);
+      else if (section.replace(/<!--[\s\S]*?-->/g, "").trim() === "") issues.push(`${label}: ${heading} 절이 비었다`);
+    }
+    evidence = checkEvidencePaths(dir, close, label, issues, candidate);
   }
-  const evidence = checkEvidencePaths(dir, close, label, issues, candidate);
   const criteria = tableRows(contract, "## 기준").map((r) => r[0]!).filter((c) => /^T-\d+$/.test(c));
-  if (issues.length === 0) notes.unshift(`확인: 판정 통과 · 기준 ${criteria.length}개(${criteria.join(", ")}) 모두 통과 · 절 ${headings.length}개 · 증거 파일 ${evidence}개`);
-  return { ok: issues.length === 0, issues, notes, ...(gate.edit ? { reviewEdit: gate.edit } : {}) };
+  // Path-safety rejections are tagged where they are produced; everything else is a notice.
+  const isUnsafe = (issue: string) => [...unsafe].some((message) => issue.endsWith(message) || issue.includes(`${message} · `));
+  blocking.unshift(...issues.filter(isUnsafe));
+  const notices = issues.filter((issue) => !isUnsafe(issue));
+  if (issues.length === 0 && blocking.length === 0) notes.unshift(`확인: 판정 통과 · 기준 ${criteria.length}개(${criteria.join(", ")}) 모두 통과 · 절 ${headings.length}개 · 증거 파일 ${evidence}개`);
+  return { ok: blocking.length === 0, issues: blocking, notices, notes, ...(gate.edit ? { reviewEdit: gate.edit } : {}) };
 }
 
 function stripComments(text: string): string {
@@ -1631,6 +1787,8 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
   }
   const issues: string[] = [];
   const notes: string[] = [];
+  // 절차·형식 지적(태스크·PROJECT-CLOSE·정본 반영·브레인)은 알리기만 한다. 문은 전체 검사·비밀·보안·상태·커밋에서 막는다.
+  const notices: string[] = [];
   let projectRel = relativeGitPath(repo.root, join(projectsRoot(repo.root), ref.dir));
   const finishGit = (args: string[], env?: Record<string, string>) => gitSpawn(repo.root, args, env);
   const initialHead = git(repo.root, ["rev-parse", "--verify", "HEAD"]);
@@ -1639,8 +1797,23 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
   const originalBase = mainDirect ? initialHead : git(repo.root, ["rev-parse", "--verify", baseRef], true);
   if (!originalBase) {
     attempt.preserveLog = true;
-    return { ok: false, issues: ["마감 기준 브랜치를 확인할 수 없다: 기준을 확인하고 finish를 다시 실행한다"], notes };
+    return { ok: false, issues: ["마감 기준 브랜치를 확인할 수 없다: 기준을 확인하고 finish를 다시 실행한다"], notes, notices };
   }
+  // 전체 검사(`검사`)는 main을 반영하기 전에 한 번 돌린다. 반영 뒤에는 기계 검사만 돈다.
+  let fullCheck: string | null = null;
+  const runFullCheck = (): string | undefined => {
+    fullCheck = executionCommand(repo, repo.root, "검사");
+    // 선언이 없으면 문은 전체 검사를 돌릴 수 없다 — 막지 않고 항상 알린다(허브 결정).
+    if (fullCheck === null) { notices.push("전체 검사를 돌리지 않았다: 검사 명령이 선언되지 않았다 (docs/README.md 환경)"); return undefined; }
+    const before = git(repo.root, ["rev-parse", "HEAD"]);
+    const inputs = finishInputFingerprint(repo.root);
+    const r = run(repo.root, fullCheck, CHECK_TIMEOUT_MS);
+    if (!r.ok) return `검사 실패: ${fullCheck}\n${r.output.slice(-2000)}`;
+    if (git(repo.root, ["rev-parse", "HEAD"]) !== before) return "검사 중 HEAD가 바뀌었다: 생성된 커밋을 보존하고 확인 뒤 finish를 다시 실행한다";
+    if (finishInputFingerprint(repo.root) !== inputs) return "검사 뒤 staged/unstaged 자료가 바뀌었다: 확인·커밋하고 finish를 다시 실행한다";
+    notes.push(`검사 통과: ${fullCheck}`);
+    return undefined;
+  };
   let initialTeamRequired = false;
   try {
     initialTeamRequired = teamRetrospectiveRequired(repo.root, projectRel);
@@ -1652,28 +1825,31 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
         : undefined;
       if (history) {
         attempt.preserveLog = true;
-        return { ok: false, issues: [history], notes };
+        return { ok: false, issues: [history], notes, notices };
       }
     }
     if (initialTeamRequired) {
       if (!cleanTeamWorktree(repo.root) || git(repo.root, ["rev-parse", "--verify", "HEAD"]) !== initialHead) {
         attempt.preserveLog = true;
-        return { ok: false, issues: [reviewedTeamWorktree], notes };
+        return { ok: false, issues: [reviewedTeamWorktree], notes, notices };
       }
+      const checkFailure = runFullCheck();
+      if (checkFailure) return { ok: false, issues: [checkFailure], notes, notices };
+      if (!cleanTeamWorktree(repo.root)) return { ok: false, issues: ["검사 뒤 staged/unstaged 자료가 바뀌었다: 확인·커밋하고 finish를 다시 실행한다"], notes, notices };
       if (!mainDirect) {
         const conflict = rebaseOnto(repo.root, repo.base, notes, originalBase);
-        if (conflict.length) return { ok: false, issues: conflict, notes };
+        if (conflict.length) return { ok: false, issues: conflict, notes, notices };
         ref = findProject(repo, id);
         projectRel = relativeGitPath(repo.root, join(projectsRoot(repo.root), ref.dir));
         if (!teamRetrospectiveRequired(repo.root, projectRel)) {
-          return { ok: false, issues: ["팀 채택 근거가 rebase/검사 중 사라졌다: 팀 측정 입력을 복원하고 다시 마감한다"], notes };
+          return { ok: false, issues: ["팀 채택 근거가 rebase/검사 중 사라졌다: 팀 측정 입력을 복원하고 다시 마감한다"], notes, notices };
         }
         assertTeamFinishDestination(repo.root, projectRel, ref.id);
       }
       candidateHead = git(repo.root, ["rev-parse", "--verify", "HEAD"]);
       if (!cleanTeamWorktree(repo.root)) {
         attempt.preserveLog = true;
-        return { ok: false, issues: [reviewedTeamWorktree], notes };
+        return { ok: false, issues: [reviewedTeamWorktree], notes, notices };
       }
       issues.push(...handoffCommitPrivacyIssues(repo.root, candidateHead, mainDirect ? undefined : originalBase));
       issues.push(...validateTeamFinishCandidate(repo, ref, projectRel, candidateHead, finishGit));
@@ -1712,7 +1888,9 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
     else {
       const useCandidate = initialTeamRequired || hasPermissionReview(candidateReviewAt(taskDir(repo, ref, taskId!), taskCandidate));
       // 허가 범위는 태스크 완료 때 확인했다. 마감은 기준 브랜치를 반영한 뒤(rebase·merge)의 이력으로 다시 검사하지 않는다.
-      issues.push(...checkTaskRaw(repo, id, taskId!, useCandidate ? taskCandidate : undefined, true).issues);
+      const taskReport = checkTaskRaw(repo, id, taskId!, useCandidate ? taskCandidate : undefined, true);
+      issues.push(...taskReport.issues);
+      notices.push(...(taskReport.notices ?? []));
       // 승인된 선반영 뒤에도 태스크 커밋은 HEAD의 조상이다. 다른 브랜치의 태그는 인정하지 않는다.
       const commits = git(repo.root, ["log", "-1", "--format=%h", "-F", `--grep=(${ref.id}/${taskId})`, "HEAD"]);
       if (commits === "") issues.push(`${taskId}: 태스크 커밋이 없다 — (${ref.id}/${taskId})`);
@@ -1752,17 +1930,24 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
   }
   // 2. PROJECT-CLOSE
   const closePath = projectFile(repo, ref, "PROJECT-CLOSE.md");
+  // 경로 안전 — 끊긴 링크도 부재가 아니라 거부다.
+  const closeRel = relativeGitPath(repo.root, closePath);
+  const closeTree = gitSpawn(repo.root, ["ls-tree", candidateHead, "--", closeRel], REVIEW_GIT_ENV);
+  if (workingEntryUnsafe(repo.root, closeRel) || (closeTree.status === 0 && closeTree.stdout !== "" && !/^100(644|755) blob /.test(closeTree.stdout))) {
+    issues.push(`${closeRel} — ${UNSAFE_PATH}`);
+    return { ok: false, issues, notes, notices };
+  }
   if (existsSync(closePath)) assertMetricsDestination(repo, ref);
   const close = existsSync(closePath) ? readFileSync(closePath, "utf8") : null;
-  if (close === null) issues.push("PROJECT-CLOSE.md가 없다");
+  if (close === null) notices.push("PROJECT-CLOSE.md가 없다");
   else {
-    checkCriteria(project, close, "P", ref.id, issues);
-    issues.push(...metricsSummaryIssues(close));
+    checkCriteria(project, close, "P", ref.id, notices);
+    notices.push(...metricsSummaryIssues(close));
     const security = sectionBody(close, "## 보안");
-    if (security === null || stripComments(security).trim() === "") issues.push("PROJECT-CLOSE: ## 보안 절이 비었다");
+    if (security === null || stripComments(security).trim() === "") notices.push("PROJECT-CLOSE: ## 보안 절이 비었다");
     // 템플릿 기본 행(브레인)은 첫 칸이 차 있으므로, 반영 칸까지 채운 행만 센다.
     const canonRows = tableRows(stripComments(close), "## 정본 반영").filter((r) => (r[0] ?? "") !== "" && (r[1] ?? "").trim() !== "");
-    if (canonRows.length === 0) issues.push("PROJECT-CLOSE: ## 정본 반영 표가 비었다");
+    if (canonRows.length === 0) notices.push("PROJECT-CLOSE: ## 정본 반영 표가 비었다");
   }
   // 2-1. 브레인 행 — main 직접 프로젝트도 확인한다. 반영 여부는 커밋된 변경과 아직 커밋하지 않은 변경을 함께 본다.
   {
@@ -1770,7 +1955,7 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
     const pending = pendingPaths(repo.root);
     const changed = new Set([...committed, ...pending].filter(Boolean));
     for (const page of brainUpdateCandidates(repo.root, changed)) notes.push(`브레인 갱신 후보: ${page} — 변경된 근거의 주장을 확인한다`);
-    issues.push(...checkBrainRow(repo.root, close ? tableRows(close, "## 정본 반영") : [], changed));
+    notices.push(...checkBrainRow(repo.root, close ? tableRows(close, "## 정본 반영") : [], changed));
   }
   // 3. 정본 반영 — 목록의 경로가 이 브랜치에서 바뀌었거나, PROJECT-CLOSE에 "해당 없음"으로 적혔는지
   if (!mainDirect) {
@@ -1779,7 +1964,7 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
     for (const target of canonTargets(project)) {
       const touched = canonTouched(target, changed);
       const waived = closeRows.some((r) => (r[0] ?? "").includes(target) && /해당 없음/.test(r[1] ?? ""));
-      if (!touched && !waived) issues.push(`정본 반영: ${target}가 바뀌지 않았다 (반영하거나 PROJECT-CLOSE에 "해당 없음")`);
+      if (!touched && !waived) notices.push(`정본 반영: ${target}가 바뀌지 않았다 (반영하거나 PROJECT-CLOSE에 "해당 없음")`);
     }
   }
   // 3-1. 프로젝트 밖의 커밋하지 않은 변경 — 마감 커밋에 검사 없이 쓸려 들어가지 않게
@@ -1792,11 +1977,17 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
   if (existsSync(join(brainDir(repo.root), "SCHEMA.md"))) {
     const lint = lintBrain(repo.root);
     notes.push(...lint.notes);
-    for (const issue of lint.issues.filter((i) => i.severity === "error")) issues.push(`브레인 lint: ${issue.page} — ${issue.detail}`);
+    for (const issue of lint.issues.filter((i) => i.severity === "error")) notices.push(`브레인 lint: ${issue.page} — ${issue.detail}`);
   }
-  if (issues.length > 0) return { ok: false, issues, notes };
+  if (issues.length > 0) return { ok: false, issues, notes, notices };
   const securityFailure = finishSecurityChecks(repo, mainDirect, notes, initialTeamRequired ? comparisonBase : undefined);
-  if (securityFailure) return { ok: false, issues: [securityFailure], notes };
+  if (securityFailure) return { ok: false, issues: [securityFailure], notes, notices };
+  // 전체 검사 — main을 반영하기 전에, 마감이 어떤 커밋(목차 갱신 포함)도 만들기 전에 한 번(팀 경로는 앞에서 돌렸다).
+  // 실패하면 병합 대기로 가지 않고 main 직접 마감도 커밋을 남기지 않는다.
+  if (!initialTeamRequired) {
+    const checkFailure = runFullCheck();
+    if (checkFailure) return { ok: false, issues: [checkFailure], notes, notices };
+  }
   // 활성 대시보드 오류는 원본이나 인덱스를 바꾸기 전에 발견한다.
   const dashboardPath = "backlogs/dashboard/data.js";
   const dashboardPresent = existsSync(join(repo.root, dashboardPath));
@@ -1813,27 +2004,27 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
   if (initialTeamRequired) {
     if (!cleanTeamWorktree(repo.root) || git(repo.root, ["rev-parse", "--verify", "HEAD"]) !== candidateHead) {
       attempt.preserveLog = true;
-      return { ok: false, issues: [reviewedTeamWorktree], notes };
+      return { ok: false, issues: [reviewedTeamWorktree], notes, notices };
     }
   } else {
     if (teamRetrospectiveRequired(repo.root, projectRel)) {
       attempt.preserveLog = true;
-      return { ok: false, issues: ["검사 뒤 현재 작업본의 팀 채택 상태가 바뀌었다: 검토한 커밋을 확인하고 다시 마감한다"], notes };
+      return { ok: false, issues: ["검사 뒤 현재 작업본의 팀 채택 상태가 바뀌었다: 검토한 커밋을 확인하고 다시 마감한다"], notes, notices };
     }
     const currentBase = git(repo.root, ["rev-parse", "--verify", baseRef]);
     if (currentBase !== originalBase && hasTeamFinishHistory(projectRel, ref.id, currentBase, finishGit)) {
       attempt.preserveLog = true;
-      return { ok: false, issues: ["기준 브랜치에만 팀 채택 이력이 있다: 채택 입력을 확인한 뒤 다시 마감한다"], notes };
+      return { ok: false, issues: ["기준 브랜치에만 팀 채택 이력이 있다: 채택 입력을 확인한 뒤 다시 마감한다"], notes, notices };
     }
     const currentHead = git(repo.root, ["rev-parse", "--verify", "HEAD"]);
     if (currentHead !== initialHead && hasTeamFinishHistory(projectRel, ref.id, currentHead, finishGit)) {
       attempt.preserveLog = true;
-      return { ok: false, issues: ["검사 뒤 팀 채택 이력이 생겼다: 검토한 커밋을 확인하고 다시 마감한다"], notes };
+      return { ok: false, issues: ["검사 뒤 팀 채택 이력이 생겼다: 검토한 커밋을 확인하고 다시 마감한다"], notes, notices };
     }
     const commitPrivacy = handoffPrivacyIssues(repo.root);
-    if (commitPrivacy.length) return { ok: false, issues: commitPrivacy, notes };
+    if (commitPrivacy.length) return { ok: false, issues: commitPrivacy, notes, notices };
     const stray = finishStrayPaths(repo.root, projectRel, mainDirect);
-    if (stray.length) return { ok: false, issues: [`보안 검사/의존성 감사 뒤 자료 또는 인덱스가 범위 밖에서 바뀌었다: ${stray.slice(0, 10).join(", ")}`], notes };
+    if (stray.length) return { ok: false, issues: [`보안 검사/의존성 감사 뒤 자료 또는 인덱스가 범위 밖에서 바뀌었다: ${stray.slice(0, 10).join(", ")}`], notes, notices };
     regenerateIndexes(repo.root);
     if (!isClean(repo.root)) {
       git(repo.root, ["add", "-A"]);
@@ -1842,40 +2033,43 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
       if (mainDirect) restoreDirect = snapshotFinishOwned(repo.root, ownedFinish, finishLog, false);
     }
   }
-  // 6. rebase
+  // 6. rebase (전체 검사는 위에서 이미 돌렸다)
   if (!mainDirect && !initialTeamRequired) {
     const conflict = rebaseOnto(repo.root, repo.base, notes);
-    if (conflict.length > 0) return { ok: false, issues: conflict, notes };
+    if (conflict.length > 0) return { ok: false, issues: conflict, notes, notices };
   }
-  // 7. 검사 명령(회귀)
+  // 7. 기계 검사(회귀) — main을 반영한 뒤에는 선언된 기계 검사만 돈다. 선언이 없으면 생략한다(전체 검사를 다시 돌리지 않는다).
   const checkedHead = initialTeamRequired ? candidateHead : git(repo.root, ["rev-parse", "HEAD"]);
-  // 전체 검사는 태스크 완료 때 받는다. 기준 브랜치를 반영한 뒤의 마감은 선언된 기계 검사만 돌리고, 선언이 없으면 검사를 돌린다.
-  // 기준 브랜치의 선언이 먼저다 — worktree에서 새로 선언한 기계 검사가 기준 브랜치의 검사를 대신하지 못한다.
-  const check = committedCommand(repo, repo.base, "기계 검사") ?? executionCommand(repo, repo.root, "검사") ?? declaredCommand(repo.root, "기계 검사");
-  if (check === null) notes.push("경고: 검사 명령이 선언되지 않았다 (docs/README.md 환경)");
-  else {
-    const r = run(repo.root, check, CHECK_TIMEOUT_MS);
-    if (!r.ok) return { ok: false, issues: [`검사 실패: ${check}\n${r.output.slice(-2000)}`], notes };
-    notes.push(`검사 통과: ${check}`);
+  if (!mainDirect) {
+    // 기준 브랜치의 선언이 먼저다 — worktree에서 새로 선언한 기계 검사가 기준 브랜치의 검사를 대신하지 못한다.
+    const machine = committedCommand(repo, repo.base, "기계 검사") ?? declaredCommand(repo.root, "기계 검사");
+    if (machine === null) notes.push("기계 검사 생략: 선언이 없다 — 검사는 main 반영 전에 돌았다");
+    else {
+      const inputs = finishInputFingerprint(repo.root);
+      const r = run(repo.root, machine, CHECK_TIMEOUT_MS);
+      if (!r.ok) return { ok: false, issues: [`검사 실패: ${machine}\n${r.output.slice(-2000)}`], notes, notices };
+      if (finishInputFingerprint(repo.root) !== inputs) return { ok: false, issues: ["검사 뒤 staged/unstaged 자료가 바뀌었다: 확인·커밋하고 finish를 다시 실행한다"], notes, notices };
+      notes.push(`기계 검사 통과: ${machine}`);
+    }
   }
-  if (git(repo.root, ["rev-parse", "HEAD"]) !== checkedHead) return { ok: false, issues: ["검사 중 HEAD가 바뀌었다: 생성된 커밋을 보존하고 확인 뒤 finish를 다시 실행한다"], notes };
+  if (git(repo.root, ["rev-parse", "HEAD"]) !== checkedHead) return { ok: false, issues: ["검사 중 HEAD가 바뀌었다: 생성된 커밋을 보존하고 확인 뒤 finish를 다시 실행한다"], notes, notices };
   // Rebase/check may change team definitions; validate against the same final state used by metrics.
   let finalTeamRequired = false;
   try {
     finalTeamRequired = teamRetrospectiveRequired(repo.root, projectRel);
-    if (initialTeamRequired && !finalTeamRequired) return { ok: false, issues: ["팀 채택 근거가 rebase/검사 중 사라졌다: 팀 측정 입력을 복원하고 다시 마감한다"], notes };
-    if (!initialTeamRequired && finalTeamRequired) return { ok: false, issues: ["rebase/검사 중 팀 채택 상태가 바뀌었다: 검토한 커밋을 확인하고 다시 마감한다"], notes };
+    if (initialTeamRequired && !finalTeamRequired) return { ok: false, issues: ["팀 채택 근거가 rebase/검사 중 사라졌다: 팀 측정 입력을 복원하고 다시 마감한다"], notes, notices };
+    if (!initialTeamRequired && finalTeamRequired) return { ok: false, issues: ["rebase/검사 중 팀 채택 상태가 바뀌었다: 검토한 커밋을 확인하고 다시 마감한다"], notes, notices };
     if (!finalTeamRequired && hasTeamFinishHistory(projectRel, ref.id, checkedHead, finishGit)) {
-      return { ok: false, issues: ["rebase 뒤 팀 채택 이력이 있다: 팀 측정 입력을 복원하고 다시 마감한다"], notes };
+      return { ok: false, issues: ["rebase 뒤 팀 채택 이력이 있다: 팀 측정 입력을 복원하고 다시 마감한다"], notes, notices };
     }
     if (finalTeamRequired) {
-      if (!cleanTeamWorktree(repo.root)) return { ok: false, issues: ["검사 뒤 staged/unstaged 자료가 바뀌었다: 확인·커밋하고 finish를 다시 실행한다"], notes };
+      if (!cleanTeamWorktree(repo.root)) return { ok: false, issues: ["검사 뒤 staged/unstaged 자료가 바뀌었다: 확인·커밋하고 finish를 다시 실행한다"], notes, notices };
       const commitPrivacy = handoffCommitPrivacyIssues(repo.root, checkedHead, mainDirect ? undefined : originalBase);
-      if (commitPrivacy.length) return { ok: false, issues: commitPrivacy, notes };
+      if (commitPrivacy.length) return { ok: false, issues: commitPrivacy, notes, notices };
       const finalTeamIssues = validateTeamFinishCandidate(repo, ref, projectRel, checkedHead, finishGit);
-      if (finalTeamIssues.length) return { ok: false, issues: finalTeamIssues, notes };
+      if (finalTeamIssues.length) return { ok: false, issues: finalTeamIssues, notes, notices };
     }
-  } catch (error) { return { ok: false, issues: [`최종 팀 측정/회고 대조 실패; finish 보류${error instanceof Error ? `\n${error.message}` : ""}`], notes }; }
+  } catch (error) { return { ok: false, issues: [`최종 팀 측정/회고 대조 실패; finish 보류${error instanceof Error ? `\n${error.message}` : ""}`], notes, notices }; }
   // 8. 병합 대기 — 커밋 칸은 rebase 뒤 해시로
   const filled = fillCommitHashes(repo.root, ref, readFileSync(projectPath, "utf8"));
   if (filled.filled.length > 0) notes.push(`커밋 칸: ${filled.filled.join(", ")}`);
@@ -1885,7 +2079,7 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
   writeBacklogState(repo, backlogChange);
   writeFileAtomic(projectPath, setState(filled.text, mainDirect ? "완료" : "병합 대기"));
   const validatedTeamInputs = new InputSnapshot();
-  if (finalTeamRequired && !emitMetric(repo, ref.id, "finish", true, undefined, undefined, { src: attempt.source }, false, true)) {
+  if (finalTeamRequired && !emitMetric(repo, ref.id, "finish", true, undefined, undefined, { src: attempt.source, data: noticeData(notices) }, false, true)) {
     throw new HarnessError("팀 마감 성공 사건을 기록하지 못했다");
   }
   const finalDashboard = refreshProjectMetrics(repo, ref, { finishing: true }, finalTeamRequired ? validatedTeamInputs : undefined);
@@ -1894,7 +2088,7 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
     if (finalIssues.length) throw new HarnessError(finalIssues.join("\n"));
   }
   git(repo.root, ["add", "--", projectFile(repo, ref, "METRICS.md"), join(repo.root,"projects","METRICS.md")]);
-  if (!finalTeamRequired) emitMetric(repo, ref.id, "finish", true);
+  if (!finalTeamRequired) emitMetric(repo, ref.id, "finish", true, undefined, undefined, { data: noticeData(notices) });
   git(repo.root, ["add", "--", join(dir, "log.jsonl")], !finalTeamRequired);
   // 검사 명령이 만든 파일(로그 등)은 마감 커밋에 넣지 않는다.
   git(repo.root, ["add", "--", projectPath]);
@@ -1908,7 +2102,7 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
     if (!mainDirect) finishReceipt = {
       path: `${projectRel}/${teamFinishFile}`,
       content: writeTeamFinish(repo.root, projectRel, ref.id, finishGit, {
-        tree: capturedTree, parent: checkedHead, checkStatus: check === null ? "not-run" : "passed",
+        tree: capturedTree, parent: checkedHead, checkStatus: fullCheck === null ? "not-run" : "passed",
       }),
     };
   }
@@ -1924,10 +2118,10 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
       if (mainDirect) {
         if (finalTree !== capturedTree) throw new HarnessError("마감 커밋과 고정 Git tree가 다르다");
       } else checkedTeamTarget(projectRel, ref.id, finishedHead, finishGit);
-    } catch { return { ok: false, issues: ["마감 커밋 중 입력/tree가 바뀌었다. 생성된 커밋을 보존했으니 변경을 확인하고 finish를 다시 실행한다"], notes }; }
+    } catch { return { ok: false, issues: ["마감 커밋 중 입력/tree가 바뀌었다. 생성된 커밋을 보존했으니 변경을 확인하고 finish를 다시 실행한다"], notes, notices }; }
   }
   notes.push(mainDirect ? "완료 (main 직접 프로젝트 — merge 필요 없음)" : `병합 대기 — main 체크아웃에서: pace project merge ${ref.id}`);
-  return { ok: true, issues, notes };
+  return { ok: true, issues, notes, notices };
   } catch (error) { if (restoreFinal) restoreAfterFailure(error, restoreFinal); throw error; }
   } catch (error) { if (restoreDirect) restoreAfterFailure(error, restoreDirect); throw error; }
 }
@@ -2183,6 +2377,7 @@ export function formatList(items: ProjectSummary[]): string {
 
 export function formatReport(report: Report): string {
   const lines = [...report.notes.map((n) => `- ${n}`)];
+  if (report.notices?.length) lines.push("알림(막지 않음):", ...report.notices.map((i) => `- ${i}`));
   if (report.issues.length > 0) lines.push("빠진 것:", ...report.issues.map((i) => `- ${i}`));
   lines.push(report.ok ? "통과" : "실패");
   return lines.join("\n");
@@ -2203,12 +2398,13 @@ function emitMetric(repo: Repo, id: string, cmd: import("./metrics.ts").MetricCo
 function observed<T>(repo: Repo, id: string, cmd: import("./metrics.ts").MetricCommand, task: string | undefined, fn: () => T, committed = false, mergeApplied: () => boolean = () => false, metricSource: () => string | undefined = () => undefined, record: () => boolean = () => true): T {
   try {
     const result = fn();
-    const report = result as { ok?: boolean; issues?: string[]; taskId?: string; ref?: ProjectRef; created?: boolean; choice?: AgentChoice; launch?: LaunchResult | null; roleChoice?: WorkerRole };
+    const report = result as { ok?: boolean; issues?: string[]; notices?: string[]; taskId?: string; ref?: ProjectRef; created?: boolean; choice?: AgentChoice; launch?: LaunchResult | null; roleChoice?: WorkerRole };
     const ok = report.ok !== false;
     if (record() && (!committed || !ok)) {
       const target = cmd === "start" && report.ref ? { ...repo, root: report.ref.worktree } : repo;
       const details = cmd === "start" && ok ? { msg: `start: ${report.choice?.agent ?? "resume"} · launch ${report.launch?.status ?? "existing"}`, ...(report.choice ? { src: report.choice.source } : {}), ...(report.roleChoice ? { data: { teamMetricsVersion: 1 }, role: startRoleRecord(report.roleChoice, report.launch?.status === "launched" ? "arguments" : report.launch?.status === "unknown" ? "unconfirmed" : report.launch?.status === "failed" ? "rejected" : "planned") } : {}) } : {};
-      emitMetric(target, id, cmd, ok, report.taskId ?? task, ok ? undefined : failureReason(report.issues?.join(" ") ?? ""), { ...details, ...(metricSource() ? { src: metricSource() } : {}) });
+      const notices = noticeData(report.notices);
+      emitMetric(target, id, cmd, ok, report.taskId ?? task, ok ? undefined : failureReason(report.issues?.join(" ") ?? ""), { ...details, ...(Object.keys(notices).length ? { data: notices } : {}), ...(metricSource() ? { src: metricSource() } : {}) });
       if (cmd === "start" && ok && report.created && report.ref) {
         const dir = metricDir(target, report.ref);
         try {
