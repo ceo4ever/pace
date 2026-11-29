@@ -1,5 +1,5 @@
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { writeFileAtomic } from "../core/fsutil.ts";
 import { inputHash, InputSnapshotError, type InputTrace } from "../core/input-snapshot.ts";
 import { validTeamName } from "../team/model.ts";
@@ -42,6 +42,8 @@ export interface AgentCall {
   tokens: { input: CallValue<number>; output: CallValue<number>; total: CallValue<number> };
   ref: string | null;
   review_claim?: string;
+  /** SHA256 of the member definition the tool actually loaded for this call (`--call-agent`). */
+  definition?: string;
 }
 
 export class AgentCallError extends Error {}
@@ -78,8 +80,9 @@ function checkedRef(value: unknown): value is string | null {
 export function parseAgentCall(input: unknown): AgentCall {
   const keys = ["version", "id", "at", "task", "agent", "engine", "route", "status", "reason", "replacement_reason", "model", "effort", "duration_ms", "tokens", "ref"];
   if (input && typeof input === "object" && Object.hasOwn(input, "review_claim")) keys.push("review_claim");
+  if (input && typeof input === "object" && Object.hasOwn(input, "definition")) keys.push("definition");
   const raw = exact(input, keys);
-  const { version, id, at, task, agent, engine, route, status, reason, replacement_reason, ref, review_claim } = raw;
+  const { version, id, at, task, agent, engine, route, status, reason, replacement_reason, ref, review_claim, definition } = raw;
   if (version !== 1 || typeof id !== "string" || !/^[a-f0-9]{32,64}$/.test(id) ||
       typeof at !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|[+-]\d\d:\d\d)$/.test(at) || !Number.isFinite(Date.parse(at)) ||
       (task !== null && (typeof task !== "string" || !/^T\d{2}$/.test(task))) ||
@@ -88,11 +91,12 @@ export function parseAgentCall(input: unknown): AgentCall {
       (reason !== null && !oneOf(reason, reasons)) || (replacement_reason !== null && !oneOf(replacement_reason, reasons)) || !checkedRef(ref)) return invalid();
   if (status === "completed" && reason !== null) return invalid();
   if (review_claim !== undefined && (typeof review_claim !== "string" || !/^[a-f0-9]{64}$/.test(review_claim))) return invalid();
+  if (definition !== undefined && (typeof definition !== "string" || !/^[a-f0-9]{64}$/.test(definition))) return invalid();
   const tokens = exact(raw.tokens, ["input", "output", "total"]);
   return { version, id, at: new Date(at).toISOString(), task, agent, engine, route, status, reason, replacement_reason, ref,
     model: configuration(raw.model), effort: configuration(raw.effort), duration_ms: measurement(raw.duration_ms, natural, actualSources),
     tokens: { input: measurement(tokens.input, natural, actualSources), output: measurement(tokens.output, natural, actualSources), total: measurement(tokens.total, natural, actualSources) },
-    ...(review_claim ? { review_claim } : {}) };
+    ...(review_claim ? { review_claim } : {}), ...(definition ? { definition } : {}) };
 }
 
 function equalOrMissing<T>(before: T | null, after: T | null): T | null {
@@ -114,6 +118,7 @@ function enrich(before: AgentCall, after: AgentCall): AgentCall {
   }
   const status = equalOrMissing(before.status === "unknown" ? null : before.status, after.status === "unknown" ? null : after.status) ?? "unknown";
   const claim = equalOrMissing(before.review_claim ?? null, after.review_claim ?? null);
+  const definition = equalOrMissing(before.definition ?? null, after.definition ?? null);
   return parseAgentCall({
     ...before, engine: equalOrMissing(before.engine, after.engine), status,
     reason: equalOrMissing(before.reason, after.reason), replacement_reason: equalOrMissing(before.replacement_reason, after.replacement_reason),
@@ -121,6 +126,7 @@ function enrich(before: AgentCall, after: AgentCall): AgentCall {
     duration_ms: mergeValue(before.duration_ms, after.duration_ms), ref: equalOrMissing(before.ref, after.ref),
     tokens: { input: mergeValue(before.tokens.input, after.tokens.input), output: mergeValue(before.tokens.output, after.tokens.output), total: mergeValue(before.tokens.total, after.tokens.total) },
     ...(claim ? { review_claim: claim } : {}),
+    ...(definition ? { definition } : {}),
   });
 }
 
@@ -198,7 +204,7 @@ function underCallLock<T>(path: string, operation: () => T): T {
   } finally { releaseCallLock(path, fd, owned); }
 }
 
-export function recordAgentCall(target: CallTarget, value: unknown, options?: { nativeObservation?: boolean; claimReview?: boolean }): AgentCall {
+export function recordAgentCall(target: CallTarget, value: unknown, options?: { nativeObservation?: boolean; claimReview?: boolean; applyDefinition?: boolean }): AgentCall {
   const call = parseAgentCall(value);
   if (target.task !== call.task) throw new AgentCallError("호출 행과 기록 대상의 태스크가 다르다");
   if (options?.nativeObservation && call.route !== "native") throw new AgentCallError("호스트 훅에는 native 호출이 필요하다");
@@ -221,6 +227,10 @@ export function recordAgentCall(target: CallTarget, value: unknown, options?: { 
     }
     if (!options?.claimReview && call.review_claim !== undefined && call.review_claim !== previous?.review_claim) {
       throw new AgentCallError("외부 검토 예약은 검토 명령이 만든 값만 보존한다");
+    }
+    // Only the command that loaded the definition may state it; other writers can repeat the recorded value, never add or change it.
+    if (!options?.applyDefinition && call.definition !== undefined && call.definition !== previous?.definition) {
+      throw new AgentCallError("정의 지문은 팀 구성원을 적용한 호출 명령만 기록한다");
     }
     const observation = previous && options?.nativeObservation ? { ...call, at: previous.at, task: previous.task } : call;
     const row = previous ? enrich(previous, observation) : call;
@@ -250,25 +260,36 @@ function addAmount(total: CallAmount, add: number | null): void {
   else total.known = (total.known ?? 0) + add;
 }
 
-export function collectAgentCallMetrics(targets: readonly Omit<CallTarget, "task">[], trace?: InputTrace): AgentCallMetrics | undefined {
+/** Ledger checkouts a view reads: the owning checkout, plus main for live stats (never for closing metrics). */
+export function agentCallRoots(repo: { root: string; mainRoot: string }, includeMainCalls = false): string[] {
+  return includeMainCalls && resolve(repo.root) !== resolve(repo.mainRoot) ? [repo.root, repo.mainRoot] : [repo.root];
+}
+
+/** One merged view of the call ledgers: null when none exists; the same ID is enriched once; damage throws. */
+export function readMergedAgentCalls(targets: readonly Omit<CallTarget, "task">[], trace?: InputTrace): AgentCall[] | null {
   const calls = new Map<string, AgentCall>();
   let present = false;
-  try {
-    for (const target of targets) {
-      const rows = readAgentCalls(target, trace);
-      if (rows === null) continue;
-      present = true;
-      for (const row of rows) {
-        const previous = calls.get(row.id);
-        calls.set(row.id, previous ? enrich(previous, row) : row);
-      }
+  for (const target of targets) {
+    const rows = readAgentCalls(target, trace);
+    if (rows === null) continue;
+    present = true;
+    for (const row of rows) {
+      const previous = calls.get(row.id);
+      calls.set(row.id, previous ? enrich(previous, row) : row);
     }
   }
+  return present ? [...calls.values()] : null;
+}
+
+export function collectAgentCallMetrics(targets: readonly Omit<CallTarget, "task">[], trace?: InputTrace): AgentCallMetrics | undefined {
+  let merged: AgentCall[] | null;
+  try { merged = readMergedAgentCalls(targets, trace); }
   catch (error) {
     if (error instanceof InputSnapshotError) throw error;
     return { state: "unreadable" };
   }
-  if (!present) return undefined;
+  if (merged === null) return undefined;
+  const calls = new Map(merged.map((call) => [call.id, call]));
   const groups = new Map<string, CallGroup>();
   const empty = (): CallAmount => ({ known: null, unknown: 0 });
   for (const call of calls.values()) {

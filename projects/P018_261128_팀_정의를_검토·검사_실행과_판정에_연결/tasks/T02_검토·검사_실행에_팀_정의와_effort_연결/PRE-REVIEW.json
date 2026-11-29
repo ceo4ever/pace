@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "author": "anthropic",
+  "attempts": [
+    {
+      "hash": "2824aa45cd6ed26c03938f61bd7a1a186844f116d7125ab3e5e76faabec05da7",
+      "provider": "openai",
+      "cross": true,
+      "status": "fail",
+      "blocking": 2,
+      "evidence": "review-records/R1.json",
+      "continuity": "new"
+    },
+    {
+      "hash": "19f96a8d435aa02301851bb16d1a76492ad0ea96a22fedeae60f3907cc9222b1",
+      "provider": "openai",
+      "cross": true,
+      "status": "pass",
+      "blocking": 0,
+      "evidence": "review-records/R2.json",
+      "continuity": "changed",
+      "reason": "원장 기준점 review-records/R1.json에서 재검토",
+      "permission": {
+        "mode": "implementation",
+        "paths": [],
+        "protected": [
+          {
+            "from": 16,
+            "to": 16
+          },
+          {
+            "from": 32,
+            "to": 37
+          },
+          {
+            "from": 45,
+            "to": 67
+          },
+          {
+            "from": 71,
+            "to": 78
+          }
+        ],
+        "base": "d0c7de3fabe5ba833b1bbf3dff427933a72e3e5e",
+        "task_mode": "100644"
+      }
+    }
+  ]
+}

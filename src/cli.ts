@@ -25,7 +25,7 @@ import { checkHandoffFile } from "./intent/handoff.ts";
 import { renderDocs, verifyDocs, writeExamples, type Check } from "./intent/plan.ts";
 import { createPreview, verifyPreview } from "./intent/preview.ts";
 import { AgentError, errorPayload, runAgent, validateRequest } from "./agent/contract.ts";
-import { automaticCallTarget, callCancellation, namedCallTarget, observedAgentCall, requireCallAgent, tryRecordCall } from "./agent/call-context.ts";
+import { automaticCallTarget, callCancellation, memberRequest, namedCallTarget, observedAgentCall, resolveCallAgent, tryRecordCall } from "./agent/call-context.ts";
 import { agentCallHookCommand, rememberNativeCallScope } from "./agent/call-hook.ts";
 import { allExecutors, findExecutor } from "./agent/registry.ts";
 import { ChainConfigError, checkChain, defaultChainFile, fileCooldownStore, loadChainConfig, outcomeExitCode, resolveChain, runChain } from "./agent/chain.ts";
@@ -1009,24 +1009,28 @@ async function agentCommand(args: string[]): Promise<number> {
   if (values["chain-file"] !== undefined && values.chain === undefined) throw new UsageError("--chain-file은 --chain과 함께 쓴다");
   if (values.chain !== undefined) return agentChainRun(values);
   try {
+    if (values["system-prompt-file"] !== undefined && values["call-agent"] !== undefined) {
+      throw new AgentError("invalid_request", "--system-prompt-file은 --call-agent와 함께 쓸 수 없다 — --call-agent가 구성원 정의 본문을 싣는다. 대안: --system-prompt-file 없이 --call-agent <구성원>, 또는 --call-agent 없이 --system-prompt-file", { started: false });
+    }
     const promptFile = str(values["prompt-file"]);
     const sysFile = str(values["system-prompt-file"]);
     const prompt = promptFile ? readFileSync(promptFile, "utf8") : await readStdin(0);
     const timeout = str(values["timeout-ms"]);
-    const request = validateRequest({
+    const input = validateRequest({
       agent: str(values.agent), mode: str(values.mode), prompt, cwd: str(values.cwd) ?? process.cwd(),
       systemPrompt: sysFile ? readFileSync(sysFile, "utf8") : undefined,
       model: str(values.model), effort: str(values.effort), access: values.write ? "write" : "read-only",
       timeoutMs: timeout === undefined ? undefined : Number(timeout), resume: str(values.resume), rawDir: str(values["raw-dir"]),
     });
-    const executor = findExecutor(request.agent, request.mode);
-    if (!executor) throw new AgentError("executor_unavailable", `${request.agent}/${request.mode} 실행기가 아직 없다`);
-    const target = automaticCallTarget(request.cwd, values["call-scope"], values["call-task"]);
-    requireCallAgent(values["call-agent"], target);
+    const executor = findExecutor(input.agent, input.mode);
+    if (!executor) throw new AgentError("executor_unavailable", `${input.agent}/${input.mode} 실행기가 아직 없다`);
+    const target = automaticCallTarget(input.cwd, values["call-scope"], values["call-task"]);
+    const member = resolveCallAgent(values["call-agent"], target);
+    const request = member ? memberRequest(input, executor, member) : input;
     const cancellation = target && callCancellation();
     try {
       const result = await runAgent(executor, request, cancellation && { signal: cancellation.signal }, target && ((attempt) => {
-        tryRecordCall(target, observedAgentCall(target, attempt, request.mode, values["call-agent"]));
+        tryRecordCall(target, observedAgentCall(target, attempt, request.mode, values["call-agent"], null, member?.hash));
       }));
       process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     } finally { cancellation?.release(); }
@@ -1099,6 +1103,9 @@ async function agentSetup(args: string[]): Promise<number> {
 async function agentChainRun(values: { chain?: string; "chain-file"?: string; "prompt-file"?: string; cwd?: string; write?: boolean; "timeout-ms"?: string; "raw-dir"?: string;
   "call-scope"?: string; "call-task"?: string; "call-agent"?: string }): Promise<number> {
   try {
+    if (values["call-agent"] !== undefined) {
+      throw new AgentError("invalid_request", "--chain은 --call-agent와 함께 쓸 수 없다 — 체인 단계마다 도구·effort를 따로 정해 구성원 등급을 적용할 수 없다. 대안: pace agent run --agent claude|codex --mode p --call-agent <구성원>", { started: false });
+    }
     const home = paceHome();
     let file = str(values["chain-file"]);
     if (!file) {
@@ -1114,7 +1121,6 @@ async function agentChainRun(values: { chain?: string; "chain-file"?: string; "p
     const timeout = str(values["timeout-ms"]);
     const cwd = str(values.cwd) ?? process.cwd();
     const target = automaticCallTarget(cwd, values["call-scope"], values["call-task"]);
-    requireCallAgent(values["call-agent"], target);
     const cancellation = target && callCancellation();
     let outcome: Awaited<ReturnType<typeof runChain>>;
     try {
@@ -1124,7 +1130,7 @@ async function agentChainRun(values: { chain?: string; "chain-file"?: string; "p
       }, { find: findExecutor, cooldowns: fileCooldownStore(join(home, "agent-cooldowns.json")), limitPatterns: config.limitPatterns,
         signal: cancellation?.signal, observeAttempt: target && ((attempt, step) => {
           const reason = step.outcome === "fallback" ? step.reason : null;
-          tryRecordCall(target, observedAgentCall(target, attempt, "chain", values["call-agent"], reason));
+          tryRecordCall(target, observedAgentCall(target, attempt, "chain", undefined, reason));
         }) });
     } finally {
       cancellation?.release();

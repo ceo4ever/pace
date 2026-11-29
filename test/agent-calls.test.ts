@@ -6,6 +6,7 @@ import { delimiter, dirname, join } from "node:path";
 import { once } from "node:events";
 import { setTimeout } from "node:timers/promises";
 import { parseAgentCall, type AgentCall } from "../src/project/agent-calls.ts";
+import { createTeamMember } from "../src/team/store.ts";
 import { runPace, sessionFreeEnv, spawnTestChild, PACE_BIN, tempDir } from "./helpers.ts";
 
 const unknown = { value: null, source: "unknown" } as const;
@@ -29,6 +30,9 @@ function fixture() {
   writeFileSync(join(backlog, "BACKLOG.md"), "# BL260101_01 fixture\n\n- 상태: 대기\n");
   const artifact = join(project, "fixture.md");
   writeFileSync(artifact, "synthetic artifact\n");
+  // `--call-agent` applies a committed member (P018 T02), so the fixture carries the members its calls name.
+  createTeamMember(cwd, "pace-reviewer", "reviewer");
+  createTeamMember(cwd, "pace-backlog-planner", "maker");
   git("add", "--all"); git("commit", "-qm", "fixture");
   const file = join(project, "calls", "log.jsonl");
   const env = { PATH: [bin, dirname(process.execPath), sessionFreeEnv().PATH].join(delimiter) };
@@ -224,6 +228,13 @@ test("T03 S-4·S-5: verify 대체 2행, 참조·측정 일치, 기존 집계와 
   assert.deepEqual(without.eventCounts, withCalls.eventCounts);
   assert.deepEqual(without.reviewLedger, withCalls.reviewLedger);
   without.team.snapshot.observed_at = withCalls.team.snapshot.observed_at;
+  // P018 T02: a completed call that loaded the member definition is participation; everything else stays independent.
+  const candidates = (team: { unusedRoleCandidates: { role: string }[] }) => team.unusedRoleCandidates.map(({ role }) => role);
+  assert.deepEqual(candidates(withCalls.team), ["pace-backlog-planner"]);
+  assert.deepEqual(candidates(without.team), ["pace-backlog-planner", "pace-reviewer"]);
+  // The remaining candidate keeps its full entry (coverage, reason), not just its name.
+  assert.deepEqual(withCalls.team.unusedRoleCandidates, without.team.unusedRoleCandidates.filter(({ role }: { role: string }) => role !== "pace-reviewer"));
+  without.team.unusedRoleCandidates = withCalls.team.unusedRoleCandidates;
   assert.deepEqual(without.team, withCalls.team);
   renameSync(f.file + ".saved", f.file);
 });

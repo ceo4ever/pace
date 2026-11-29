@@ -6,13 +6,13 @@ import { collectTeamMetrics, type TeamMetrics } from "./team-metrics.ts";
 import { formatTeamMetrics } from "./team-metrics-document.ts";
 import { collectHandoffs, type HandoffReport } from "./handoff-report.ts";
 import { constants, openSync, closeSync, fstatSync, existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { writeFileAtomic } from "../core/fsutil.ts";
 import type { ProjectRef, Repo } from "./harness.ts";
 import { gateFailureReasons, metricDir, readMetrics } from "./metrics.ts";
 import { collectProjectStats, formatProjectStats } from "./tokens.ts";
 import { collectReviewLedgerMetrics, formatReviewLedgerMetrics, type ReviewLedgerMetrics } from "./review-metrics.ts";
-import { collectAgentCallMetrics, formatAgentCallMetrics, type AgentCallMetrics } from "./agent-calls.ts";
+import { agentCallRoots, collectAgentCallMetrics, formatAgentCallMetrics, type AgentCallMetrics } from "./agent-calls.ts";
 import type { FullStats, TokenOptions } from "./tokens.ts";
 
 export interface ReviewCounts { task: string; blocking: number; shouldFix: number; testerFailures: number;
@@ -85,8 +85,7 @@ export function collectDashboard(repo: Repo, ref: ProjectRef, options: TokenOpti
   const insights = collectInsights(repo, ref, trace, collection?.adopted);
   const reviewLedger = collectReviewLedgerMetrics(repo.root, ref.dir, trace);
   const directory = `projects/${ref.dir}`;
-  const roots = options.includeMainCalls && resolve(repo.root) !== resolve(repo.mainRoot) ? [repo.root, repo.mainRoot] : [repo.root];
-  const agentCalls = collectAgentCallMetrics(roots.map((root) => ({ root, directory })), trace);
+  const agentCalls = collectAgentCallMetrics(agentCallRoots(repo, options.includeMainCalls).map((root) => ({ root, directory })), trace);
   if (trace instanceof InputSnapshot) void trace.files;
   return { ...base, ...insights, reviewLedger, ...(handoffs ? { handoffs } : {}), ...(team ? { team } : {}), ...(agentCalls ? { agentCalls } : {}) };
 }

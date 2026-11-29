@@ -64,16 +64,16 @@ T01 → T02 → T03 순서다. P017 병합 뒤 E1·E5·E7·E11 및 겹치는 문
 | 정본 | 바뀌는 것 |
 |---|---|
 | `src/project/harness.ts`, `test/project-harness.test.ts` | 새 프로젝트 역할 채움·실패 및 기존 start 회귀(T01) |
-| `src/agent/verify*.ts`, `src/cli.ts`의 agent run, `src/agent/call-context.ts`, `src/project/team-metrics.ts`, 관련 test | 구성원 정의·설정 적용·정의 지문과 참여 집계(T02) |
-| `docs/AGENT-CALL.md`, `docs/TEAM.md`, `docs/TEAM-METRICS.md`, `docs/WORK-PROCESS.md`, `skills/pace-project-dev/references/`의 coordinator·tester·task-steps·reviewer | call-agent 의미·직접 호출과 손 지시 삭제·관측 경계·new 채움(T02) |
+| `src/agent/verify*.ts`, `src/cli.ts`의 agent run, `src/agent/call-context.ts`, `src/project/agent-calls.ts`(원장 정의 지문 필드), `src/project/team-metrics.ts`, 관련 test | 구성원 정의·설정 적용·정의 지문과 참여 집계(T02) |
+| `docs/AGENT-CALL.md`, `docs/TEAM.md`, `docs/TEAM-METRICS.md`, `docs/WORK-PROCESS.md`, `skills/pace-project-dev/references/`의 coordinator·tester·task-steps·reviewer·tools | call-agent 의미·직접 호출과 손 지시 삭제·관측 경계·new 채움(T02) |
 | `src/agent/structured-review.ts`, `test/agent-structured-review.test.ts`, `skills/pace-project-dev/references/reviewer.md` | 사전 질문·공통 impact 지시·동일 규칙 판독(T03) |
 
 ## 태스크
 
 | T | 이름 | 상태 | 커밋 |
 |---|---|---|---|
-| T01 | 새 프로젝트의 작업자 역할 채우기 | 완료 | |
-| T02 | 검토·검사 실행에 팀 정의와 effort 연결 | 대기 | |
+| T01 | 새 프로젝트의 작업자 역할 채우기 | 완료 | d0c7de3 |
+| T02 | 검토·검사 실행에 팀 정의와 effort 연결 | 완료 | |
 | T03 | 위험 크기에 맞춘 검토 판정 | 대기 | |
 
 ## 결정·진행 메모
@@ -118,4 +118,15 @@ T01 → T02 → T03 순서다. P017 병합 뒤 E1·E5·E7·E11 및 겹치는 문
 | 2026-11-29 08:48 | (main 판단) T01: owner 사전 위임(P018)에 따른 허브 결정 적용: 역할 탐색을 번호 할당 앞으로 이동(동작 불변), 순서 회귀 시험, M27 검출, 기존 경합은 issue project-new-번호-할당과-쓰기-경합 발의. 대상 38/38 |
 | 2026-11-29 09:08 | (main 판단) T01: owner 사전 위임(P018)에 따른 허브 결정: 마감 게이트 차단(R4 probe+빈 paths) — 전문가 권고 (a) 채택, 현재 TASK 그대로 사전 검토 1회 재개(위임 추가 검토 1회째), review-note 요청·결정(--resume) 기록 |
 | 2026-11-29 10:46 | (main 판단) T01: owner 사전 위임(P018)에 따른 허브 결정: 계약 설계 원인 — TASK 9개 행 부분 교체(해시 18901c11, 3줄 되돌림 결정 대체), 사전 검토 마지막 1회 재개(위임 추가 검토 2회째) |
+| 2026-11-29 11:02 | (main 판단) T02: owner 사전 위임(P018)에 따른 허브 결정: --call-agent와 --system-prompt-file·effort 미지원 실행기·--chain 조합은 실행 전 거부, agent-calls.ts를 정본 목록에 추가(BR02 목표의 구현 위치), 실제 호출은 격리 임시 저장소에서 source CLI |
+| 2026-11-29 11:20 | (main 판단) T02: owner 사전 위임(P018)에 따른 허브 결정(msg_5b2c53449c8e) — `--call-agent`와 `--system-prompt-file`·effort 미지원 실행기·`--chain` 조합은 실행 전 거부(거부 문구에 대안 명령). 정의 지문을 원장에 남기는 구현 위치 `src/project/agent-calls.ts`를 정본 목록에 추가(BR02 목표 달성에 필요한 위치, 범위 확장 아님). 실제 호출 관측은 격리 임시 저장소에서 source CLI. 기존 ACP·chain+call-agent 호출은 저장소 문서·스킬·시험에 없음(검색 확인). `references/tools.md`의 effort 설명도 정렬 대상에 추가 |
+| 2026-11-29 12:15 | (main 판단) T02: owner 위임 허브 결정: T02 tester 2회차 — (A) verify 프롬프트 전체 동일 단언 (B) 소유 worktree 정의 판독 시험 (C) 팀 지표가 stats 호출 절과 같은 원장 범위, 결산 규칙 유지·한계 기록. 같은 부류 재발이라 워크트리 PM이 문제 해결자 1회 호출 |
+| 2026-11-29 13:02 | (main 판단) T02: owner 위임 허브 결정: tester 3회차(상한) T-2 시험 검출력 공백은 시험 1건 보강으로 닫고 tester 재실행 없이 PM 변형 검출·전체 검사 1회 뒤 구현 후 검토로 진행, TASK-CLOSE 한계에 기록 |
+| 2026-11-29 13:19 | (main 판단) T02: owner 위임 허브 결정: 구현 후 R1 F1·F2는 스킬 문서 두 곳만 고침(main 호출 경로를 문서에서 없애고 두 단계 호출 순서를 명시, 코드 0), F3·F4 should_fix는 한계 기록, R2(예산 마지막) 진행 |
+| 2026-11-29 13:19 | T02: R1 반영: skills tester.md 5행·task-steps.md 4단계 tester 줄을 '항상 소유 worktree에서 호출'과 '1단계→판단 회수→2단계 각각 같은 --call-agent' 문장으로 수정 — intent lint·index·skill 시험·대상 시험 통과 |
+| 2026-11-29 13:21 | (main 판단) owner 위임 허브 결정: T03 TASK는 '항상 ~이다' 기준으로만 쓰고 전제 깨짐 사례를 나열하지 않음, 필수 기능 범위 판정의 도구 반영은 계약 밖 |
+| 2026-11-29 13:23 | (main 판단) T02: owner 위임 허브 결정: 구현 후 R2(예산 소진) F5·F6은 문서만 고치고 한정 확인 1회, 근본 해결(도구가 호출 범위로 실행 위치를 정함)은 후속 제안, 문서 지적이라 전문가 호출 생략 |
+| 2026-11-29 13:24 | T02: R2 반영(허브 결정): 호출 안내 9곳을 '프로젝트·태스크 범위 호출은 항상 소유 worktree를 실행 위치로' 문장으로 통일, 구현 후 reviewer 배정에 항상 --call-agent — 문서 검사 통과 |
+| 2026-11-29 13:28 | (main 판단) T02: owner 위임 허브 결정: 구현 후 남은 blocking F5·F7·F8 수용(문서 정합, 보안·데이터 손실 아님) — 후속 2건(호출 범위가 실행 위치·대상을 정함, 호스트 기능 표와 팀 호출 우선순위)과 F3·F4 기록, 상한에서 마감 |
+| 2026-11-29 13:28 | T02: 공동 R3 뒤 허브 결정 반영: docs/TEAM.md 180행을 호출 절과 맞추고 187행 예시에 --cwd "$owner_worktree" 추가(새 규칙 아님, 기존 문장과 예시 일치) — F7·F8은 고치지 않음 |
 

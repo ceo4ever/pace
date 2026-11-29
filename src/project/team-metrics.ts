@@ -13,6 +13,7 @@ import { observeHandoffLedger } from "./handoff-store.ts";
 import { fields, HandoffError } from "./handoff-files.ts";
 import { validTeamName } from "../team/model.ts";
 import { loadTeam, safeTeamPath } from "../team/store.ts";
+import { agentCallRoots, readMergedAgentCalls } from "./agent-calls.ts";
 import { readCompletionProof, readRequestCoverageProof, readRequestSupportingReceipts, portableRequestInputHash, representativeProofBinding, representativeScopeUnconfirmed, metadataJson, observationCovered, receiptPurpose, canonicalTeamLogRef, TeamReceiptReads, MANUAL_KEYS, readTeamInput, readTeamEvents, requestCovered, scopeConfirmed, scopeObserved, scopedRequestCovered, type ComparisonContext, type Coverage, type ManualKey, type PortableRequestCoverageProof, type TeamInput, type TeamPeriod } from "./team-input.ts";
 
 export interface Measure { observed: number | null; total: number | null; coverage: "uncollected" | "reported-partial" | "reported-complete"; refs: string[] }
@@ -136,7 +137,7 @@ function measure(receipts: TeamReceiptReads, input: TeamInput | null, key: Manua
   return { observed, total, coverage: total !== null ? "reported-complete" : observed !== null ? "reported-partial" : "uncollected", refs: proof?.refs ?? [] };
 }
 export interface TeamCollection { metrics: TeamMetrics; adopted: boolean; handoffs?: HandoffReport }
-export function collectTeamMetrics(repo: Repo, ref: ProjectRef, stats: FullStats, options: TokenOptions = {}, inputs?: InputTrace): TeamCollection | undefined {
+export function collectTeamMetrics(repo: Repo, ref: ProjectRef, stats: FullStats, options: TokenOptions & { includeMainCalls?: boolean } = {}, inputs?: InputTrace): TeamCollection | undefined {
   const projectDir = `projects/${ref.dir}`, dir = join(repo.root, projectDir), legacyEvents = readEvents(dir, inputs).filter((e) => e.p === ref.id);
   const projectBytes = readFileSync(join(dir, "PROJECT.md")), project = projectBytes.toString("utf8");
   const receipts = new TeamReceiptReads();
@@ -350,6 +351,18 @@ export function collectTeamMetrics(repo: Repo, ref: ProjectRef, stats: FullStats
   });
   const declared = new Set([...scopedEvents.flatMap((e) => e.role ? [e.role.name] : []), ...periodRows.flatMap((r) => [r.from, r.to].filter((a) => a.startsWith("agent:")).map((a) => a.slice(6)))]);
   for (const role of roles) if (role.source === "reported-role-binding") declared.add(role.name);
+  // A call counts as participation only when the tool recorded the definition it loaded; label-only rows never do.
+  // Same ledger view as the stats call section (merged by ID), so a live view and its participation agree.
+  try {
+    const targets = agentCallRoots(repo, options.includeMainCalls).map((root) => ({ root, directory: projectDir }));
+    for (const call of readMergedAgentCalls(targets, inputs) ?? []) {
+      if (call.definition && call.status === "completed" && inside(call.at)) declared.add(call.agent);
+    }
+  } catch (error) {
+    // Same policy as the call section of stats: an unreadable ledger is reported, never fatal.
+    if (error instanceof InputSnapshotError) throw error;
+    warnings.push("호출 원장 판독 실패: 정의를 적재한 호출을 참여로 세지 않는다");
+  }
   const policies = adopted ? requiredRolePolicies(repo.root, inputs) : new Map<string, boolean>();
   const withoutParticipation = members.map((member) => member.name).filter((name) => !declared.has(name));
   const requiredRoleNonParticipation = classifyRequiredRoleNonParticipation(

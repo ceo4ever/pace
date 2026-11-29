@@ -3,6 +3,7 @@ import { taskFormat } from "../project/pre-review.ts";
 import type { BudgetStage } from "./review-budget.ts";
 import { reviewQuestionPrompt } from "./structured-review.ts";
 import type { ReviewCriterion } from "./review-criteria.ts";
+import { memberSettings, withDefinition, type CallAgent } from "./call-context.ts";
 
 // 교차 검증: 작성자와 다른 제공자의 에이전트가 산출물을 읽기 전용 -p로 독립 검토한다.
 // 다른 제공자 미실행 시 B1에 따라 같은 제공자 새 세션으로 대체하고 사유와 cross: false를 기록한다.
@@ -35,6 +36,8 @@ export interface VerifyOptions {
   /** 재검토(P007): 원장이 고른 기준점 검토의 원문과 그때→지금 대상의 바뀐 줄 */
   rereview?: Rereview;
   executors: Executor[];
+  /** `--call-agent`: the member definition goes before the tool prompt and its tier model·effort go to every attempt. */
+  member?: CallAgent;
   signal?: AbortSignal;
   observeAttempt?: (attempt: AgentAttempt, replacement: string | null) => void;
 }
@@ -156,7 +159,9 @@ export async function crossVerify(options: VerifyOptions): Promise<VerifyOutcome
     let observed: AgentAttempt | undefined;
     let replacement: string | null = null;
     try {
-      const result = await runAgent(executor, { agent: executor.agent, mode: "p", prompt, cwd: options.cwd, access: "read-only", timeoutMs: options.timeoutMs, model: options.model },
+      const tier = options.member && memberSettings(options.member, executor);
+      const result = await runAgent(executor, { agent: executor.agent, mode: "p", prompt: options.member ? withDefinition(options.member.body, prompt) : prompt,
+        cwd: options.cwd, access: "read-only", timeoutMs: options.timeoutMs, model: options.model ?? tier?.model, effort: tier?.effort },
         options.signal && { signal: options.signal }, options.observeAttempt && ((observation) => { observed = observation; }));
       // 제공자는 결과의 확인 출처로 판별한다 — 보고된 모델이 작성자 제공자면 교차로 인정하지 않는다
       if (cross) {

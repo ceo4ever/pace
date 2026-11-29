@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { approvedTaskEdit, proofScopeIssues, reviewerLineIssues, reviewHash } from "../project/pre-review.ts";
 import { AgentError, errorCodes, errorPayload, type Executor } from "./contract.ts";
-import { automaticCallTarget, callCancellation, observedAgentCall, requireCallAgent, tryRecordCall } from "./call-context.ts";
+import { automaticCallTarget, callCancellation, observedAgentCall, resolveCallAgent, tryRecordCall } from "./call-context.ts";
 import type { AgentCall } from "../project/agent-calls.ts";
 import {
   acquireLock, appendLedger, escalationNext, fixedReviewPath, LAYERS, LedgerError, ledgerPath, lockPath, nextRecordName, orphanRecords, parseVerdict, readLedger, RECORDS_DIR, RECOVERY_LOCK_FILE, reviewStage,
@@ -291,7 +291,7 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
     if (author !== "claude" && author !== "codex") throw new AgentError("invalid_request", "--author-agent는 claude|codex");
     const target = realTarget(req(values.target, VERIFY_USAGE));
     const callTarget = automaticCallTarget(values.cwd ?? process.cwd(), undefined, undefined, target);
-    requireCallAgent(values["call-agent"], callTarget);
+    const member = resolveCallAgent(values["call-agent"], callTarget);
     const purpose = values["purpose-file"] ? readFileSync(values["purpose-file"], "utf8") : req(values.purpose, VERIFY_USAGE);
     const requestedKind = values.kind ?? "goal";
     if (requestedKind !== "goal" && requestedKind !== "task") throw new AgentError("invalid_request", "--kind는 goal|task");
@@ -405,10 +405,10 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
         authorAgent: author, authorProvider: values["author-provider"] as "anthropic" | "openai" | undefined,
         purpose, artifact, artifactName: target,
         cwd: values.cwd ?? process.cwd(), timeoutMs: timeout === undefined ? undefined : Number(timeout),
-        allowSameProvider: values["allow-same-provider"], model: values.model, executors: deps.executors(),
+        allowSameProvider: values["allow-same-provider"], model: values.model, executors: deps.executors(), member,
         signal: cancellation?.signal,
         observeAttempt: callTarget && ((attempt, replacement) => {
-          const observation = observedAgentCall(callTarget, attempt, "verify", values["call-agent"], replacement);
+          const observation = observedAgentCall(callTarget, attempt, "verify", values["call-agent"], replacement, member?.hash);
           observations.push(observation);
           tryRecordCall(callTarget, observation);
         }),

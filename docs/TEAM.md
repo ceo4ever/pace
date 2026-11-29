@@ -152,7 +152,7 @@ native model/effort를 생략해 부모 설정을 상속하는 방법은 환경 
 
 ## 프로젝트 작업자 역할
 
-`pace project start P123 --role builder --agent codex`는 팀 구성원 이름 `builder`를 선택한다. `team new --role maker`의 역할 종류와 다르다. 선택 순서는 start의 `--role` > PROJECT 머리의 `- 작업자 역할:` > 없음이다. 자동 lead는 없으며, 팀 원본과 native 생성물이 있어도 역할 미지정 경로는 기존과 같다. 역할 실행은 Claude·Codex를 지원한다. 다른 도구는 역할을 빼거나 `--agent claude|codex`를 선택한다.
+`pace project start P123 --role builder --agent codex`는 팀 구성원 이름 `builder`를 선택한다. `team new --role maker`의 역할 종류와 다르다. 선택 순서는 start의 `--role` > PROJECT 머리의 `- 작업자 역할:` > 없음이다. `pace project new`는 저장소 HEAD의 커밋된 팀 원본에 role `lead` 구성원이 정확히 하나면 새 PROJECT의 그 칸에 이름을 쓴다(없음·복수·손상·미커밋은 빈칸). `git --no-lazy-fetch`를 모르는 구형 Git에서는 객체를 읽지 않고 빈칸으로 둔다. start가 숨겨 고르는 자동 lead는 없으며, 팀 원본과 native 생성물이 있어도 역할 미지정 경로는 기존과 같다. 역할 실행은 Claude·Codex를 지원한다. 다른 도구는 역할을 빼거나 `--agent claude|codex`를 선택한다.
 
 새 worktree는 기본으로 실행하며 `--no-launch`는 준비와 역할 포함 직접 실행 안내까지만 한다. 기존 worktree에 작업자를 다시 띄울 때는 `--launch`를 쓴다. 기존 worktree에 `--role`만 주면 적용했다고 오인하지 않도록 거부한다. 역할 옵션 없이 기존 경로를 안내하는 단순 재개는 작업자를 띄우지 않으며, 폴더가 이동한 경우에도 기존 안내를 유지한다.
 
@@ -177,16 +177,14 @@ start 사건의 선택 `role` 객체에는 name/source(option 또는 project), d
 | worktree | Claude | Codex / `gpt-6.2-astra` / `medium` | PACE 직접 p |
 | worktree | Codex | Claude / `claude-fable-5-2` / `high` | PACE 직접 p |
 
+허브도 이 직접 p를 쓴다. 프로젝트·태스크 범위의 호출 실행 위치는 아래 호출 설명대로 항상 그 소유 worktree다. 상위 검토 근거의 `call_ref`는 이 호출이 남긴 원장 행이다. main의 native 서브에이전트 호출은 원장에 남지 않는다.
+
 소진 상위 검토에서는 원래 작성자·작업자와 해당 판정을 대조하여 교차 제공자를 우선한다. 실행 불가로 같은 제공자의 새 맥락을 쓰면 실제 제공자와 `cross: false`, `cross_unavailable` 근거를 남긴다. 호출한 PM이 새 맥락의 안전한 식별, 역할, 제공자, 응답의 분석, 호출 기록을 연결한다. 두 번째 근본 검토는 현재 계약과 백로그 근거도 제공한다.
 
-호출 직전 저장소의 `.pace/team/agents/pace-troubleshooter.md`를 읽고 frontmatter 다음 본문과 해당 업무의 목표·실패 원문을 준비한다. 같은 역할 본문을 Claude는 `--system-prompt-file "$role_body"`로, Codex는 업무 요청 앞에 붙인 프롬프트 파일로 넘긴다. 새 맥락과 기본 읽기 전용을 사용한다. `--call-scope`에 프로젝트 또는 백로그를, 태스크가 있으면 `--call-task`를 추가한다.
+해당 업무의 목표·실패 원문을 요청 파일로 준비하고, 위 표의 대상 도구로 한 줄 호출한다. `--call-agent`가 저장소 원본의 정의 본문(Claude는 시스템 프롬프트, Codex는 요청 앞)과 그 등급(`xhigh`)의 model·effort를 싣는다. 새 맥락과 기본 읽기 전용을 사용한다. `--call-scope`에 프로젝트 또는 백로그를, 태스크가 있으면 `--call-task`를 추가한다. 프로젝트·태스크 범위의 호출은 항상 그 소유 worktree를 실행 위치로 부른다(그 위치에서 호출하거나 `--cwd <소유 worktree>`) — 문제 해결자가 따라가는 실패 원문의 상대 경로와 재현 명령이 그 체크아웃을 가리킨다.
 
 ```sh
-pace agent run --agent claude --mode p --model claude-fable-5-2 --effort high \
-  --system-prompt-file "$role_body" --prompt-file "$request_file" \
-  --call-agent pace-troubleshooter --call-scope "$scope"
-pace agent run --agent codex --mode p --model gpt-6.2-astra --effort medium \
-  --prompt-file "$role_and_request_file" --call-agent pace-troubleshooter --call-scope "$scope"
+pace agent run --agent codex --mode p --cwd "$owner_worktree" --prompt-file "$request_file" --call-agent pace-troubleshooter --call-scope "$scope"
 ```
 
 실행 요청과 실제 적용을 별개로 확인한다. Claude 직접 호출은 결과의 보고 모델과 같은 세션 `Stop`의 `effort.level`, Codex 직접 호출은 실행 머리글 `model`과 `reasoning effort`가 근거다. Claude native의 생성물과 자식 결과는 대체 실측에 쓸 수 있다. Codex native는 named spawn만 관측했고 자식 모델·effort는 미확인이다. 실제값이 없거나 어긋나면 같은 요구 모델을 적용할 기존 수단을 최대 두 번 시험한 뒤 합의 변경이 필요한 경우 정본 A-1로 요청한다. 모델 거부를 호스트 응답으로 확인하면 당시 요청값, 관측된 실제값 또는 미확인, 거부 이유와 근거를 PM에게 반환해 호출을 보류한다. 차하위 호출은 시작하지 않는다. [수단 비교와 실측](../projects/P014_261126_문제_해결_전문가_에이전트/tasks/T06_문제_해결_구성원_정의·지침·실제_적용_관문·eval/evidence/route-probes.md)

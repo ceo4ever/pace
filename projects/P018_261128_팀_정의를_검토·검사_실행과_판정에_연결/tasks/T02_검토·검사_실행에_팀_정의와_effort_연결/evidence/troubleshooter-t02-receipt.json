@@ -1,0 +1,7 @@
+{
+ "caller": "worktree_pm",
+ "opportunity": { "unit": "P018/T02", "stage": "post", "trigger": "tester same_class 재발(1~2회차, superficial_fix)", "round": "tester-2" },
+ "calls": [ { "callId": "d3b3d79e11540e00023e5f0043310757", "engine": "codex", "status": "completed", "model": "gpt-6.2-astra", "effort": "medium", "note": "요청 astra/medium, 실행 머리글 보고 effort medium" } ],
+ "return": "evidence/troubleshooter-t02.md",
+ "decision": "허브 결정(msg_d72cc504b101)에 따라 (A)(B)(C)와 반환의 같은 부류 추가 항목을 함께 적용"
+}
