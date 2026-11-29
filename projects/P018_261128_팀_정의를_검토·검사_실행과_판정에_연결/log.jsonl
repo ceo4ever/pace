@@ -157,3 +157,9 @@
 {"ts":"2026-11-29T05:20:32.135Z","p":"P018","type":"question","by":"agent","msg":"보안 판단 검사 blocking 3 반환(msg_4144a1d0710e): B3 문서 수정 추천, B1 기존 issue 수용, B2 should_fix — 선택지 4개"}
 {"ts":"2026-11-29T05:21:21.474Z","p":"P018","type":"answer","by":"coordinator","msg":"허브 회신 msg_f33708e18782: 보안 B3은 지금 문서 수정, B1·B2는 owner 결정 대기 — 그동안 B1·B2 수정·보안 검사 재실행·finish 보류"}
 {"ts":"2026-11-29T05:21:21.664Z","p":"P018","type":"decision","by":"agent","msg":"owner 위임 허브 결정: 보안 B3 — tester 1단계는 항상 --write 없이, 2단계만 --write로 부르고 시작·끝 작업본 diff 해시를 보고에 남긴다(tester.md·task-steps, 코드 0). B1·B2는 owner 결정 사항","src":"main 판단"}
+{"ts":"2026-11-29T05:50:33.979Z","p":"P018","type":"answer","by":"coordinator","msg":"허브 전달 msg_62c19aa579e9: owner 직접 답 — 보안 B1·B2 문제 아님, 마감 검사·병합 진행","ref":"evidence/owner-decision-security.md"}
+{"ts":"2026-11-29T05:50:34.197Z","p":"P018","type":"decision","by":"user","msg":"owner 직접 결정(허브 경유 2026-11-29): 보안 B1(main 범위 지정 호출의 실행 위치)은 설계된 사용법, B2(미커밋 정의 비밀)는 억지 가정 — 둘 다 문제 아님, 수정·후속 없음, 마감 진행","ref":"evidence/owner-decision-security.md"}
+{"ts":"2026-11-29T05:51:40.225Z","p":"P018","type":"review","by":"agent","msg":"보안 판단 재확인 2회차 reviewer fail blocking 1 should_fix 0 — 1단계 쓰기 권한 해소, 2단계 원본 작업본 쓰기와 git diff 해시가 스테이징·미추적 변경을 놓침(B3 같은 부류). 수정 전 허브 반환","ref":"evidence/security-review.md","data":{"blocking":1,"should_fix":0,"tester":0,"reviewer":1,"pass":0,"fail":1}}
+{"ts":"2026-11-29T05:52:02.968Z","p":"P018","type":"question","by":"agent","msg":"보안 재확인 2회차 B3 같은 부류 blocking 1 반환(msg_138a93013a9c): 2단계 보고 지문 범위 문서 한 구절 추천"}
+{"ts":"2026-11-29T05:52:21.928Z","p":"P018","type":"answer","by":"coordinator","msg":"허브 회신 msg_91ce23da0398: 보안 재확인 2회차는 선택지 1 — 2단계 보고 지문 구절만 수정, 재확인 없이 finish"}
+{"ts":"2026-11-29T05:52:22.181Z","p":"P018","type":"decision","by":"agent","msg":"owner 위임 허브 결정: 보안 재확인 2회차 지적은 증거 범위 보강만 반영(2단계 지문 git status --porcelain=v1 -uall 과 git diff HEAD 해시), 격리 사본 절차는 채택하지 않음·후속 후보 한 줄","src":"main 판단"}

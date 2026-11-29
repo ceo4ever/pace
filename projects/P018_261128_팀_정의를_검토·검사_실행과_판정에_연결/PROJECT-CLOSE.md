@@ -14,7 +14,7 @@
   - T02: tester 3회차(상한)에서 T-2 시험 검출력 fail. 허브 결정으로 시험 1건을 보강했고, 구현 후 남은 blocking F5·F7·F8(문서 정합)은 허브가 수용했다.
   - T03: tester 1회차 T-1 fail. 허브 결정으로 전이 효과를 수용했다. 구현 후 reviewer R1은 pass.
   - 모든 허브 결정은 owner 사전 위임(P018)에 따른 것이며, owner가 각 건을 직접 답한 것은 아니다.
-- 마감 보안: finish 전 보안 판단 검사가 blocking 3을 냈다. B3은 문서로 고쳤고, B1·B2는 owner 결정 대기다(아래 보안 절). 결정 전에는 finish하지 않는다.
+- 마감 보안: finish 전 보안 판단 검사가 blocking 3을 냈다. B1·B2는 owner 직접 판단으로 문제 아님, B3은 문서로 고쳤다(재확인 결과는 아래 보안 절).
 - 미확인·한계(상위 목적의 일반 효과):
   - 이 변경은 설치 뒤부터 다른 프로젝트에 적용된다. 실제로 검토 반복이 줄었는지는 다음 프로젝트들의 지표로만 확인할 수 있다(이번 프로젝트는 설치 전이라 효과 관측 대상이 아니다).
   - P018 자신의 팀 지표는 설치본(라벨 동작)으로 기록돼 tester·reviewer가 미사용 후보로 나온다(아래 지표).
@@ -47,20 +47,21 @@ owner가 직접 답한 결정과, owner의 P018 사전 위임(evidence/owner-del
 | owner 직접 | A-1·A-3 T01 TASK 3줄 R4 판본 복귀·사전 범위 재검토 생략 후 재개, PRE-REVIEW waiver(해시 b26df1ed 한정) | 2026-11-29 08:22–08:37 |
 | owner 직접 | P018 한정 사전 위임과 범위 추가(검토 소진 절차·Q1 비차단 판정·추가 검토 태스크당 2회 등, 푸시·배포·목적 변경·보안 검증 축소·새 비용은 owner) | 2026-11-29 08:41·08:42 |
 | owner 직접 | 정의 원칙: 요구사항은 "항상 ~이다", 아닌 경우는 설계로 없애거나 정의 때 질문 | msg_82f06a126335 |
-| owner 대기 | 보안 B1·B2 수용 또는 수정 | msg_f33708e18782 |
+| owner 직접 | 보안 B1·B2 문제 아님(설계된 사용법·억지 가정), 마감·병합 진행 | 2026-11-29, msg_62c19aa579e9, evidence/owner-decision-security.md |
 | 허브(위임) | T01: 실제 launch 증거 방식·공동 시도 1·2 관측 교체, 부분 클론 지연 가져오기 차단, `--no-replace-objects` 되돌림, 목록 버퍼 8MiB, 역할 탐색 순서 이동·경합 issue 발의, 사전 검토 재개 2회(위임 추가 검토) | PROJECT.md 결정 메모 2026-11-28 23:07 ~ 2026-11-29 10:46 |
 | 허브(위임) | T02: 조합 실행 전 거부·`agent-calls.ts` 정본 추가, tester 2회차 (A)(B)(C), tester 3회차 시험 1건 보강, 구현 후 R1·R2 문서 수정, 남은 blocking F5·F7·F8 수용 | 결정 메모 11:02 ~ 13:28 |
 | 허브(위임) | T03: "아닌 경우" 목록 처리, 판독 불변·질문만 변경 (A), pace-reviewer 정의 범위 포함, 공동 시도 R3 뒤 TASK 한 줄, tester 1회차 전이 효과 수용 | 결정 메모 13:21 ~ 14:11 |
-| 허브(위임) | 보안 B3 문서 수정 | 결정 메모 14:21 |
+| 허브(위임) | 보안 B3 문서 수정, 재확인 2회차 지적은 2단계 보고 지문 범위 보강만 | 결정 메모 14:21, msg_91ce23da0398 |
 
 ## 보안
 
 - 기계 검사: `pace project finish`가 선언된 보안 검사(`node scripts/secret-scan.ts`)를 실행한다(finish 결과로 확인).
 - 전체 diff 판단(새 맥락 pace-reviewer, 2026-11-29 14:17–14:19, [원문](evidence/security-review.md)): 1회차 fail — blocking 3.
-  - B1 실행 cwd와 대상 체크아웃 불일치(`src/agent/call-context.ts:31`, `src/cli.ts:1027`, `src/agent/verify-cli.ts:407`): main에서 범위 지정 호출하면 정의·원장은 worktree, 실행기 cwd는 main. T02 F5·F7과 같은 부류. **owner 결정 대기.**
-  - B2 미커밋 팀 정의 본문의 비밀 후보 검사 없이 호스트 전송(`src/agent/call-context.ts:90`, `src/agent/verify.ts:162`). **owner 결정 대기.**
+  - B1 실행 cwd와 대상 체크아웃 불일치(`src/agent/call-context.ts:31`, `src/cli.ts:1027`, `src/agent/verify-cli.ts:407`): main에서 범위 지정 호출하면 정의·원장은 worktree, 실행기 cwd는 main. **owner 직접 판단(2026-11-29): 설계된 사용법, 문제 아님(수용한 위험이 아님) — 수정 없음.** issue `호출-범위가-실행-위치와-대상을-정한다`에 판단을 덧붙였다.
+  - B2 미커밋 팀 정의 본문의 비밀 후보 검사 없이 호스트 전송(`src/agent/call-context.ts:90`, `src/agent/verify.ts:162`). **owner 직접 판단: 억지 가정, 문제 아님(수용한 위험이 아님) — 수정·후속 없음.** 원문 [owner-decision-security.md](evidence/owner-decision-security.md).
   - B3 tester 안내가 두 단계 모두 `--write`(T02가 넣은 문장): 허브 결정(msg_f33708e18782)으로 문서 수정 — 1단계는 항상 `--write` 없이, 2단계만 `--write`, 2단계 보고에 시작·끝 작업본 diff 해시(`tester.md`, `task-steps.md`). 코드 0.
-  - B1·B2는 "알려진 보안 위험을 안은 병합" 여부라 owner 결정 사항이다. 결정 전에는 보안 검사 재실행·finish를 하지 않는다.
+  - B3 수정분 재확인(2회차, 14:50:43–14:51:29, 같은 원문 파일): fail — blocking 1. 1단계 쓰기 권한은 해소됐고, 2단계 보고 지문(`git diff`)이 스테이징·미추적 변경을 놓친다는 지적. 허브 결정(msg_91ce23da0398, owner 위임 — owner가 직접 답한 것이 아님): 2단계 `--write`는 시험 실행에 필요한 의도된 권한이고 tester 정의가 이미 작업본 불변·변형은 임시 사본을 요구하므로, 증거 범위 보강만 반영했다 — 2단계 보고 지문을 시작·끝의 `git status --porcelain=v1 -uall` 결과와 `git diff HEAD | shasum -a 256`으로(`tester.md`, `task-steps.md`). 격리 사본 절차는 채택하지 않았고 재확인은 더 돌리지 않았다.
+  - 후속 후보(issue 없음): 2단계 쓰기 시험을 검토 대상과 같은 상태의 격리 사본에서 실행하는 절차.
 - 증거의 비밀 노출: 실제 호출·launch 증거에는 세션 원문 ID·요청 원문·응답 전문을 옮기지 않았다(각 증거 머리말). 원장 call_id·grant는 도구가 만든 기록 식별자다. finish가 프로젝트 폴더의 비밀 노출을 검사한다.
 
 ## 정본 반영
@@ -70,7 +71,7 @@ owner가 직접 답한 결정과, owner의 P018 사전 위임(evidence/owner-del
 | 브레인(`.pace/brain/`) | 반영 | `flow/작업-하네스-흐름.md`(자동 lead 없음 문장을 T01 채움 규칙으로 정정, 팀 구성원 호출 적용 절), `concept/검토-반복-실패-하네스.md`(위험 크기 사전 판정 절과 버린 길·전이 효과), `synthesis/프로젝트-지표-해석과-세션-기록-함정.md`(지문 호출만 참여·결산 원장 한계), `flow/저장소-팀-설계와-갱신-흐름.md`(주장 확인, 날짜만). `harness.ts`·`cli.ts`를 근거로 가진 다른 페이지는 lead·작업자 역할·call-agent 주장이 없음을 검색으로 확인하고 고치지 않았다 |
 | `src/project/harness.ts`, `test/project-harness.test.ts` | 반영(T01) | 역할 탐색·채움, `test/project-role.test.ts` 시험 |
 | `src/agent/verify*.ts`, `src/cli.ts`, `src/agent/call-context.ts`, `src/project/agent-calls.ts`, `src/project/team-metrics.ts`, 관련 test | 반영(T02) | 정의·등급 적용, 원장 지문, 참여 집계 |
-| `docs/AGENT-CALL.md`·`TEAM.md`·`TEAM-METRICS.md`·`WORK-PROCESS.md`, `skills/pace-project-dev/references/` | 반영(T02·마감 보안 B3) | 호출 안내를 "항상 소유 worktree를 실행 위치로"로 통일, tester 두 단계 호출(1단계 `--write` 없이·2단계만 `--write`와 시작·끝 diff 해시 — 보안 B3), 구현 후 reviewer `--call-agent` |
+| `docs/AGENT-CALL.md`·`TEAM.md`·`TEAM-METRICS.md`·`WORK-PROCESS.md`, `skills/pace-project-dev/references/` | 반영(T02·마감 보안 B3) | 호출 안내를 "항상 소유 worktree를 실행 위치로"로 통일, tester 두 단계 호출(1단계 `--write` 없이·2단계만 `--write`와 시작·끝 `git status`·`git diff HEAD` 지문 — 보안 B3), 구현 후 reviewer `--call-agent` |
 | `src/agent/structured-review.ts`, `src/agent/verify.ts`, `.pace/team/agents/pace-reviewer.md`(sync 생성물 포함), `test/agent-structured-review.test.ts`, `reviewer.md` | 반영(T03) | 사전 질문·impact 지시, 판독 불변. 정본 목록 밖으로 `test/agent-verify.test.ts`의 사전 지시 단언을 바꿨다 |
 
 ## 남은 일
@@ -86,7 +87,6 @@ owner가 직접 답한 결정과, owner의 P018 사전 위임(evidence/owner-del
 - T01: `--no-lazy-fetch` 미지원 Git에서는 자동 채움 없음(owner A-1). launch 당시 옵션 확인 종료 코드 미기록(R7 F1). 로컬 `git replace`는 계약 밖. 체크아웃 변환으로 lead가 64KiB를 넘으면 첫 start가 크기 오류로 멈춤(R7-b, 복구: 역할 칸 비우기 또는 lead 줄여 커밋). should_fix: lead 채운 PROJECT.md 64KiB 초과 시 start 거부(F7), 팀 목록 8MiB 초과 시 빈칸. 실제 launch 1회·구형 Git은 모사만·부분 클론 시험은 POSIX 전용.
 - T02: 구현 후 남은 blocking F5·F7(main 호출의 실행 cwd·상대 `--target`) · F8(호스트 기능 표와 팀 호출 우선순위)은 허브 수용·후속 issue. should_fix F3(effort 미지원 실행기 주입 시 예약 행 잔존)·F4(실행기 오류 출력에 정의 본문). tester 3회차 뒤 보강 시험은 PM 변형으로만 검출 확인. 마감·`stats --write`는 결산 체크아웃 원장만 읽어 main 호출이 빠질 수 있음. main native 호출은 원장 밖. effort `none` 의미 미판정.
 - T03: 위 전이 효과(tester 1회차 T-1, 허브 수용). 검토자가 스스로 낸 detection 지적은 여전히 blocking. should_fix F1(관리 경로 밖 `--kind task`에서 인계 문장 빠짐)·F2(예약된 review-hand 전환).
-- 보안 B1·B2: owner 결정 대기(위 보안 절).
 
 **후속 issue(프로젝트 메모리):** `호출-범위가-실행-위치와-대상을-정한다`(T02 F5·F7, 보안 B1과 같은 부류), `호스트-기능-표와-팀-구성원-호출-우선순위`(T02 F8), `project-new-번호-할당과-쓰기-경합`(T01, main에도 있는 기존 결함).
 
@@ -109,7 +109,7 @@ T01은 사전 검토 7회·tester 12회로 늘어졌다. 계약에 "아닌 경�
 
 [지표 집계](METRICS.md)
 
-리뷰 blocking 52·should_fix 13·tester fail 11은 대부분 T01(사전 7회·tester 12회)에서 나왔다. T02는 tester 3회·구현 후 3회, T03은 사전 4회·tester 1회·구현 후 1회로 줄었다. 팀 절의 tester·reviewer 미사용 후보는 실제 미사용이 아니다. P018 원장이 설치본(라벨 동작, 지문 없음)으로 기록된 결과다.
+리뷰 blocking 56·should_fix 13·tester fail 11은 대부분 T01(사전 7회·tester 12회)에서 나왔다(blocking 중 4건은 마감 보안 판단 검사 1·2회차). T02는 tester 3회·구현 후 3회, T03은 사전 4회·tester 1회·구현 후 1회로 줄었다. 팀 절의 tester·reviewer 미사용 후보는 실제 미사용이 아니다. P018 원장이 설치본(라벨 동작, 지문 없음)으로 기록된 결과다.
 
 ## 배포
 
