@@ -67,7 +67,7 @@ Tools block at one place: the door into main.
 
 - An independent review by another provider's AI happens once, at the door. The PM decides which findings to fix and records why. Security and data-loss findings must be handled. "Zero findings" is not a condition for passing.
 - The PM chooses how to bring main into the project (rebase first, merge when needed). Tools do not check the method.
-- The door is passed in the worktree, not on main. The project brings main in, then runs the full test once on that combined tree, in the worktree. If main moves again after that test, the project brings main in again and only mechanical checks run. Nothing is tested on main: main holds only what has passed, and other projects never wait on a test.
+- The door is passed in the worktree, not on main. The project brings main in, then runs the full test once on that combined tree, in the worktree. If main moves again after that test, the project brings main in again and only mechanical checks run. Nothing is tested on main after a merge: main holds only what has passed, and other projects never wait on a test. A small project done directly on main, without a worktree, runs its checks there and commits only after they pass.
 
 ### What goes to the owner
 
