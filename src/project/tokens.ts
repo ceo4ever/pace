@@ -1,10 +1,11 @@
 import { StringDecoder } from "node:string_decoder";
 import type { InputTrace } from "../core/input-snapshot.ts";
-import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync } from "node:fs";
+import { join, resolve, sep } from "node:path";
 import { homedir } from "node:os";
 import type { ProjectRef, Repo } from "./harness.ts";
 import { collectStats, formatStats } from "./metrics.ts";
+import { nativeCallId } from "./agent-calls.ts";
 import type { ProjectStats, TimeStats } from "./metrics.ts";
 
 export interface TokenUsage {
@@ -36,11 +37,27 @@ function* files(dir: string, suffix: string, depth = 8): Generator<string> {
     } catch { /* Inaccessible or concurrently removed history. */ }
   }
 }
+/**
+ * Opens a host history file only when the opened handle is the same single-link regular file the path names:
+ * a link swapped in after the directory walk, or a hard link to another file, is not read.
+ */
+function openPlain(file: string): number | undefined {
+  let fd: number | undefined;
+  try {
+    const before = lstatSync(file);
+    fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    const opened = fstatSync(fd);
+    if (before.isFile() && opened.isFile() && opened.nlink === 1 && opened.dev === before.dev && opened.ino === before.ino) return fd;
+  } catch { /* Missing or unreadable history. */ }
+  if (fd !== undefined) closeSync(fd);
+  return undefined;
+}
 /** Bounded line buffering; a malformed/oversized line cannot discard other sessions. */
 function* jsonLines(file: string): Generator<Record<string, any>> {
   let fd: number | undefined;
   try {
-    fd = openSync(file, "r");
+    fd = openPlain(file);
+    if (fd === undefined) return;
     const buffer = Buffer.alloc(64 * 1024); const decoder = new StringDecoder("utf8"); let pending = ""; let oversized = false;
     for (;;) {
       const size = readSync(fd, buffer); if (!size) break;
@@ -59,7 +76,7 @@ function* jsonLines(file: string): Generator<Record<string, any>> {
   } catch { /* Missing/unreadable history is not a harness failure. */ }
   finally { if (fd !== undefined) closeSync(fd); }
 }
-function homeRoots(home: string, env: NodeJS.ProcessEnv, prefix: string, setting: string): string[] {
+export function homeRoots(home: string, env: NodeJS.ProcessEnv, prefix: string, setting: string): string[] {
   const roots = children(home).filter((path) => new RegExp(`[/\\\\]\\.${prefix}(?:$|[_-])`).test(path));
   if (env[setting]) roots.push(env[setting]!);
   return [...new Set(roots.filter(plain).map(normalPath))];
@@ -88,6 +105,97 @@ function claudeSamples(roots: string[], cwd: string): Sample[] {
     }
   }
   return [...messages.values()];
+}
+export interface SubagentSegment { durationMs: number | null; input: number | null; output: number | null; finished: boolean; closed: boolean; }
+/** Whole-file read through the same identity check as the line reader. */
+function plainText(file: string): string | null {
+  const fd = openPlain(file);
+  if (fd === undefined) return null;
+  try { return readFileSync(fd, "utf8"); } catch { return null; } finally { closeSync(fd); }
+}
+function finishedMeta(file: string): boolean {
+  const fd = openPlain(file);
+  if (fd === undefined) return false;
+  try {
+    if (fstatSync(fd).size > 64 * 1024) return false;
+    return object(JSON.parse(readFileSync(fd, "utf8"))).finished === true;
+  } catch { return false; }
+  finally { closeSync(fd); }
+}
+/** Token fields stay unknown unless the host wrote a valid count; a missing field is not zero. */
+const known = (n: unknown): number | null => typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
+// Streaming repeats one message; it is known when any repeat carried the field.
+const larger = (a: number | null, b: number | null | undefined): number | null => b === undefined || b === null ? a : a === null ? b : Math.max(a, b);
+const total = (values: (number | null)[]): number | null => {
+  if (values.some((v) => v === null)) return null;
+  const sum = (values as number[]).reduce((a, v) => a + v, 0);
+  return Number.isSafeInteger(sum) ? sum : null;
+};
+/**
+ * Claude subagent transcripts (`projects/<cwd>/<session>/subagents/agent-<id>.jsonl`) split into the parent-prompt
+ * segments the host hook keys native call IDs by. Only timing and usage numbers leave this function; links are skipped.
+ */
+export function claudeSubagentSegments(roots: string[], cwds: string[]): Map<string, SubagentSegment> {
+  const names = new Set(cwds.map((cwd) => cwd.replace(/[^a-zA-Z0-9]/g, "-")));
+  // The folder name is lossy ('app.wt' and 'app-wt' share one); each line's own cwd decides which worktree it belongs to.
+  const places = cwds.map(normalPath);
+  const inside = (cwd: unknown) => typeof cwd === "string" && places.some((place) => { const path = normalPath(cwd); return path === place || path.startsWith(place + sep); });
+  const segments = new Map<string, SubagentSegment & { file: string; usage: Map<string, { input: number | null; output: number | null }> }>();
+  for (const root of roots) for (const project of children(join(root, "projects"))) {
+    if (!names.has(project.split(/[\/\\]/).at(-1)!)) continue;
+    for (const session of children(project)) {
+      try { if (!lstatSync(session).isDirectory()) continue; } catch { continue; }
+      for (const file of children(join(session, "subagents"))) {
+        if (!/[\/\\]agent-[A-Za-z0-9_-]{1,128}\.jsonl$/.test(file)) continue;
+        try { if (!lstatSync(file).isFile()) continue; } catch { continue; }
+        // One child runs in one worktree: the whole file counts only when some line names this worktree and none another.
+        let owned = false; let foreign = false;
+        for (const entry of jsonLines(file)) if (entry.cwd !== undefined) { if (inside(entry.cwd)) owned = true; else { foreign = true; break; } }
+        if (!owned || foreign) continue;
+        const finished = finishedMeta(file.replace(/\.jsonl$/, ".meta.json"));
+        let prompt: string | undefined; let row = 0;
+        // Host lines are not written in time order; a segment lasts from its earliest to its latest timestamp.
+        let run: { id: string; first: number; last: number } | undefined;
+        const flush = () => {
+          const segment = run && segments.get(run.id);
+          if (!segment || segment.file !== file || !Number.isFinite(run!.first)) return;
+          segment.durationMs = (segment.durationMs ?? 0) + run!.last - run!.first;
+        };
+        for (const entry of jsonLines(file)) {
+          row++;
+          if (typeof entry.promptId === "string") prompt = entry.promptId;
+          const id = nativeCallId("claude", entry.sessionId, entry.agentId, prompt);
+          if (!id) continue;
+          const ts = typeof entry.timestamp === "string" ? Date.parse(entry.timestamp) : NaN;
+          if (run?.id !== id) {
+            flush();
+            run = { id, first: NaN, last: NaN };
+            if (!segments.has(id)) segments.set(id, { durationMs: null, input: null, output: null, finished, closed: true, file, usage: new Map() });
+          }
+          // A copy of the same transcript under another config root is counted once.
+          if (segments.get(id)!.file !== file) continue;
+          if (Number.isFinite(ts)) {
+            run.first = Number.isFinite(run.first) ? Math.min(run.first, ts) : ts;
+            run.last = Number.isFinite(run.last) ? Math.max(run.last, ts) : ts;
+          }
+          const message = object(entry.message); const usage = object(message.usage);
+          if (entry.type !== "assistant" || !Object.keys(usage).length) continue;
+          // Streaming repeats one message ID with growing usage; keep the largest value once.
+          const key = typeof message.id === "string" ? message.id : `${file}:${row}`;
+          const usages = segments.get(id)!.usage; const previous = usages.get(key);
+          usages.set(key, { input: larger(known(usage.input_tokens), previous?.input), output: larger(known(usage.output_tokens), previous?.output) });
+        }
+        flush();
+        // The last segment of a running child can still grow; earlier segments ended when the next prompt arrived.
+        if (run && !finished && segments.get(run.id)!.file === file) segments.get(run.id)!.closed = false;
+      }
+    }
+  }
+  return new Map([...segments].map(([id, { usage, file: _file, ...segment }]) => {
+    const values = [...usage.values()];
+    const durationMs = segment.durationMs !== null && !Number.isSafeInteger(segment.durationMs) ? null : segment.durationMs;
+    return [id, values.length ? { ...segment, durationMs, input: total(values.map((v) => v.input)), output: total(values.map((v) => v.output)) } : { ...segment, durationMs }];
+  }));
 }
 function codexSessions(roots: string[], cwd: string): CodexSession[] {
   const sessions = new Map<string, Map<number, TokenUsage>>();
@@ -121,10 +229,12 @@ function geminiSamples(roots: string[], cwd: string): Sample[] {
     try {
       if (!plain(project) || !lstatSync(project).isDirectory()) continue;
       const rootFile = join(project, ".project_root");
-      if (!plain(rootFile) || !lstatSync(rootFile).isFile() || !matches(readFileSync(rootFile, "utf8").trim(), cwd)) continue;
+      if (!matches(plainText(rootFile)?.trim(), cwd)) continue;
       for (const file of files(join(project, "chats"), ".json")) {
         try {
-          const data = object(JSON.parse(readFileSync(file, "utf8")));
+          const text = plainText(file);
+          if (text === null) continue;
+          const data = object(JSON.parse(text));
           const session = typeof data.sessionId === "string" ? data.sessionId : file;
           for (const [i, value] of (Array.isArray(data.messages) ? data.messages : []).entries()) {
             const message = object(value); const usage = object(message.tokens); const ts = Date.parse(message.timestamp);

@@ -803,3 +803,17 @@ test("P018 T01 S-1: role discovery finishes before the project number is taken, 
   assert.match(f.created.stdout, /projects\/P002_/);
   assert.match(readFileSync(join(f.root, readdirSync(join(f.root, "projects")).filter((n) => n.startsWith("P002_")).map((n) => `projects/${n}/PROJECT.md`)[0]!), "utf8"), /^- 작업자 역할: pm /m);
 });
+test("project role: done writes the worker role's own call row once, from the CLI", () => {
+  const f = fixture();
+  assert.equal(f.run("project", "start", "P001", "--role", "builder", "--agent", "codex", "--no-launch").status, 0);
+  const run = (...args: string[]) => runPace(args, { cwd: f.worktree, home: f.home, env: f.env, timeout: 30000 });
+  const task = run("project", "task", "P001", "work"); assert.equal(task.status, 0, task.stderr);
+  const calls = join(projectPath(f.worktree), "../calls/log.jsonl");
+  const first = run("project", "done", "P001", "T01"); assert.equal(first.status, 0, first.stdout + first.stderr);
+  const rows = readFileSync(calls, "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(rows.map((row) => [row.agent, row.task, row.engine, row.route, row.status]), [["builder", "T01", "codex", "manual", "completed"]]);
+  assert.equal(typeof rows[0].duration_ms.value, "number");
+  const before = readFileSync(calls, "utf8");
+  assert.equal(run("project", "done", "P001", "T01").status, 0);
+  assert.equal(readFileSync(calls, "utf8"), before);
+});

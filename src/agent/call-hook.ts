@@ -1,9 +1,8 @@
-import { createHash } from "node:crypto";
 import { closeSync, lstatSync, mkdirSync, openSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import { parseArgs } from "node:util";
 import { parseFrontmatter } from "../core/frontmatter.ts";
-import { AgentCallError, callIdentifier, recordAgentCall, unknownCallValue, type AgentCall, type CallTarget, type CallValue } from "../project/agent-calls.ts";
+import { AgentCallError, callIdentifier, nativeCallId, recordAgentCall, unknownCallValue, type AgentCall, type CallTarget, type CallValue } from "../project/agent-calls.ts";
 import { regularBytes, strictJson, utf8 } from "../project/handoff-files.ts";
 import { normalizeLines, validTeamName, type TeamMember } from "../team/model.ts";
 import { commonGitDirectory } from "../team/resource-lock.ts";
@@ -14,13 +13,6 @@ import { automaticCallTarget } from "./call-context.ts";
 type JsonObject = Record<string, unknown>;
 const object = (value: unknown): JsonObject | undefined =>
   value !== null && typeof value === "object" && !Array.isArray(value) ? value as JsonObject : undefined;
-const validHostId = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_/-]{1,128}$/.test(value);
-
-function nativeCallId(host: "claude" | "codex", session: unknown, agent: unknown, prompt: unknown): string | null {
-  if (!validHostId(session) || !validHostId(agent) || (prompt !== undefined && !validHostId(prompt))) return null;
-  // A resumed child can retain its agent ID in a later turn.
-  return createHash("sha256").update(`pace-native-agent-call/v1\0${host}\0${session}\0${agent}\0${prompt ?? ""}`).digest("hex");
-}
 const textValue = (value: unknown, source: "host" | "requested"): CallValue<string> =>
   callIdentifier(value) ? { value, source } : unknownCallValue;
 const hostAmount = (value: unknown): CallValue<number> =>

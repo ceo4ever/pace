@@ -25,6 +25,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { fillTemplate, folderName, today, writeFileAtomic } from "../core/fsutil.ts";
 import { assertSafeGitPath, templatesDir } from "../core/paths.ts";
 import { projectMemoryDir, rebuildMemoryIndex } from "../memory/memory.ts";
+import { recordDoneCalls } from "./team-calls.ts";
 import { brainDir, brainUpdateCandidates, lintBrain, rebuildBrainIndex, searchBrain } from "./brain.ts";
 
 /**
@@ -2434,7 +2435,12 @@ export function checkTask(repo: Repo, id: string, taskId: string): Report {
 }
 export function doneTask(repo: Repo, id: string, taskId: string): Report {
   const result = observed(repo, id, "done", taskId, () => doneTaskRaw(repo, id, taskId));
-  if (result.ok) refreshDashboard(repo.root);
+  if (result.ok) {
+    // After the done event exists, so the lead row and `stats` share the same first-done time.
+    try { recordDoneCalls(repo, findProject(repo, id), taskId.toUpperCase()); }
+    catch { process.stderr.write("pace: 경고: 호출 행 기록 실패 (done은 계속)\n"); }
+    refreshDashboard(repo.root);
+  }
   return result;
 }
 export function finishProject(repo: Repo, id: string): Report {

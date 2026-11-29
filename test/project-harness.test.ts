@@ -3,7 +3,7 @@ import { renderDashboardEntry } from '../src/project/dashboard-layout.ts';
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { packageRoot, templatesDir } from "../src/core/paths.ts";
@@ -3146,4 +3146,198 @@ test('P017 T01 S-3: check와 done은 구현 후 reviewer 줄 형식 문제를 �
   assert.equal(check.status, 0, check.stdout + check.stderr);
   const done = runCli(home, wt, 'done', 'P001', 'T01');
   assert.equal(done.status, 0, done.stdout + done.stderr);
+});
+
+// T03 (P019): the worktree PM's own row at done and native rows filled from host subagent transcripts.
+async function teamCallFixture(role = true, engine = "claude") {
+  const { recordMetric } = await import("../src/project/metrics.ts");
+  const home = tempDir(); const root = tempDir(); const dir = join(root, "projects", "P001_261024_test");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "PROJECT.md"), "# P001\n- 상태: 진행\n| T01 | one | — | 완료 | |\n");
+  const at = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, n)).toISOString();
+  const repo = { root, mainRoot: root, base: "main", branch: "project/P001", inWorktree: true };
+  const ref = { id: "P001", dir: "P001_261024_test", name: "test", branch: repo.branch, worktree: root };
+  const roleRecord = { name: "pace-project-lead", source: "project" as const, definition: ".pace/team/agents/pace-project-lead.md", hash: "a".repeat(64), method: "prompt" as const, model: "claude-opus-5-5", effort: "high", settingsStatus: "arguments" as const, toolsPermissionApplied: false as const, runtimeObserved: false as const };
+  recordMetric(dir, { ts: at(0), project: "P001", cmd: "start", ok: true, msg: `start: ${engine} · launch launched`, ...(role ? { role: roleRecord } : {}) });
+  recordMetric(dir, { ts: at(10), project: "P001", cmd: "task", task: "T01", ok: true });
+  const done = (n: number) => recordMetric(dir, { ts: at(n), project: "P001", cmd: "done", task: "T01", ok: true });
+  const claude = join(home, ".claude_work", "projects", root.replace(/[^a-zA-Z0-9]/g, "-"));
+  return { home, root, dir, repo, ref, at, done, claude, calls: join(dir, "calls", "log.jsonl") };
+}
+const jsonLines = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
+
+test("done 호출 행: 역할로 시작한 프로젝트는 팀장 행 하나를 stats와 같은 시간·토큰으로 남기고 재실행해도 그대로다", async () => {
+  const { recordLeadCall } = await import("../src/project/team-calls.ts");
+  const { collectProjectStats } = await import("../src/project/tokens.ts");
+  const f = await teamCallFixture();
+  const usage = (id: string, n: number, input: number, output: number) => ({ cwd: f.root, timestamp: f.at(n), message: { id, usage: { input_tokens: input, output_tokens: output } } });
+  mkdirSync(f.claude, { recursive: true });
+  writeFileSync(join(f.claude, "main.jsonl"), jsonLines([usage("m1", 15, 3, 40), usage("m2", 25, 5, 60), usage("late", 35, 100, 100)]));
+  f.done(30);
+  const row = recordLeadCall(f.repo, f.ref, "T01", { home: f.home, env: {} })!;
+  const stats = collectProjectStats(f.repo, f.ref, { home: f.home, env: {} });
+  const claude = stats.taskTokens[0]!.tokens.find((t) => t.tool === "Claude Code")!;
+  assert.equal(claude.status, "recorded");
+  assert.deepEqual([row.agent, row.task, row.engine, row.route, row.status, row.at], ["pace-project-lead", "T01", "claude", "manual", "completed", f.at(10)]);
+  assert.deepEqual(row.duration_ms, { value: 20_000, source: "tool" });
+  assert.deepEqual([row.tokens.input.value, row.tokens.output.value, row.tokens.total.value], [claude.usage.input, claude.usage.output, null]);
+  assert.deepEqual([row.tokens.input.value, row.tokens.output.value], [8, 100]);
+  assert.equal(row.model.requested.value, "claude-opus-5-5");
+  assert.equal(row.definition, undefined, "정의 지문은 정의를 적재한 명령(start)만 적는다 — 팀장 참여는 역할 start 기록으로 센다");
+  const first = readFileSync(f.calls, "utf8");
+  f.done(40);
+  assert.equal(recordLeadCall(f.repo, f.ref, "T01", { home: f.home, env: {} }), null);
+  assert.equal(readFileSync(f.calls, "utf8"), first, "재실행은 같은 한 행을 그대로 둔다");
+  assert.equal(first.trim().split("\n").length, 1);
+});
+
+test("done 호출 행: 토큰 샘플이 없으면 미확인, 역할 시작이 없으면 행을 쓰지 않고, 실패는 경고뿐이다", async () => {
+  const { recordLeadCall, recordDoneCalls } = await import("../src/project/team-calls.ts");
+  const bare = await teamCallFixture();
+  bare.done(30);
+  const row = recordLeadCall(bare.repo, bare.ref, "T01", { home: bare.home, env: {} })!;
+  assert.deepEqual([row.duration_ms.value, row.tokens.input, row.tokens.output], [20_000, { value: null, source: "unknown" }, { value: null, source: "unknown" }]);
+  const codex = await teamCallFixture(true, "resume");
+  codex.done(30);
+  assert.equal(recordLeadCall(codex.repo, codex.ref, "T01", { home: codex.home, env: {} })!.engine, null);
+  const none = await teamCallFixture(false);
+  none.done(30);
+  assert.equal(recordLeadCall(none.repo, none.ref, "T01", { home: none.home, env: {} }), null);
+  assert.equal(existsSync(none.calls), false);
+  const broken = await teamCallFixture();
+  broken.done(30);
+  mkdirSync(dirname(broken.calls), { recursive: true });
+  writeFileSync(broken.calls, "{broken\n");
+  const write = process.stderr.write;
+  const warnings: string[] = [];
+  process.stderr.write = ((chunk: string) => { warnings.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  try { recordDoneCalls(broken.repo, broken.ref, "T01", { home: broken.home, env: {} }); }
+  finally { process.stderr.write = write; }
+  assert.match(warnings.join(""), /경고: 팀장 호출 행 기록 실패/);
+  assert.equal(readFileSync(broken.calls, "utf8"), "{broken\n");
+});
+
+test("done 호출 행: native 행의 빈 시간·토큰을 같은 ID의 끝난 하위 에이전트 구간으로 채우고 나머지는 그대로 둔다", async () => {
+  const { fillNativeCalls } = await import("../src/project/team-calls.ts");
+  const { nativeCallId } = await import("../src/project/agent-calls.ts");
+  const f = await teamCallFixture(false);
+  const unknown = { value: null, source: "unknown" };
+  const native = (agent: string, prompt: string, n: number, extra: Record<string, unknown> = {}) => ({
+    version: 1, id: nativeCallId("claude", "s1", agent, prompt), at: f.at(n), task: null, agent: "pace-implementer", engine: "claude", route: "native",
+    status: "unknown", reason: null, replacement_reason: null, ref: null, model: { requested: unknown, actual: unknown }, effort: { requested: unknown, actual: unknown },
+    duration_ms: unknown, tokens: { input: unknown, output: unknown, total: unknown }, ...extra });
+  const rows = [native("a1", "p1", 10), native("a1", "p2", 20), native("a9", "p1", 10), native("a2", "p1", 10),
+    native("a3", "p1", 10, { duration_ms: { value: 7, source: "host" } })];
+  mkdirSync(dirname(f.calls), { recursive: true });
+  writeFileSync(f.calls, jsonLines(rows));
+  const sub = join(f.claude, "s1", "subagents");
+  mkdirSync(sub, { recursive: true });
+  const line = (agent: string, n: number, extra: Record<string, unknown>) => ({ sessionId: "s1", agentId: agent, cwd: f.root, timestamp: f.at(n), ...extra });
+  const said = (agent: string, n: number, id: string, input: number, output: number) => line(agent, n, { type: "assistant", message: { id, content: "SECRET_TRANSCRIPT_TEXT", usage: { input_tokens: input, output_tokens: output } } });
+  writeFileSync(join(sub, "agent-a1.jsonl"), jsonLines([
+    line("a1", 10, { type: "user", promptId: "p1", message: { content: "SECRET_TRANSCRIPT_TEXT" } }),
+    said("a1", 12, "m1", 2, 10), said("a1", 12, "m1", 2, 30), said("a1", 15, "m2", 1, 5),
+    line("a1", 20, { type: "user", promptId: "p2" }), said("a1", 26, "m3", 4, 9)]));
+  writeFileSync(join(sub, "agent-a1.meta.json"), JSON.stringify({ agentType: "pace-implementer", finished: true }));
+  // A running child: its only (last) segment can still grow, so it is not filled.
+  writeFileSync(join(sub, "agent-a2.jsonl"), jsonLines([line("a2", 10, { type: "user", promptId: "p1" }), said("a2", 14, "n1", 1, 1)]));
+  writeFileSync(join(sub, "agent-a2.meta.json"), JSON.stringify({ finished: false }));
+  writeFileSync(join(sub, "agent-a3.jsonl"), jsonLines([line("a3", 10, { type: "user", promptId: "p1" }), said("a3", 13, "k1", 1, 2)]));
+  writeFileSync(join(sub, "agent-a3.meta.json"), JSON.stringify({ finished: true }));
+  // Links are never followed out of the config root, even when the target holds a matching transcript.
+  const outside = join(tempDir(), "agent-a9.jsonl");
+  writeFileSync(outside, jsonLines([line("a9", 10, { type: "user", promptId: "p1" }), said("a9", 19, "x1", 1, 1)]));
+  symlinkSync(outside, join(sub, "agent-a9.jsonl"));
+  const linkedSession = tempDir();
+  mkdirSync(join(linkedSession, "subagents"));
+  writeFileSync(join(linkedSession, "subagents", "agent-a9.jsonl"), readFileSync(outside));
+  writeFileSync(join(linkedSession, "subagents", "agent-a9.meta.json"), JSON.stringify({ finished: true }));
+  symlinkSync(linkedSession, join(f.claude, "s9"));
+  const result = fillNativeCalls(f.repo, f.ref, { home: f.home, env: {} });
+  assert.deepEqual([result.candidates, result.filled.length], [5, 3]);
+  const after = readFileSync(f.calls, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const byId = new Map(after.map((row) => [row.id, row]));
+  const p1 = byId.get(rows[0]!.id)!;
+  assert.deepEqual([p1.status, p1.duration_ms, p1.tokens.input, p1.tokens.output, p1.tokens.total, p1.at, p1.task],
+    ["unknown", { value: 5000, source: "tool" }, { value: 3, source: "tool" }, { value: 35, source: "tool" }, unknown, f.at(10), null], "상태는 훅만 정한다");
+  const p2 = byId.get(rows[1]!.id)!;
+  assert.deepEqual([p2.duration_ms.value, p2.tokens.input.value, p2.tokens.output.value], [6000, 4, 9]);
+  assert.deepEqual(byId.get(rows[2]!.id), rows[2], "기록을 찾지 못한 행은 그대로");
+  assert.deepEqual(byId.get(rows[3]!.id), rows[3], "끝나지 않은 마지막 구간은 채우지 않는다");
+  const p3 = byId.get(rows[4]!.id)!;
+  assert.deepEqual([p3.duration_ms, p3.tokens.output.value, p3.status], [{ value: 7, source: "host" }, 2, "unknown"], "이미 아는 값은 보존한다");
+  assert.doesNotMatch(readFileSync(f.calls, "utf8"), /SECRET_TRANSCRIPT_TEXT|"(?:s1|a1|p1)"/);
+  const again = readFileSync(f.calls, "utf8");
+  assert.deepEqual(fillNativeCalls(f.repo, f.ref, { home: f.home, env: {} }).filled.length, 0);
+  assert.equal(readFileSync(f.calls, "utf8"), again);
+});
+
+test("done 호출 행: 다른 worktree 줄·하드 링크·빠진 토큰·역전된 시각은 값을 만들지 않고, 뒤늦은 훅 값이 보강 값을 이긴다", async () => {
+  const { fillNativeCalls } = await import("../src/project/team-calls.ts");
+  const { nativeCallId, recordAgentCall } = await import("../src/project/agent-calls.ts");
+  const f = await teamCallFixture(false);
+  const unknown = { value: null, source: "unknown" };
+  const native = (agent: string) => ({
+    version: 1, id: nativeCallId("claude", "s1", agent, "p1"), at: f.at(10), task: null, agent: "pace-implementer", engine: "claude", route: "native",
+    status: "unknown", reason: null, replacement_reason: null, ref: null, model: { requested: unknown, actual: unknown }, effort: { requested: unknown, actual: unknown },
+    duration_ms: unknown, tokens: { input: unknown, output: unknown, total: unknown } });
+  const rows = ["b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8"].map(native);
+  mkdirSync(dirname(f.calls), { recursive: true });
+  writeFileSync(f.calls, jsonLines(rows));
+  const sub = join(f.claude, "s1", "subagents");
+  mkdirSync(sub, { recursive: true });
+  const child = (agent: string, lines: Record<string, unknown>[], cwd = f.root) => {
+    writeFileSync(join(sub, `agent-${agent}.jsonl`), jsonLines([{ type: "user", promptId: "p1", timestamp: f.at(10) }, ...lines]
+      .map((line) => ({ sessionId: "s1", agentId: agent, cwd, ...line }))));
+    writeFileSync(join(sub, `agent-${agent}.meta.json`), JSON.stringify({ finished: true }));
+  };
+  const said = (n: number, id: string, usage: Record<string, unknown>) => ({ type: "assistant", timestamp: f.at(n), message: { id, usage } });
+  // Another worktree whose path encodes to the same folder name ('app.wt' vs 'app-wt').
+  child("b1", [said(15, "m1", { input_tokens: 99, output_tokens: 31 })], f.root + "-wt");
+  // A hard link to a file elsewhere is not read.
+  const elsewhere = join(tempDir(), "agent.jsonl");
+  writeFileSync(elsewhere, jsonLines([{ sessionId: "s1", agentId: "b2", cwd: f.root, type: "user", promptId: "p1", timestamp: f.at(10) },
+    { sessionId: "s1", agentId: "b2", cwd: f.root, ...said(14, "h1", { input_tokens: 5, output_tokens: 5 }) }]));
+  linkSync(elsewhere, join(sub, "agent-b2.jsonl"));
+  writeFileSync(join(sub, "agent-b2.meta.json"), JSON.stringify({ finished: true }));
+  // A message without output_tokens leaves output unknown instead of zero; a partial streaming repeat keeps the known value.
+  child("b3", [said(12, "m3", { input_tokens: 2 }), said(13, "m4", { output_tokens: 4 }), said(14, "m4", { input_tokens: 1, output_tokens: 6 })]);
+  // Lines out of time order: the time is the earliest-to-latest span (10→16 s), never negative.
+  child("b4", [said(15, "m5", { input_tokens: 1, output_tokens: 2 }), said(12, "m5b", { input_tokens: 0, output_tokens: 0 }), said(16, "m5c", { input_tokens: 0, output_tokens: 0 })]);
+  child("b5", [said(16, "m6", { input_tokens: 3, output_tokens: 4 })]);
+  // No line names a worktree: the same encoded folder can belong to another one, so nothing is attributed.
+  writeFileSync(join(sub, "agent-b6.jsonl"), jsonLines([{ sessionId: "s1", agentId: "b6", type: "user", promptId: "p1", timestamp: f.at(10) },
+    { sessionId: "s1", agentId: "b6", ...said(13, "m7", { input_tokens: 7, output_tokens: 7 }) }]));
+  writeFileSync(join(sub, "agent-b6.meta.json"), JSON.stringify({ finished: true }));
+  // A timestamp that is not a string (here one that cannot even be converted) is skipped, not fatal for other rows.
+  child("b7", [{ ...said(11, "m8", { input_tokens: 1, output_tokens: 1 }), timestamp: { toString: 1 } }, said(18, "m9", { input_tokens: 2, output_tokens: 2 })]);
+  child("b8", [said(19, "m10", { input_tokens: 5, output_tokens: 5 })]);
+  // The hook lands between done's read and write: its value is already there when the transcript value arrives.
+  const hostFirst = { ...rows[7]!, status: "completed", duration_ms: { value: 100, source: "host" } };
+  const target = { root: f.root, directory: "projects/P001_261024_test", task: null };
+  recordAgentCall(target, hostFirst, { nativeObservation: true });
+  recordAgentCall(target, { ...rows[7]!, duration_ms: { value: 9000, source: "tool" } }, { nativeObservation: true });
+  const result = fillNativeCalls(f.repo, f.ref, { home: f.home, env: {} });
+  assert.deepEqual([result.candidates, result.failed], [8, 0]);
+  const byId = () => new Map(readFileSync(f.calls, "utf8").trim().split("\n").map((l) => JSON.parse(l)).map((row) => [row.id, row]));
+  const after = byId();
+  assert.deepEqual(after.get(rows[0]!.id), rows[0], "다른 worktree의 줄은 이 원장에 귀속하지 않는다");
+  assert.deepEqual(after.get(rows[1]!.id), rows[1], "하드 링크 전사는 읽지 않는다");
+  const b3 = after.get(rows[2]!.id)!;
+  assert.deepEqual([b3.duration_ms.value, b3.tokens.input.value, b3.tokens.output], [4000, 3, unknown]);
+  const b4 = after.get(rows[3]!.id)!;
+  assert.deepEqual([b4.duration_ms.value, b4.tokens.input.value, b4.tokens.output.value], [6000, 1, 2]);
+  assert.deepEqual([after.get(rows[4]!.id)!.duration_ms.value, after.get(rows[4]!.id)!.tokens.output.value], [6000, 4]);
+  assert.deepEqual(after.get(rows[5]!.id), rows[5], "cwd가 없는 기록 파일은 귀속하지 않는다");
+  const b7 = after.get(rows[6]!.id)!;
+  assert.deepEqual([b7.duration_ms.value, b7.tokens.input.value], [8000, 3]);
+  const b8 = after.get(rows[7]!.id)!;
+  assert.deepEqual([b8.status, b8.duration_ms, b8.tokens.output], ["completed", { value: 100, source: "host" }, { value: 5, source: "tool" }], "먼저 온 훅 값을 유지하고 빈 값만 채운다");
+  // The host hook arriving after done reports its own numbers and status; they replace the transcript values.
+  const hook = { ...rows[4]!, at: f.at(30), status: "interrupted", reason: "cancelled", model: { requested: unknown, actual: { value: "claude-opus-5-5", source: "host" } },
+    duration_ms: { value: 6100, source: "host" }, tokens: { input: { value: 1, source: "host" }, output: { value: 3, source: "host" }, total: { value: 4, source: "host" } } };
+  recordAgentCall(target, hook, { nativeObservation: true });
+  const merged = byId().get(rows[4]!.id)!;
+  assert.deepEqual([merged.status, merged.at, merged.duration_ms, merged.tokens.output, merged.tokens.total.value, merged.model.actual.value],
+    ["interrupted", f.at(10), { value: 6100, source: "host" }, { value: 3, source: "host" }, 4, "claude-opus-5-5"]);
 });

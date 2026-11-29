@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { writeFileAtomic } from "../core/fsutil.ts";
@@ -59,6 +60,13 @@ function oneOf<T extends string>(value: unknown, choices: readonly T[]): value i
 }
 const natural = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 export const callIdentifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,127}$/.test(value) && !hasSecret(value);
+const validHostId = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_/-]{1,128}$/.test(value);
+/** Native child call ID from host session, child agent and parent prompt IDs (hook, call-id and transcript fill share it). */
+export function nativeCallId(host: "claude" | "codex", session: unknown, agent: unknown, prompt: unknown): string | null {
+  if (!validHostId(session) || !validHostId(agent) || (prompt !== undefined && !validHostId(prompt))) return null;
+  // A resumed child can retain its agent ID in a later turn.
+  return createHash("sha256").update(`pace-native-agent-call/v1\0${host}\0${session}\0${agent}\0${prompt ?? ""}`).digest("hex");
+}
 const requestedSources = ["requested", "pm"] as const;
 const actualSources = ["pm", "tool", "host"] as const;
 
@@ -103,9 +111,13 @@ function equalOrMissing<T>(before: T | null, after: T | null): T | null {
   if (before !== null && after !== null && before !== after) throw new AgentCallError("같은 호출 ID에 상충하는 값 또는 참조");
   return before ?? after;
 }
-function mergeValue<T>(before: CallValue<T>, after: CallValue<T>): CallValue<T> {
+function mergeValue<T>(before: CallValue<T>, after: CallValue<T>, hostWins = false): CallValue<T> {
   if (before.value === null) return after;
   if (after.value === null) return before;
+  // A native row's time/usage filled from the host transcript gives way to what the host hook itself reports, in either
+  // order: the hook may land between done's read and write, and two checkouts may hold one value each.
+  if (hostWins && before.source === "tool" && after.source === "host") return after;
+  if (hostWins && before.source === "host" && after.source === "tool") return before;
   equalOrMissing(before.value, after.value);
   return sources.indexOf(before.source) >= sources.indexOf(after.source) ? before : after;
 }
@@ -116,6 +128,7 @@ function enrich(before: AgentCall, after: AgentCall): AgentCall {
   if (before.agent !== after.agent || before.route !== after.route || before.task !== after.task || before.at !== after.at) {
     throw new AgentCallError("같은 호출 ID의 구성원·경로·태스크·시작 시각이 다르다");
   }
+  const native = before.route === "native";
   const status = equalOrMissing(before.status === "unknown" ? null : before.status, after.status === "unknown" ? null : after.status) ?? "unknown";
   const claim = equalOrMissing(before.review_claim ?? null, after.review_claim ?? null);
   const definition = equalOrMissing(before.definition ?? null, after.definition ?? null);
@@ -123,8 +136,8 @@ function enrich(before: AgentCall, after: AgentCall): AgentCall {
     ...before, engine: equalOrMissing(before.engine, after.engine), status,
     reason: equalOrMissing(before.reason, after.reason), replacement_reason: equalOrMissing(before.replacement_reason, after.replacement_reason),
     model: mergeConfig(before.model, after.model), effort: mergeConfig(before.effort, after.effort),
-    duration_ms: mergeValue(before.duration_ms, after.duration_ms), ref: equalOrMissing(before.ref, after.ref),
-    tokens: { input: mergeValue(before.tokens.input, after.tokens.input), output: mergeValue(before.tokens.output, after.tokens.output), total: mergeValue(before.tokens.total, after.tokens.total) },
+    duration_ms: mergeValue(before.duration_ms, after.duration_ms, native), ref: equalOrMissing(before.ref, after.ref),
+    tokens: { input: mergeValue(before.tokens.input, after.tokens.input, native), output: mergeValue(before.tokens.output, after.tokens.output, native), total: mergeValue(before.tokens.total, after.tokens.total, native) },
     ...(claim ? { review_claim: claim } : {}),
     ...(definition ? { definition } : {}),
   });
