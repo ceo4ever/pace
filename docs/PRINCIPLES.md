@@ -96,6 +96,10 @@ The full test sits at the door because main is shared by other projects and by t
 
 The one independent review is the hub PM's step, not a tool block: the hub runs it before merging and records what it decided on each finding.
 
+### Working in parallel
+
+Independent work runs in parallel when that finishes sooner: tasks that touch different files, a tester and a reviewer on the same finished change, the hub's own work while a worktree PM is busy. The PM decides what to split and how. Two agents never edit the same file at once, and each task's commit holds only that task's files.
+
 ### Stopping endless loops
 
 Time and money cannot be undone, so they are outside "learn from mistakes". Each task has a cost limit, stated in a unit the project records already measure. No tool enforces it; the PM watches it. When a task reaches it, the PM stops, picks one of three, and records the choice: finish with the limits written down, cut the scope, or call the troubleshooter.
