@@ -25,3 +25,7 @@
 {"ts":"2026-11-30T05:57:33.769Z","p":"P024","t":"T02","type":"review","by":"agent","msg":"pace-reviewer post fail blocking 3 should_fix 2. main 직접 staged 삭제, 숨긴 인덱스와 검사 결속, 실패 시 초안·동시 로그 보존, 엄격한 마감 사건 판독, 호출 시험의 태스크 범위를 지적했다.","data":{"blocking":3,"should_fix":2,"tester":0,"reviewer":1,"pass":0,"fail":1}}
 {"ts":"2026-11-30T05:57:34.001Z","p":"P024","t":"T02","type":"review","by":"agent","msg":"pace-tester pass blocking 0 should_fix 0. 14e4e18의 임시 저장소와 PACE_HOME에서 선택 검사 35건 및 승인·보존·옛 자료 조회를 통과했다.","data":{"blocking":0,"should_fix":0,"tester":1,"reviewer":0,"pass":1,"fail":0}}
 {"ts":"2026-11-30T05:57:34.208Z","p":"P024","t":"T02","type":"decision","by":"agent","msg":"Q1과 Q6 경계를 유지한다. 마감 검사는 보이는 인덱스 사본으로 검증하고 병합 뒤 숨긴 추적 상태의 정리 여부는 그대로 둔다. 병합 완료 기록 실패는 동시 사건을 남기고 기존 마감 시도와 같은 방식으로 해당 성공 판정만 취소한다. 제거 필드를 검증하던 agent-calls 시험도 기존 보호를 유지하도록 T02 계약에 명시했다.","src":"자체 판단"}
+{"ts":"2026-11-30T05:58:51.081Z","p":"P024","t":"T02","type":"gate","by":"cli","msg":"check","ok":true,"data":{"check":1}}
+{"ts":"2026-11-30T05:58:51.290Z","p":"P024","t":"T02","type":"gate","by":"cli","msg":"done","ok":true,"data":{"done":1}}
+{"ts":"2026-11-30T05:58:51.290Z","p":"P024","t":"T02","type":"task_done","by":"cli","msg":"done","ok":true}
+{"ts":"2026-11-30T05:58:53.580Z","p":"P024","t":"T02","type":"note","by":"agent","msg":"검사·승인 후보 결속과 실패 보존을 합쳤다. 처음에는 Git 상태가 가리는 파일과 제가 쓰지 않은 실패 로그를 놓쳤다. 다음 문 변경에서는 인덱스 플래그와 실패 복원 권한을 같은 후보로 먼저 확인한다."}
