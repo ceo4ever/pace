@@ -89,20 +89,94 @@
   const taskLabel = (task) => task ?? "태스크 없음";
   const callStatus = (calls) => !calls ? "호출 원장 자료는 다음 갱신 때 표시됩니다" : calls.state === "unreadable" ? "호출 원장을 읽을 수 없음" : "기록 없음";
 
-  function timelinePeriod(kind, start, end, label, endText = clock(end)) {
+  const two = (value) => String(value).padStart(2, "0");
+  const cardClock = (ms, millis = false) => {
+    const at = new Date(ms);
+    if (!Number.isFinite(at.getTime())) return "표시 범위 밖";
+    const text = two(at.getMonth() + 1) + "-" + two(at.getDate()) + " " + two(at.getHours()) + ":" + two(at.getMinutes()) + ":" + two(at.getSeconds());
+    return millis ? text + "." + String(at.getMilliseconds()).padStart(3, "0") : text;
+  };
+  const cardDuration = (ms) => ms < 3_600_000 ? duration(ms)
+    : count.format(Math.floor(ms / 3_600_000)) + "시간 " + Math.floor(ms % 3_600_000 / 60_000) + "분 " + seconds.format((ms % 60_000) / 1000) + "초";
+  const timelineCards = new WeakMap();
+  const timelineCard = node("div", undefined, "pd-gantt-card");
+  // The same text is in the list under each chart, so the card is visual only.
+  timelineCard.setAttribute("aria-hidden", "true");
+  timelineCard.hidden = true;
+  document.body.append(timelineCard);
+  let cardOwner = null;
+  let cardPinned = false;
+  function cardRow(list, label, value) {
+    list.append(node("dt", label), node("dd", value));
+  }
+  function showTimelineCard(owner, pinned = false) {
+    const card = timelineCards.get(owner);
+    if (!card) return;
+    const list = node("dl");
+    if ("at" in card) cardRow(list, "시각", cardClock(card.at, true));
+    else {
+      cardRow(list, "시작", cardClock(card.start));
+      cardRow(list, "종료", card.finish === "end" ? cardClock(card.end)
+        : card.finish === "through" ? "답변 기록 없음(" + cardClock(card.end) + "까지)"
+          : "진행 중(기준 시각 " + cardClock(card.end) + ")");
+      cardRow(list, "걸린 시간", cardDuration(card.durationMs));
+    }
+    timelineCard.replaceChildren(node("strong", card.name), list);
+    cardPinned = pinned || (owner === cardOwner && cardPinned);
+    cardOwner = owner;
+    timelineCard.hidden = false;
+    const gap = 6, edge = 8;
+    const target = owner.getBoundingClientRect();
+    const { width, height } = timelineCard.getBoundingClientRect();
+    const viewWidth = document.documentElement.clientWidth, viewHeight = document.documentElement.clientHeight;
+    const left = Math.min(Math.max(edge, target.left + target.width / 2 - width / 2), viewWidth - width - edge);
+    let top = target.bottom + gap;
+    if (top + height > viewHeight - edge) top = target.top - height - gap;
+    timelineCard.style.left = Math.max(edge, left) + "px";
+    timelineCard.style.top = Math.max(edge, top) + "px";
+  }
+  function hideTimelineCard() {
+    timelineCard.hidden = true;
+    cardOwner = null;
+    cardPinned = false;
+  }
+  document.addEventListener("mouseover", (event) => {
+    if (timelineCards.has(event.target) && event.target !== cardOwner) showTimelineCard(event.target);
+  });
+  document.addEventListener("mouseout", (event) => {
+    if (event.target === cardOwner && !cardPinned && document.activeElement !== cardOwner) hideTimelineCard();
+  });
+  document.addEventListener("focusin", (event) => {
+    if (timelineCards.has(event.target)) showTimelineCard(event.target);
+  });
+  document.addEventListener("focusout", (event) => {
+    if (event.target === cardOwner && !cardPinned) hideTimelineCard();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (timelineCards.has(event.target)) showTimelineCard(event.target, true);
+    else if (cardOwner) hideTimelineCard();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && cardOwner) hideTimelineCard();
+  });
+  addEventListener("scroll", () => { if (cardOwner) hideTimelineCard(); }, { capture: true, passive: true });
+  addEventListener("resize", () => { if (cardOwner) hideTimelineCard(); });
+
+  // Card fields stay separate from `text`, which the readable list below the chart uses.
+  function timelinePeriod(kind, start, end, label, endText = clock(end), card = { name: label, finish: "end" }) {
     const durationMs = Math.max(0, end - start);
-    return { kind, start, end: start + durationMs, text: label + " · " + clock(start) + " → " + endText + " · " + duration(durationMs) };
+    return { kind, start, end: start + durationMs, text: label + " · " + clock(start) + " → " + endText + " · " + duration(durationMs), card: { ...card, start, end: start + durationMs, durationMs } };
   }
 
-  function timelineMarker({ kind, at, result }) {
+  function timelineMarker({ kind, at, result, task }) {
     const start = Date.parse(at);
-    return { kind, start, end: start, result, marker: true, text: markerNames[kind] + " " + (resultNames[result] ?? "결과 기록 없음") + " · " + pointDate.format(start) };
+    const name = markerNames[kind] + " · " + (resultNames[result] ?? "결과 기록 없음");
+    return { kind, start, end: start, result, marker: true, text: markerNames[kind] + " " + (resultNames[result] ?? "결과 기록 없음") + " · " + pointDate.format(start), card: { name: task ? task + " · " + name : name, at: start } };
   }
 
   function timelineTrack(items, percentage, markerGap) {
     const lanes = [];
     const chart = node("div", undefined, "pd-gantt-tracks");
-    chart.setAttribute("aria-hidden", "true");
     for (const item of items.toSorted((left, right) => left.start - right.start)) {
       const { start, end, kind, result, marker, text } = item;
       let lane = lanes.find((entry) => marker || entry.marker
@@ -118,7 +192,10 @@
       lane.marker = marker;
       const itemNode = node("span");
       itemNode.style.left = percentage(start);
-      itemNode.title = text;
+      itemNode.tabIndex = 0;
+      itemNode.setAttribute("role", "img");
+      itemNode.setAttribute("aria-label", text);
+      timelineCards.set(itemNode, item.card);
       if (marker) {
         itemNode.dataset.marker = kind;
         if (result) itemNode.dataset.result = result;
@@ -163,11 +240,12 @@
       const bars = periods.map((period) => {
         const end = Date.parse(period.end ?? period.through ?? generated);
         const endText = period.end ? clock(end) : period.through ? "답변 기록 없음 (" + clock(end) + "까지)" : "기록 중";
-        return timelinePeriod(period.state, Date.parse(period.start), end, periodNames[period.state], endText);
+        const finish = period.end ? "end" : period.through ? "through" : "open";
+        return timelinePeriod(period.state, Date.parse(period.start), end, periodNames[period.state], endText, { name: task.id + " · " + periodNames[period.state], finish });
       });
       return {
         label: task.name === task.id ? task.id : task.id + " " + task.name,
-        items: [...bars, ...markers.map(timelineMarker)],
+        items: [...bars, ...markers.map((marker) => timelineMarker({ ...marker, task: task.id }))],
         empty: task.timeline ? "시간 기록 없음" : "",
         note: reviewNote(markers, task.id),
       };
@@ -178,7 +256,8 @@
       items: agent.periods.map((period) => {
         const kind = period.reviewer ? "reviewer" : "call";
         const start = Date.parse(period.start);
-        return timelinePeriod(kind, start, start + period.durationMs, taskLabel(period.task) + " · " + periodNames[kind]);
+        const label = taskLabel(period.task) + " · " + periodNames[kind];
+        return timelinePeriod(kind, start, start + period.durationMs, label, undefined, { name: agent.name + " · " + label, finish: "end" });
       }),
       note: agent.totals.durationMs.unknown ? "시간 기록 없음 " + count.format(agent.totals.durationMs.unknown) + "건" : "",
       collapsible: true,
@@ -499,6 +578,7 @@
     data.projects.findLast((project) => project.state === "진행") ?? data.projects.at(-1);
   choice.value = initial.id;
   function update() {
+    hideTimelineCard();
     const selected = data.projects.find((project) => project.id === choice.value);
     try {
       renderProject(selected, data.generated);

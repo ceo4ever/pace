@@ -88,6 +88,25 @@
 .pd-gantt-track [data-marker="gate"], .pd-gantt-legend [data-marker="gate"]::before { border-radius: 0; background: var(--kit-slate-500); }
 .pd-gantt-track [data-result="pass"] { background: var(--kit-primary); }
 .pd-gantt-track [data-result="fail"] { background: var(--kit-error); }
+.pd-page .pd-gantt-track span:focus-visible { outline: var(--kit-medium) solid var(--kit-focus); outline-offset: var(--kit-thin); }
+.pd-gantt-card {
+  position: fixed;
+  z-index: 10;
+  max-width: min(320px, calc(100vw - 2 * var(--kit-space-8)));
+  padding: var(--kit-space-8) var(--kit-space-12);
+  border: var(--kit-thin) solid var(--kit-border);
+  border-radius: var(--kit-radius-md);
+  background: var(--kit-surface);
+  color: var(--kit-text);
+  font-size: var(--kit-size-xs);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.pd-gantt-card[hidden] { display: none; }
+.pd-gantt-card strong { display: block; margin-block-end: var(--kit-space-4); }
+.pd-gantt-card dl { display: grid; grid-template-columns: auto 1fr; gap: var(--kit-space-4) var(--kit-space-12); margin: 0; }
+.pd-gantt-card dt { color: var(--kit-muted); }
+.pd-gantt-card dd { margin: 0; }
 .pd-gantt-current { position: absolute; inset-block: 0; width: var(--kit-thin); transform: translateX(-100%); background: var(--kit-text); pointer-events: none; }
 .pd-gantt-agents { margin-block-start: var(--kit-space-8); }
 .pd-gantt-details { font-size: var(--kit-size-xs); font-variant-numeric: tabular-nums; }
