@@ -182,7 +182,7 @@ test("T05: merge CLI 안내는 실행자를 표시하고 잘못 명시한 값은
   const f = fixture();
   const help = f.run(["--help"]);
   assert.equal(help.status, 0, help.stderr);
-  assert.match(help.stdout, /pace project merge <P###> \[--yes --by coordinator\|user\]/);
+  assert.match(help.stdout, /pace project merge <P###> \[--yes --commit SHA --by coordinator\|user\]/);
   for (const actor of ["hub", "owner", ""]) {
     const result = f.run(["project", "merge", "P001", "--yes", `--by=${actor}`]);
     assert.notEqual(result.status, 0);
@@ -361,33 +361,16 @@ test("T03 S-4·S-5: verify 대체 2행, 참조·측정 일치, 기존 집계와 
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
-  let withCalls = stats();
+  const withCalls = stats();
   assert.equal(withCalls.team, undefined);
   assert.equal(withCalls.agentCalls.attempts, 2);
   assert.deepEqual(withCalls.agentCalls.groups[1].totalTokens, { known: 18, unknown: 0 });
   assert.deepEqual(withCalls.agentCalls.groups[1].outputTokens, { known: null, unknown: 1 });
-  const projectPath = join(f.project, "PROJECT.md");
-  const original = readFileSync(projectPath, "utf8");
-  writeFileSync(projectPath, original.replace("- 상태: 진행", "- 상태: 진행\n- 팀 측정: v1"));
-  writeFileSync(join(f.project, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period: {
-    start: null, end: new Date().toISOString(), unit: "representative-task", closed: false,
-  } }));
-  withCalls = stats();
-  assert.ok(withCalls.team);
   renameSync(f.file, f.file + ".saved");
   const without = stats();
   assert.equal(without.agentCalls, undefined);
   assert.deepEqual(without.eventCounts, withCalls.eventCounts);
   assert.deepEqual(without.reviewLedger, withCalls.reviewLedger);
-  without.team.snapshot.observed_at = withCalls.team.snapshot.observed_at;
-  // P018 T02: a completed call that loaded the member definition is participation; everything else stays independent.
-  const candidates = (team: { unusedRoleCandidates: { role: string }[] }) => team.unusedRoleCandidates.map(({ role }) => role);
-  assert.deepEqual(candidates(withCalls.team), ["pace-backlog-planner"]);
-  assert.deepEqual(candidates(without.team), ["pace-backlog-planner", "pace-reviewer"]);
-  // The remaining candidate keeps its full entry (coverage, reason), not just its name.
-  assert.deepEqual(withCalls.team.unusedRoleCandidates, without.team.unusedRoleCandidates.filter(({ role }: { role: string }) => role !== "pace-reviewer"));
-  without.team.unusedRoleCandidates = withCalls.team.unusedRoleCandidates;
-  assert.deepEqual(without.team, withCalls.team);
   renameSync(f.file + ".saved", f.file);
 });
 

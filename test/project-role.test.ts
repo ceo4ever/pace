@@ -39,8 +39,8 @@ test("project role RED: explicit member is accepted and no-launch carries the ro
   assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /builder/);
   assert.equal(existsSync(worktree), true);
   const dir = join(worktree, "projects", readdirSync(join(worktree, "projects")).find((s) => s.startsWith("P001_"))!);
-  assert.match(readFileSync(join(dir, "PROJECT.md"), "utf8"), /^- 팀 측정: v1$/m);
-  assert.equal(readFileSync(join(dir, "log.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)).find((e) => e.type === "start").data.teamMetricsVersion, 1);
+  assert.doesNotMatch(readFileSync(join(dir, "PROJECT.md"), "utf8"), /^- 팀 측정:/m);
+  assert.equal(readFileSync(join(dir, "log.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)).find((e) => e.type === "start").data?.teamMetricsVersion, undefined);
 });
 test("project role RED: missing member is rejected before worktree creation", () => {
   const { run, worktree } = fixture();
@@ -169,7 +169,7 @@ for (const [host, model, effort] of [
   assert.ok(value("--spec")?.startsWith(`먼저 ${xhighBuilderSource}를 읽고`));
   const stored = starts(f.worktree).at(-1)!;
   assert.equal(stored.role.definition, xhighBuilderSource);
-  assert.deepEqual(stored.data, { teamMetricsVersion: 1 });
+  assert.equal(stored.data?.teamMetricsVersion, undefined);
   assert.equal(stored.role.model, model);
   assert.equal(stored.role.effort, effort);
   const { readEvents } = await import("../src/project/event-log.ts");
@@ -178,7 +178,6 @@ for (const [host, model, effort] of [
   for (const read of [readEvents(dir), readTeamEvents(dir, "P001")!]) {
     const restored = read.find((event) => event.type === "start")!;
     assert.deepEqual(restored.role, stored.role);
-    assert.deepEqual(restored.data, { teamMetricsVersion: 1 });
     assert.equal(restored.role!.hash, createHash("sha256").update(definition.replaceAll("\r\n", "\n")).digest("hex"));
   }
   assert.equal(f.run("worker", "set", host, "tier.xhigh.model", "xhigh-override").status, 0);
@@ -206,7 +205,7 @@ test("project role: both start readers reject unknown definition paths including
   ]) {
     writeFileSync(path, JSON.stringify(bad) + "\n");
     assert.deepEqual(readEvents(dir), []);
-    assert.throws(() => readTeamEvents(dir, "P001"), /팀 사건 로그 손상/);
+    assert.throws(() => readTeamEvents(dir, "P001"), /사건 로그 손상/);
   }
 });
 
@@ -556,7 +555,7 @@ for (const [name, setup, extra] of blankCases) test(`P018 T01 S-2: ${name} leave
   assert.equal(start.ok, true); assert.equal(Object.hasOwn(start, "role"), false); assert.equal(start.data?.teamMetricsVersion, undefined);
 });
 
-test("P018 T01 S-3: a new-filled lead launches with its definition, tier settings and team measurement", fillsOnly, async () => {
+test("P018 T01 S-3: a new-filled lead launches with its definition, tier settings", fillsOnly, async () => {
   const f = leadRepo(withLead), orca = fakeOrca(f.home);
   assert.equal(f.created.status, 0, f.created.stderr);
   const r = runPace(["project", "start", "P001", "--agent", "claude"], { cwd: f.root, home: f.home, env: { ...f.env, ...orca.env }, timeout: 30000 });
@@ -570,11 +569,10 @@ test("P018 T01 S-3: a new-filled lead launches with its definition, tier setting
   assert.ok(first.includes(hash));
   assert.equal(value("--model"), "claude-opus-5-5"); assert.equal(value("--effort"), "high");
   const start = starts(f.worktree).at(-1)!;
-  assert.deepEqual(start.data, { teamMetricsVersion: 1 }); assert.equal(start.role.settingsStatus, "arguments"); assert.equal(start.role.hash, hash);
+  assert.equal(start.data?.teamMetricsVersion, undefined); assert.equal(start.role.settingsStatus, "arguments"); assert.equal(start.role.hash, hash);
   const { readEvents } = await import("../src/project/event-log.ts");
-  const { hasTeamContract } = await import("../src/project/team-contract.ts");
-  const path = projectPath(f.worktree);
-  assert.equal(hasTeamContract("P001", readFileSync(path, "utf8"), false, readEvents(join(path, ".."))), true);
+  const rows = readEvents(join(projectPath(f.worktree), ".."));
+  assert.equal(rows.findLast((event) => event.type === "start")?.role?.hash, hash);
 });
 
 test("P018 T01 S-4: an older blank PROJECT stays role-free even when a lead exists", () => {
@@ -598,9 +596,7 @@ test("P018 T01 S-4: a new-filled role with a non-role host is refused before any
   const startRows = events.filter((event) => event.type === "start");
   assert.equal(startRows.length, 1); assert.equal(startRows[0].ok, false);
   assert.equal(Object.hasOwn(startRows[0], "role"), false); assert.equal(startRows[0].data?.teamMetricsVersion, undefined);
-  const { readEvents } = await import("../src/project/event-log.ts");
-  const { hasTeamContract } = await import("../src/project/team-contract.ts");
-  assert.equal(hasTeamContract("P001", readFileSync(path, "utf8"), false, readEvents(join(path, ".."))), false);
+  assert.doesNotMatch(readFileSync(path, "utf8"), /^- 팀 측정:/m);
 });
 
 test("P018 T01 S-1: a small lead checked out with CRLF still fills and starts", fillsOnly, () => {

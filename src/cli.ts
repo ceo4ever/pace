@@ -171,7 +171,7 @@ const HELP = `pace — LLM CLI 세션에 올라오는 개인 비서 에이전트
   pace project check <P###> <T##>                TASK-CLOSE 검사 — 절차·형식은 알림, 경로 안전 거부는 실패 (worktree)
   pace project done <P###> <T##>                 상태 갱신 — check 알림에도 계속, 경로 안전·상태 갱신 실패 시 중단 (worktree, 커밋은 직접)
   pace project finish <P###>                     마감 하네스 → 병합 대기 (worktree에서만)
-  pace project merge <P###> [--yes --by coordinator|user] [--commit SHA] ff 병합·정리 (팀은 승인 SHA 필수, 기본 미리보기)
+  pace project merge <P###> [--yes --commit SHA --by coordinator|user] ff 병합·정리 (기본 미리보기, 실행은 승인 SHA 필수)
   pace project log <P###> [T##] --type <decision|change|review|question|answer|escalation|note> --msg <한 줄> [--to owner|coordinator] [--src 출처] [--ref 파일] [--request-id 식별자]
   pace project log <P###|BL번호> [T##] --type agent_call --call-file <JSON> [--json]
   pace project list                              프로젝트 상태·진행 태스크·worktree
@@ -789,7 +789,7 @@ function projectCommand(args: string[]): number {
         return report.ok ? 0 : 1;
       }
       case "merge": {
-        need(1, "pace project merge <P###> [--yes --by coordinator|user] [--commit SHA]");
+        need(1, "pace project merge <P###> [--yes --commit SHA --by coordinator|user]");
         const actor = values.by;
         if (actor !== undefined && actor !== "coordinator" && actor !== "user") {
           throw new UsageError("project merge --by는 coordinator 또는 user다");
@@ -800,9 +800,10 @@ function projectCommand(args: string[]): number {
         const r = repo();
         const plan = planMerge(r, positionals[0]!, values.yes);
         if (values.commit !== undefined && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(values.commit)) throw new UsageError("--commit은 미리보기의 전체 SHA다");
-        const command = `--yes${plan.teamTarget ? ` --commit ${plan.teamTarget}` : ""} --by coordinator`;
-        if (values.yes && plan.teamTarget && values.commit !== plan.teamTarget) throw new UsageError(`팀 병합은 승인한 SHA가 필요하다: 미리보기 확인 뒤 ${command}`);
-        if (values.commit !== undefined && values.commit !== plan.teamTarget) throw new UsageError("--commit은 팀 프로젝트 미리보기의 승인 SHA다: 현재 대상을 다시 확인한다");
+        const command = `--yes --commit ${plan.target} --by coordinator`;
+        if ((values.yes || values.commit !== undefined) && values.commit !== plan.target) {
+          throw new UsageError(`병합에는 미리보기에서 승인한 SHA가 필요하다. 다시 확인한 뒤 ${command}`);
+        }
         out(`${plan.ref.id} ${plan.ref.name} — 병합할 커밋 ${plan.commits.length}개\n${plan.commits.map((c) => `  ${c}`).join("\n")}${plan.summary ? `\n\n${plan.summary}` : ""}`);
         if (!values.yes) {
           out(`\n(미리보기 — pace-project-dev의 references/finish.md에 따라 허브가 병합 대상을 검토한다. 실행에는 --by가 필수다. 허브 실행은 ${command}. owner가 직접 실행하면 --by user를 쓴다. owner는 결과 보고를 읽고 푸시를 결정한다)`);

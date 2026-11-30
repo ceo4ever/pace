@@ -457,19 +457,13 @@
   function renderTokens(tokens) {
     const lines = [];
     if (tokens) {
-      for (const role of tokens.roles) {
-        for (const item of role.outputTokens) {
-          if (item.output === null) continue;
-          lines.push(role.name + " · " + item.tool + " " + count.format(item.output));
-        }
-      }
       for (const [name, rows] of [["작업자", tokens.tokens], ["코디네이터", tokens.coordinatorTokens]]) {
         for (const token of rows) if (token.status === "recorded") {
           lines.push(name + " · " + token.tool + " " + count.format(token.usage.output));
         }
       }
     }
-    const card = panel("역할·도구별 출력 토큰", lines, tokens ? "집계된 사용량 기록 없음" : "아직 집계 안 됨 — 수동 재생성 때 채움");
+    const card = panel("작업자·코디네이터 출력 토큰", lines, tokens ? "집계된 사용량 기록 없음" : "아직 집계 안 됨 — 수동 재생성 때 채움");
     if (tokens) {
       const time = node("time", "토큰 집계 " + timestamp(tokens.countedAt), "pd-caption");
       time.dateTime = tokens.countedAt;

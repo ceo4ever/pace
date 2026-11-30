@@ -8,7 +8,7 @@ import { recordAgentCall, unknownCallValue, type AgentCall } from "../src/projec
 import { recordEvent } from "../src/project/event-log.ts";
 import { findProject, openRepo, statsRepo } from "../src/project/harness.ts";
 import { collectDashboard } from "../src/project/metrics-report.ts";
-import { completeGateEvent } from "../src/project/team-metrics.ts";
+import { completeGateEvent } from "../src/project/event-log.ts";
 import { collectDashboardSuggestions } from "../src/project/dashboard-suggestions.ts";
 import { collectProjectDashboard } from "../src/project/project-dashboard.ts";
 import { loadTeamMember } from "../src/team/store.ts";
@@ -186,6 +186,7 @@ test("project dashboard CLI publishes outside Git, opens on demand, freezes toke
   const tokens = f.snapshot().projects[1]!.tokens;
   assert.equal(f.snapshot().projects[1]!.flow[1]?.name, "직접 편집");
   assert.equal(tokens?.tokens.find(({ tool }) => tool === "Codex")?.usage.output, 7);
+  assert.equal(Object.hasOwn(tokens!, "roles"), false);
   setTokens(19);
   f.addCall(call(4, 8, { duration_ms: { value: 2000, source: "pm" } }));
   f.event(8, "note", { msg: "자동 갱신 관측", by: "agent" });

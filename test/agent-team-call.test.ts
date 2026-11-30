@@ -22,7 +22,6 @@ const TIERS = {
 };
 const INPUT = "USER-LINE-1\nUSER-LINE-2\n";
 const PURPOSE = "synthetic fixture";
-const UNUSED = "참여/선언 기록 없음은 역할 미사용의 증명이 아니다";
 const COMMON = readFileSync(new URL("../templates/team/common.md", import.meta.url), "utf8").trim();
 const MEMBERS = [["pace-tester", "reviewer"], ["pace-reviewer", "reviewer"], ["pace-implementer", "maker"], ["pace-late", "maker"], ["pace-slow", "maker"], ["pace-early", "maker"]] as const;
 
@@ -363,15 +362,10 @@ test("P018 T02 S-3: 팀에 없는 이름·손상·금지 조합은 실행 전에
   assert.deepEqual([row.agent, row.definition, row.effort.requested.value, row.model.requested.value], ["codex", undefined, null, null]);
 });
 
-test("P018 T02 S-4: 정의 지문은 도구만 쓰고, 채택 프로젝트는 구간 안 지문 있는 완료 호출만 참여로 센다", POSIX, () => {
+test("P018 T02 S-4: 호출 원장은 도구가 남긴 정의 지문을 보존하고 손상을 보고한다", POSIX, () => {
   const f = fixture();
-  writeFileSync(join(f.cwd, ".pace", "team", "required-roles.json"), JSON.stringify({ version: 1, roles: [{ role: "pace-late", scope: "worktree", conditional: true }, { role: "pace-tester", scope: "hub", conditional: false }] }));
   const call = (name: string, ...extra: string[]) => f.run(["agent", "run", "--agent", "codex", "--mode", "p", ...extra, "--call-agent", name, ...scope], INPUT);
-  const pause = () => spawnSync(process.execPath, ["-e", "setTimeout(() => {}, 30)"]);
-  assert.equal(call("pace-early").status, 0, "구간 시작 전 호출");
-  pause();
-  const start = new Date().toISOString();
-  pause();
+  assert.equal(call("pace-early").status, 0);
   assert.equal(call("pace-tester").status, 0);
   f.cli("codex", "process.exitCode = 1;");
   assert.notEqual(call("pace-reviewer").status, 0);
@@ -403,35 +397,17 @@ test("P018 T02 S-4: 정의 지문은 도구만 쓰고, 채택 프로젝트는 �
   assert.equal(callFile(direct).status, 0);
   assert.equal(ledger(), before, "같은 값 반복은 보존");
 
-  pause();
-  const end = new Date().toISOString();
-  pause();
-  assert.equal(call("pace-late").status, 0, "구간 끝 뒤 호출");
-  const projectPath = join(f.project, "PROJECT.md");
-  writeFileSync(projectPath, readFileSync(projectPath, "utf8").replace("- 상태: 진행", "- 상태: 진행\n- 팀 측정: v1"));
-  writeFileSync(join(f.project, "TEAM-MEASUREMENT.json"), JSON.stringify({ version: 1, period: { start, end, unit: "representative-task", closed: false } }));
   const stats = () => {
     const r = f.run(["project", "stats", "P001", "--json"]);
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
-  const team = stats().team;
-  const unused = (...roles: string[]) => roles.map((role) => ({ role, coverage: "unconfirmed", reason: UNUSED }));
-  assert.deepEqual(team.unusedRoleCandidates, unused("pace-early", "pace-implementer", "pace-reviewer", "pace-slow"));
-  assert.deepEqual(team.requiredRoleNonParticipation, [{ role: "pace-late", status: "unconfirmed", refs: [] }]);
-
-  // A damaged ledger is reported like the stats call section, never fatal; it counts exactly as no ledger at all.
+  assert.equal(stats().agentCalls.attempts, 5);
   renameSync(f.file, f.file + ".saved");
-  const control = stats().team;
+  assert.equal(stats().agentCalls, undefined);
   renameSync(f.file + ".saved", f.file);
   writeFileSync(f.file, ledger() + "{broken\n");
-  const damaged = stats();
-  assert.equal(damaged.agentCalls.state, "unreadable");
-  assert.ok(damaged.team.warnings.includes("호출 원장 판독 실패: 정의를 적재한 호출을 참여로 세지 않는다"));
-  assert.deepEqual(damaged.team.unusedRoleCandidates, control.unusedRoleCandidates);
-  assert.deepEqual(damaged.team.requiredRoleNonParticipation, control.requiredRoleNonParticipation);
-  assert.deepEqual(control.unusedRoleCandidates, unused("pace-early", "pace-implementer", "pace-reviewer", "pace-slow"));
-  assert.deepEqual(control.requiredRoleNonParticipation.map(({ role }: { role: string }) => role), ["pace-late", "pace-tester"]);
+  assert.deepEqual(stats().agentCalls, { state: "unreadable" });
 });
 
 test("P018 T02 S-5: 정의는 호출이 귀속되는 체크아웃에서 읽고 그 원장에만 남긴다", POSIX, () => {
@@ -476,7 +452,7 @@ test("P018 T02 S-5: 정의는 호출이 귀속되는 체크아웃에서 읽고 �
   assert.deepEqual(ledgers(), [1, 5, 1, 1]);
 });
 
-test("P018 T02 S-6: 팀 지표는 stats 호출 절과 같은 병합 원장을 쓰고 결산은 결산 체크아웃 원장만 쓴다", POSIX, () => {
+test("P018 T02 S-6: stats는 두 체크아웃 원장을 중복 제거해 읽고 결산은 결산 체크아웃에 한정한다", POSIX, () => {
   const f = fixture({ linked: true });
   const linkedProject = join(f.tree, "projects", "P001_260101_fixture");
   const projectPath = join(linkedProject, "PROJECT.md");
@@ -492,28 +468,25 @@ test("P018 T02 S-6: 팀 지표는 stats 호출 절과 같은 병합 원장을 �
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
-  const roles = (team: { unusedRoleCandidates: { role: string }[] }) => team.unusedRoleCandidates.map(({ role }) => role);
   const live = stats();
   assert.equal(live.agentCalls.attempts, 1);
-  assert.equal(roles(live.team).includes("pace-reviewer"), false, "조회 화면은 main 원장의 참여를 센다");
+  assert.equal(live.agentCalls.groups[0].agent, "pace-reviewer");
+  assert.equal(live.team, undefined);
   // Closing metrics keep the closing checkout's ledger only.
   writeFileSync(join(linkedProject, "PROJECT-CLOSE.md"), "# P001 fixture — 마감\n\n## 지표\n\n[지표](METRICS.md)\n");
   const written = f.run(["project", "stats", "P001", "--write"]);
   assert.equal(written.status, 0, written.stderr || written.stdout);
-  assert.match(readFileSync(join(linkedProject, "METRICS.md"), "utf8"), /- 미사용 검토 후보 pace-reviewer:/);
+  assert.doesNotMatch(readFileSync(join(linkedProject, "METRICS.md"), "utf8"), /## 에이전트 호출 기록/);
 
-  // The same ID on both sides is one attempt and one participation; the worktree copy lacks the fingerprint (compatible).
+  // The same ID on both sides is one attempt; the worktree copy lacks the fingerprint (compatible).
   const unsigned = JSON.parse(readFileSync(f.file, "utf8").trimEnd());
   delete unsigned.definition;
   mkdirSync(join(linkedProject, "calls"), { recursive: true });
   writeFileSync(join(linkedProject, "calls", "log.jsonl"), JSON.stringify(unsigned) + "\n");
   const merged = stats();
   assert.equal(merged.agentCalls.attempts, 1);
-  assert.equal(roles(merged.team).includes("pace-reviewer"), false);
-  // A conflicting fingerprint for the same ID: the call view is unreadable and no ledger participation is counted.
+  // A conflicting fingerprint for the same ID: the call view is unreadable.
   writeFileSync(join(linkedProject, "calls", "log.jsonl"), JSON.stringify({ ...unsigned, definition: "0".repeat(64) }) + "\n");
   const conflict = stats();
   assert.equal(conflict.agentCalls.state, "unreadable");
-  assert.ok(conflict.team.warnings.includes("호출 원장 판독 실패: 정의를 적재한 호출을 참여로 세지 않는다"));
-  assert.equal(roles(conflict.team).includes("pace-reviewer"), true);
 });

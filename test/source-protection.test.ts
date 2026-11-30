@@ -111,5 +111,8 @@ test("project log --request-id source CLI는 요청을 연결하고 잘못된 �
   }
   const stats = f.run("project", "stats", "P001", "--json"); assert.equal(stats.status, 0, stats.stderr); const data = JSON.parse(stats.stdout);
   assert.equal(data.eventCounts.questions, 1); assert.equal(data.eventCounts.answers, 1);
-  assert.equal(data.team.requests.linked, 1); assert.equal(data.team.requests.unconfirmed, 1); assert.equal(data.team.requests.ownerReply, 0);
+  assert.equal(data.team, undefined);
+  assert.deepEqual(rows.slice(-2).map(({ type, by, to }) => [type, by, to ?? null]), [
+    ["question", "agent", "coordinator"], ["answer", "coordinator", null],
+  ]);
 });

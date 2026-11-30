@@ -2,9 +2,8 @@ import { lstatSync, readFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { safeTeamPath } from "../team/store.ts";
-import type { ProjectEvent } from "./event-log.ts";
+import { completeGateEvent, type ProjectEvent } from "./event-log.ts";
 import { collectRequestEvents, opensRequest, unlinkedRequestEvent } from "./request-events.ts";
-import { completeGateEvent } from "./team-metrics.ts";
 
 type Evidence = { file: string; href: string; at?: string };
 export interface DashboardSuggestion {
@@ -24,7 +23,7 @@ export function dashboardOpenRequests(events: ProjectEvent[], generated: string,
   if (closed(state)) return [];
   const limit = Date.parse(generated);
   const inside = (at: string) => Date.parse(at) <= limit;
-  // A recorded answer is enough for the local view. The team metrics separately prove receipt coverage.
+  // The local view closes a request when an answer is recorded.
   const { items } = collectRequestEvents(events, inside, () => true);
   return items.flatMap((request) => {
     if (request.rootAt === null || request.scopeConflict || request.attributionUnconfirmed || request.ownerAnswered || request.coordinatorAnswered) return [];

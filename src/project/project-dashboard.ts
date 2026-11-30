@@ -26,7 +26,6 @@ type Metrics = Pick<Dashboard, "project" | "tasks" | "eventCounts" | "reviews" |
 };
 type TokenSnapshot = Pick<Dashboard, "tokens" | "coordinatorTokens" | "taskTokens"> & {
   countedAt: string;
-  roles: NonNullable<Dashboard["team"]>["roles"];
 };
 
 interface TaskPeriod { state: "running" | "question"; start: string; end: string | null; through?: string }
@@ -186,7 +185,6 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
       tokens: stats.tokens,
       coordinatorTokens: stats.coordinatorTokens,
       taskTokens: stats.taskTokens,
-      roles: stats.team?.roles ?? [],
     } : null;
     const pending = dashboardOpenRequests(events, generated, state);
     const pendingTasks = new Set(pending.flatMap(({ task }) => task ? [task] : []));
@@ -298,7 +296,13 @@ export function publishProjectDashboard(repo: Repo, recount: boolean): string {
     for (const project of snapshot.projects) {
       const before = oldTokens.get(project.id);
       const after = newTokens.get(project.id);
-      project.tokens = after && (!before || after.countedAt >= before.countedAt) ? after : before ?? null;
+      const latest = after && (!before || after.countedAt >= before.countedAt) ? after : before;
+      project.tokens = latest ? {
+        countedAt: latest.countedAt,
+        tokens: latest.tokens,
+        coordinatorTokens: latest.coordinatorTokens,
+        taskTokens: latest.taskTokens,
+      } : null;
     }
     const json = JSON.stringify(snapshot).replaceAll("<", "\\u003c").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
     if (currentLoader !== assetLink) writeFileAtomic(loader, assetLink);

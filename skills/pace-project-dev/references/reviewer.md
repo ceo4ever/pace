@@ -4,14 +4,4 @@
 
 ## 반복 실패: 진단과 사용자 결정
 
-`REVIEW-LOG.jsonl`에는 호출·판정과 재검토 근거가 이어진다. `verify`는 판정에 사용한 직전 지적과 변경 범위를 요청문에 표시한다. `escalation`·`followup`과 종료 16 등은 도구의 상태다. 입력과 상태의 뜻은 [호출 문서](../../../docs/AGENT-CALL.md#독립-검토)에 있다. 후속 검토와 실제 조치의 결정은 PM이 맡는다. [결정 주체](decision-rights.md#a-결정-주체)
-
-## 사전 검토 기록 v1
-
-`pace agent review-pre`는 원장과 원문에서 `PRE-REVIEW.json`을 생성한다. 옛 사전 기록의 해시는 아래 코드를 `node -e '<코드>' TASK.md`로 실행해 대조할 수 있다.
-
-```js
-const fs = require('node:fs'), crypto = require('node:crypto');
-const task = fs.readFileSync(process.argv[1], 'utf8');
-console.log(crypto.createHash('sha256').update(task.replace(/\r\n/g, '\n').replace(/^- 상태: .+$/m, '- 상태:')).digest('hex'));
-```
+`REVIEW-LOG.jsonl`에는 호출·판정과 재검토 근거가 이어진다. 같은 부류의 지적이 다시 나오면 건별 수정을 멈추고 PM이 원인과 대응을 결정한다. 기술 장애를 허브에 올릴 때는 실행 위치·명령·결과·대상 버전을 넘긴다. 필요한 조치의 판단과 owner 승인 확인은 [결정 주체](decision-rights.md#a-결정-주체)를 따른다.

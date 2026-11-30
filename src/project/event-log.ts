@@ -1,10 +1,10 @@
 import { validStartRole, type StartRoleRecord } from "./role-record.ts";
 import { inputHash, InputSnapshotError, type InputTrace } from "../core/input-snapshot.ts";
-import { appendFileSync, constants, openSync, closeSync, fstatSync, lstatSync, readFileSync, existsSync } from "node:fs";
+import { appendFileSync, constants, openSync, closeSync, fstatSync, lstatSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { writeFileAtomic } from "../core/fsutil.ts";
 import { hasSecret } from "./secrets.ts";
-import { hasTeamContract } from "./team-contract.ts";
+import { gateFailureReasons } from "./metrics.ts";
 export const LOG_TYPES = ["start", "approval", "task_start", "gate", "task_done", "finish", "merge", "decision", "change", "review", "question", "answer", "escalation", "note"] as const;
 export type LogType = typeof LOG_TYPES[number];
 export type LogActor = "cli" | "agent" | "coordinator" | "user";
@@ -21,7 +21,6 @@ function validText(text: unknown, limit: number): text is string {
   return typeof text === "string" && text.trim().length > 0 && text.length <= limit && !/[\r\n\x00-\x1f\x7f]/.test(text) && !hasSecret(text);
 }
 export function validateEvent(event: ProjectEvent): void {
-  if (event.data?.teamMetricsVersion !== undefined && (event.type !== "start" || !event.role || event.data.teamMetricsVersion !== 1)) throw new ProjectLogError("팀 측정 버전은 역할 start의1만 허용한다");
   if (event.requestId !== undefined && (!["question", "escalation", "answer"].includes(event.type) || !/^[a-z][a-z0-9_-]{0,95}$/.test(event.requestId))) throw new ProjectLogError("requestId는 question·escalation·answer의 짧은 식별자여야 한다");
   if (event.role !== undefined && (event.type !== "start" || !validStartRole(event.role))) throw new ProjectLogError("역할 기록은 start의 유효한 전달 설정이어야 한다");
   if (event.to !== undefined && (!["question", "escalation"].includes(event.type) || !["owner", "coordinator"].includes(event.to))) throw new ProjectLogError("수신자는 question·escalation의 owner|coordinator만 허용한다");
@@ -117,29 +116,41 @@ export function memoDateTime(at: Date): string {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 const MANUAL_TYPES = new Set(["decision", "change", "review", "question", "answer", "escalation", "note"]);
-export function reviewMessageData(msg: string, strict = true): Record<string, number> {
-    const normalized = msg.replace(/([/,.!?;:，。！；：])(?=(?:blocking|should_fix)\b)/g, "$1 ");
-    const count = (grade: string) => {
-      if (!strict) {
-        const match = new RegExp(`\\b${grade}\\s*[:：]?\\s*(\\d+)`).exec(msg);
-        if (!match) throw new ProjectLogError("review 메시지에 blocking·should_fix 수를 적는다");
-        return Number(match[1]);
-      }
-      const mentions = [...msg.matchAll(new RegExp(`\\b${grade}\\b`, "g"))];
-      const matches = [...normalized.matchAll(new RegExp(`\\b${grade}\\b\\s*[:：]?\\s*(\\S+)`, "g"))];
-      const countText = matches[0]?.[1]?.replace(/[/,.!?;:，。！；：]+$/u, "");
-      if (mentions.length !== 1 || matches.length !== 1 || !countText || !/^\d+$/.test(countText) || !Number.isSafeInteger(Number(countText))) throw new ProjectLogError("review 메시지에 blocking·should_fix의 음이 아닌 정수를 정확히 한 번 적는다");
-      return Number(countText);
-    };
-    const data = { blocking: count("blocking"), should_fix: count("should_fix"), tester: /\btester\b/.test(msg) ? 1 : 0, reviewer: /\breviewer\b/.test(msg) ? 1 : 0, pass: /\bpass\b/.test(msg) ? 1 : 0, fail: /\bfail\b/.test(msg) ? 1 : 0 };
-    if ((!data.tester && !data.reviewer) || (data.pass ?? 0) + (data.fail ?? 0) !== 1) throw new ProjectLogError("review 메시지에 tester/reviewer와 pass/fail 판정을 적는다");
-    if (strict && (data.tester + data.reviewer !== 1 || data.pass === 1 && data.blocking !== 0)) throw new ProjectLogError("팀 리뷰 역할은 하나이며 pass는 blocking 0이어야 한다");
-    return data;
+export function reviewMessageData(msg: string): Record<string, number> {
+  const normalized = msg.replace(/([/,.!?;:，。！；：])(?=(?:blocking|should_fix)\b)/g, "$1 ");
+  const count = (grade: string) => {
+    const mentions = [...msg.matchAll(new RegExp(`\\b${grade}\\b`, "g"))];
+    const matches = [...normalized.matchAll(new RegExp(`\\b${grade}\\b\\s*[:：]?\\s*(\\S+)`, "g"))];
+    const countText = matches[0]?.[1]?.replace(/[/,.!?;:，。！；：]+$/u, "");
+    if (mentions.length !== 1 || matches.length !== 1 || !countText || !/^\d+$/.test(countText) || !Number.isSafeInteger(Number(countText))) throw new ProjectLogError("review 메시지에 blocking·should_fix의 음이 아닌 정수를 정확히 한 번 적는다");
+    return Number(countText);
+  };
+  const data = { blocking: count("blocking"), should_fix: count("should_fix"), tester: /\btester\b/.test(msg) ? 1 : 0, reviewer: /\breviewer\b/.test(msg) ? 1 : 0, pass: /\bpass\b/.test(msg) ? 1 : 0, fail: /\bfail\b/.test(msg) ? 1 : 0 };
+  if ((!data.tester && !data.reviewer) || data.pass + data.fail !== 1) throw new ProjectLogError("review 메시지에 tester/reviewer와 pass/fail 판정을 적는다");
+  if (data.tester + data.reviewer !== 1 || data.pass === 1 && data.blocking !== 0) throw new ProjectLogError("리뷰 역할은 하나이며 pass는 blocking 0이어야 한다");
+  return data;
 }
 export function completeReviewEvent(event: ProjectEvent): boolean {
   if (event.type !== "review") return false;
   try { return Object.entries(reviewMessageData(event.msg)).every(([key, value]) => event.data?.[key] === value); }
   catch { return false; }
+}
+export function completeGateEvent(event: ProjectEvent): boolean {
+  if (event.type !== "gate" || !event.data) return false;
+  const data = event.data;
+  const cmd = ["check", "done", "finish"].find((key) => data[key] === 1);
+  if (!cmd) return false;
+  const categories = Object.keys(data).filter((key) => key.startsWith("notice_"));
+  const knownCategories = gateFailureReasons.map((reason) => `notice_${reason}`);
+  const allowed = [cmd, "notices", ...knownCategories];
+  if (cmd === "finish" && event.ok === true && data.candidate_checked === 1) allowed.push("candidate_checked");
+  if (Object.keys(data).some((key) => !allowed.includes(key))) return false;
+  if (categories.length || data.notices !== undefined) {
+    const count = categories.reduce((sum, key) => sum + data[key]!, 0);
+    if (!Number.isSafeInteger(count) || count === 0 || count !== data.notices) return false;
+  }
+  if (event.ok === true) return event.msg === cmd;
+  return event.ok === false && gateFailureReasons.some((reason) => event.msg === `${cmd}: ${reason}`);
 }
 export function agentEvent(dir: string, input: { p: string; t?: string; type: string; msg: string; src?: string; ref?: string; by?: string; to?: string; requestId?: string }): { recorded: boolean; duplicate: boolean } {
   if (!MANUAL_TYPES.has(input.type)) throw new ProjectLogError("수동 사건 종류: decision|change|review|question|answer|escalation|note");
@@ -148,8 +159,7 @@ export function agentEvent(dir: string, input: { p: string; t?: string; type: st
   validateEvent(event); assertDir(dir);
   const contract = readContract(dir);
   if (event.type === "review") {
-    const adopted = hasTeamContract(input.p, contract, existsSync(join(dir, "TEAM-MEASUREMENT.json")), readEvents(dir));
-    event.data = reviewMessageData(event.msg, adopted);
+    event.data = reviewMessageData(event.msg);
     validateEvent(event);
   }
   if (event.t) {

@@ -1,9 +1,7 @@
 import { assertComparisonDestination, refreshMetricsIndex } from "./metrics-index.ts";
 import { inputHash, InputSnapshot, InputSnapshotError, type InputTrace } from "../core/input-snapshot.ts";
 import { formatMetricsDocument, formatReviewSources } from "./metrics-document.ts";
-import { completeReviewEvent, readEvents } from "./event-log.ts";
-import { collectTeamMetrics, completeGateEvent, type TeamMetrics } from "./team-metrics.ts";
-import { formatTeamMetrics } from "./team-metrics-document.ts";
+import { completeGateEvent, completeReviewEvent, readEvents } from "./event-log.ts";
 import { constants, openSync, closeSync, fstatSync, existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../core/fsutil.ts";
@@ -22,13 +20,13 @@ export const reviewFindingMetrics = [["blocking", "blocking"], ["should_fix", "s
 export interface Dashboard extends FullStats {
   reviews: ReviewCounts[]; improvements: Improvement[]; reviewLedger: ReviewLedgerMetrics;
   gateNotices: { total: number; byCategory: Record<string, number> };
-  team?: TeamMetrics; agentCalls?: AgentCallMetrics;
+  agentCalls?: AgentCallMetrics;
 }
 function section(text: string, heading: string): string {
   const match = new RegExp(`^## ${heading}\\s*\\n([\\s\\S]*?)(?=^## |$(?![\\s\\S]))`, "m").exec(text);
   return (match?.[1] ?? "").replace(/<!--[\s\S]*?-->/g, "").trim();
 }
-export function collectInsights(repo: Repo, ref: ProjectRef, inputs?: InputTrace, strictTeam = false): { reviews: ReviewCounts[]; improvements: Improvement[] } {
+export function collectInsights(repo: Repo, ref: ProjectRef, inputs?: InputTrace): { reviews: ReviewCounts[]; improvements: Improvement[] } {
   const dir = metricDir(repo, ref); const tasksDir = join(dir, "tasks");
   const reviews: ReviewCounts[] = []; const improvements: Improvement[] = [];
   const closeFiles: string[] = [];
@@ -51,20 +49,18 @@ export function collectInsights(repo: Repo, ref: ProjectRef, inputs?: InputTrace
   const ids = [...new Set(logReviews.map((e) => e.t ?? ref.id))];
   for (const id of ids) {
     const entries = logReviews.filter((e) => (e.t ?? ref.id) === id);
-    const valid = strictTeam ? entries.filter(completeReviewEvent) : entries;
+    const valid = entries.filter(completeReviewEvent);
     const item: ReviewCounts = { task: id, blocking: valid.reduce((n,e) => n + (e.data?.blocking ?? 0), 0), shouldFix: valid.reduce((n,e) => n + (e.data?.should_fix ?? 0), 0), testerFailures: valid.filter((e) => e.data?.tester === 1 && e.data?.fail === 1).length };
     const previous = reviews.findIndex((r) => r.task === id);
-    if (strictTeam) {
-      const incomplete = entries.length - valid.length;
-      if (incomplete) improvements.push({ kind: "handoff", code: "리뷰 기록 수치 미확인", count: incomplete, tasks: /^T\d{2}$/.test(id) ? [id] : [] });
-      const old = previous < 0 ? undefined : reviews[previous];
-      const counts = (r: ReviewCounts) => ({ blocking: r.blocking, shouldFix: r.shouldFix, testerFailures: r.testerFailures });
-      item.sources = { ...(old ? { taskClose: counts(old) } : {}), eventLog: { ...counts(item), incomplete }, relation: "overlap-unconfirmed-lower-bound" };
-      if (old) {
-        // A complete row is not proof of complete history. Preserve both sources without adding possible duplicates.
-        for (const key of ["blocking", "shouldFix", "testerFailures"] as const) item[key] = Math.max(old[key], item[key]);
-        improvements.push({ kind: "handoff", code: "리뷰 출처 겹침 미확인", count: 1, tasks: [id] });
-      }
+    const incomplete = entries.length - valid.length;
+    if (incomplete) improvements.push({ kind: "handoff", code: "리뷰 기록 수치 미확인", count: incomplete, tasks: /^T\d{2}$/.test(id) ? [id] : [] });
+    const old = previous < 0 ? undefined : reviews[previous];
+    const counts = (r: ReviewCounts) => ({ blocking: r.blocking, shouldFix: r.shouldFix, testerFailures: r.testerFailures });
+    item.sources = { ...(old ? { taskClose: counts(old) } : {}), eventLog: { ...counts(item), incomplete }, relation: "overlap-unconfirmed-lower-bound" };
+    if (old) {
+      // A complete row is not proof of complete history. Preserve both sources without adding possible duplicates.
+      for (const key of ["blocking", "shouldFix", "testerFailures"] as const) item[key] = Math.max(old[key], item[key]);
+      improvements.push({ kind: "handoff", code: "리뷰 출처 겹침 미확인", count: 1, tasks: [id] });
     }
     if (previous === -1) reviews.push(item); else reviews[previous] = item;
   }
@@ -83,8 +79,8 @@ export function collectInsights(repo: Repo, ref: ProjectRef, inputs?: InputTrace
 }
 export function collectDashboard(repo: Repo, ref: ProjectRef, options: TokenOptions & { includeMainCalls?: boolean; onAgentCallLedger?: (ledger: AgentCallLedger) => void } = {}, inputs?: InputTrace): Dashboard {
   const trace = inputs ?? options.inputTrace ?? new InputSnapshot();
-  const base = collectProjectStats(repo, ref, { ...options, inputTrace: trace }), collection = collectTeamMetrics(repo, ref, base, options, trace), team = collection?.metrics;
-  const insights = collectInsights(repo, ref, trace, collection?.adopted);
+  const base = collectProjectStats(repo, ref, { ...options, inputTrace: trace });
+  const insights = collectInsights(repo, ref, trace);
   const reviewLedger = collectReviewLedgerMetrics(repo.root, ref.dir, trace);
   const directory = `projects/${ref.dir}`;
   const ledger = readAgentCallLedger(agentCallRoots(repo, options.includeMainCalls).map((root) => ({ root, directory })), trace);
@@ -100,7 +96,7 @@ export function collectDashboard(repo: Repo, ref: ProjectRef, options: TokenOpti
   }
   if (trace instanceof InputSnapshot) void trace.files;
   options.onAgentCallLedger?.(ledger);
-  return { ...base, ...insights, reviewLedger, gateNotices, ...(team ? { team } : {}), ...(agentCalls ? { agentCalls } : {}) };
+  return { ...base, ...insights, reviewLedger, gateNotices, ...(agentCalls ? { agentCalls } : {}) };
 }
 const minutes = (ms: number): string => `${(ms / 60_000).toFixed(1)}분`;
 function formatGateNotices({ total, byCategory }: Dashboard["gateNotices"]): string {
@@ -117,7 +113,8 @@ function formatExistingDashboard(stats: Dashboard): string {
   const mergeWait = stats.project.finish ? minutes(stats.project.mergeWaitMs) : "시작 전";
   const wait = `프로젝트 질의 대기 ${minutes(stats.project.questionWaitMs)} · 병합 승인 대기 ${mergeWait}`;
   const base = `${formatProjectStats(stats)}\n\n${wait}\n\n사건 수: 결정 ${stats.eventCounts.decisions} · 변경 ${stats.eventCounts.changes} · 리뷰 ${stats.eventCounts.reviews} · 질문 ${stats.eventCounts.questions} · 답변 ${stats.eventCounts.answers}\n\n${formatGateNotices(stats.gateNotices)}\n\n리뷰 지적: blocking ${total("blocking")} · should_fix ${total("shouldFix")} · tester fail ${total("testerFailures")}\n\n개선 후보(사람이 선택):\n${candidates.length ? candidates.join("\n") : "없음"}`;
-  return base + (stats.team ? `\n\n${formatReviewSources(stats)}\n\n${formatTeamMetrics(stats.team)}` : "");
+  const sources = formatReviewSources(stats);
+  return sources ? `${base}\n\n${sources}` : base;
 }
 export function replaceMetricsSection(close: string, body: string): string {
   const generated = `## 지표\n\n<!-- pace project finish 자동 생성 -->\n\n${body.trim()}\n\n`;

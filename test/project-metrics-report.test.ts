@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { recordEvent } from "../src/project/event-log.ts";
+import { recordEvent, reviewMessageData } from "../src/project/event-log.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, readFileSync, lstatSync, symlinkSync, renameSync } from "node:fs";
@@ -52,6 +52,24 @@ test("metrics report: repeated gate categories and review rounds, nonempty hando
   assert.match(close, /\[검토\]\(tasks\/T01_test\/TASK-CLOSE.md\)/);
   assert.ok(!close.includes("PRIVATE_HANDOFF_CONTENT")); assert.match(readFileSync(join(f.dir, "PROJECT-CLOSE.md"), "utf8"), /## 회고\n\nkeep/);
 });
+test("R27·R28 불완전한 리뷰와 완전한 0건 리뷰는 TASK-CLOSE 지적을 지우지 않는다", () => {
+  const f = fixture(), task = join(f.dir, "tasks/T01_test");
+  mkdirSync(task, { recursive: true });
+  writeFileSync(join(task, "TASK-CLOSE.md"), "## 리뷰\n\nblocking 2\n");
+  const review = (minute: number, msg: string, data?: Record<string, number>) =>
+    recordEvent(f.dir, { ts: `2026-01-01T00:0${minute}:00.000Z`, p: "P001", t: "T01", type: "review", by: "agent", msg, data });
+  review(1, "reviewer fail");
+  const complete = "reviewer pass blocking 0 should_fix 0";
+  review(2, complete, reviewMessageData(complete));
+  const { reviews, improvements } = collectInsights(f.repo, f.ref);
+  assert.equal(reviews[0]?.blocking, 2);
+  assert.equal(reviews[0]?.sources?.taskClose?.blocking, 2);
+  assert.deepEqual(reviews[0]?.sources?.eventLog, { blocking: 0, shouldFix: 0, testerFailures: 0, incomplete: 1 });
+  assert.equal(reviews[0]?.sources?.relation, "overlap-unconfirmed-lower-bound");
+  assert.equal(improvements.find((item) => item.code === "리뷰 기록 수치 미확인")?.count, 1);
+  assert.equal(improvements.find((item) => item.code === "blocking")?.count, 2);
+});
+
 test("metrics report: finishing snapshot extends previous finish cutoff", () => {
   const f = fixture(); const home = tempDir(); const start = "2026-01-01T00:00:00.000Z";
   recordMetric(f.dir, { ts: start, project: "P001", cmd: "start", ok: true });
@@ -106,10 +124,12 @@ test("metrics report: outside task, proportions, empty tools, counts and total e
   const f = fixture(); const home = tempDir();
   const at = (n: number) => new Date(Date.UTC(2026,0,1,0,0,n)).toISOString();
   for (const [cmd,n,task] of [["start",0],["task",10,"T01"],["done",30,"T01"],["task",40,"T02"],["done",50,"T02"],["finish",60],["merge",80]] as const) recordMetric(f.dir,{ts:at(n),project:"P001",cmd,task,ok:true});
-  const event = (type: "question" | "answer" | "review" | "change", n: number, t?: string, data?: Record<string,number>) => recordEvent(f.dir,{ts:at(n),p:"P001",t,type,by:"agent",msg:type,data});
+  const event = (type: "question" | "answer" | "review" | "change", n: number, t?: string, msg: string = type) => recordEvent(f.dir,{ts:at(n),p:"P001",t,type,by:"agent",msg,...(type === "review" ? { data: reviewMessageData(msg) } : {})});
   event("question",20,"T01"); event("answer",25,"T01");
-  event("review",26,"T01",{reviewer:1,blocking:2,tester:1,fail:1});
-  event("review",56,undefined,{reviewer:1,blocking:3,tester:1,fail:1});
+  event("review",26,"T01","reviewer fail blocking 2 should_fix 1");
+  event("review",26,"T01","tester fail blocking 0 should_fix 0");
+  event("review",56,undefined,"reviewer fail blocking 3 should_fix 1");
+  event("review",56,undefined,"tester fail blocking 0 should_fix 0");
   event("change",27,"T01"); event("change",57);
   recordMetric(f.dir,{ts:at(28),project:"P001",cmd:"check",task:"T01",ok:false,reason:"contract"});
   recordMetric(f.dir,{ts:at(58),project:"P001",cmd:"finish",ok:false,reason:"contract"});
@@ -148,7 +168,7 @@ test("metrics report: generated metrics symlink is rejected without replacing it
   assert.equal(readFileSync(outside,"utf8"),"PRIVATE"); assert.ok(lstatSync(join(f.dir,"METRICS.md")).isSymbolicLink());
 });
 
-test("metrics report: measured native activity removes the unused candidate without confirming role totals", () => {
+test("metrics report: historical project marker does not affect call ledger totals", () => {
   const f = fixture();
   const at = "2026-11-29T09:11:40.756Z";
   const now = "2026-11-29T12:00:00Z";
@@ -170,10 +190,8 @@ test("metrics report: measured native activity removes the unused candidate with
   }
   const stats = collectDashboard(f.repo, f.ref, { home: tempDir(), env: {}, now });
   assert.equal(stats.agentCalls?.state === "recorded" && stats.agentCalls.attempts, 4);
-  assert.deepEqual(stats.team?.unusedRoleCandidates.map(({ role }) => role), names.slice(1).sort());
-  assert.deepEqual(stats.team?.roles.find(({ name }) => name === names[0]), {
-    name: names[0], source: "unconfirmed", workMs: null, outputTokens: [], refs: [],
-  });
+  assert.equal(Object.hasOwn(stats, "team"), false);
+  assert.match(readFileSync(join(f.dir, "PROJECT.md"), "utf8"), /^- 팀 측정: v1$/m);
   assert.match(formatDashboard(stats), /병합 승인 대기 시작 전/);
 });
 

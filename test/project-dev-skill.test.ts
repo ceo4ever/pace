@@ -60,9 +60,10 @@ test("마감 안내에 main 반영 순서와 병합 승인 및 작업자 판단 
   assert.match(finish, /비밀·보안, 검사 실패, 경로 안전.*중단 사유/);
   assert.match(finish, /허브는 현재 미리보기의 전체 대상 SHA와 승인 원문을.*decision-rights\.md#실행-전-승인-확인/);
   assert.match(finish, /마감 뒤 대상이 바뀌면 새 마감 영수증과 현재 대상 SHA에 맞는 승인/);
-  assert.match(finish, /병합할 때는 `--yes`.*팀 프로젝트는.*`--commit <SHA>`/);
+  assert.match(finish, /병합할 때는 `--yes --commit <SHA>`에 미리보기의 전체 대상 SHA/);
   assert.match(finish, /허브가 실행하면 `--by coordinator`, owner가 실행하면 `--by user`.*실제 병합에서 main 테스트는 돌지 않는다/);
-  assert.match(finish, /마감 뒤 회고와 메모 위치는 병합 뒤 main/);
+  assert.match(finish, /숨긴 상태가 있거나 확인에 실패하면 병합한 뒤에도 워크트리를 남긴다/);
+  assert.match(finish, /병합 뒤 main에서 프로젝트 보고에 회고.*역할 메모리/);
   const worker = read("src/project/harness.ts");
   assert.match(worker, /pace project finish .* 성공 후.*worker_done/);
   assert.match(worker, /보고하기 전에 로그의 자체 판단을 합의된 목적·기준·범위와 대조.*합의 변경이 있으면 허브에 올린다/);
@@ -97,7 +98,7 @@ test("축소한 검토 안내는 독립 맥락과 실제 승인 정본을 연결
   assert.match(cross, /다른 제공자가 미실행일 때만.*cross: false.*교차 검토의 fail은 같은 제공자 폴백으로 대체할 수 없다/);
   const calls = readFileSync(join(root, "docs", "AGENT-CALL.md"), "utf8");
   assert.match(calls, /다른 제공자의 새 읽기 전용 맥락/);
-  assert.match(calls, /상태 표지와 owner에게 올릴 결정.*decision-rights\.md#실행-전-승인-확인/);
+  assert.match(calls, /owner에게 올릴 결정과 승인 확인.*decision-rights\.md#실행-전-승인-확인/);
 });
 
 test("SKILL.md와 references 문서의 상대 링크가 모두 실제 파일을 가리킨다", () => {
@@ -116,21 +117,20 @@ test("SKILL.md와 references 문서의 상대 링크가 모두 실제 파일을 
   assert.ok(count >= 20, `링크 ${count}개`);
 });
 
-test('반복 실패 원장 단계와 결정 권한 정본을 연결한다', () => {
+test('반복 실패 대응과 결정 권한 정본을 연결한다', () => {
   const reviewer = read("skills/pace-project-dev/references/reviewer.md");
   assert.match(reviewer, /^## 반복 실패: 진단과 사용자 결정$/m);
-  assert.match(reviewer, /REVIEW-LOG\.jsonl.*직전 지적과 변경 범위.*escalation.*followup.*종료 16/s);
-  assert.match(reviewer, /후속 검토와 실제 조치의 결정은 PM.*\]\(decision-rights\.md#a-결정-주체\)/);
+  assert.match(reviewer, /REVIEW-LOG\.jsonl.*호출·판정과 재검토 근거.*같은 부류의 지적.*PM이 원인과 대응/s);
+  assert.match(reviewer, /조치의 판단과 owner 승인 확인.*\]\(decision-rights\.md#a-결정-주체\)/);
   const rights = read("skills/pace-project-dev/references/decision-rights.md");
   assert.match(rights, /### 실행 전 승인 확인\n\nowner 결정으로 실행하는 조치의 근거는 원문·출처와 실제 대상·범위를 연결/);
   assert.match(rights, /## B\. 허브의 장애 대응.*실행 위치·명령·결과·대상 버전.*reviewer\.md#반복-실패-진단과-사용자-결정/s);
   assert.match(read("docs/AGENT-CALL.md"), /reviewer\.md#반복-실패-진단과-사용자-결정/);
-  assert.match(read("src/agent/review-log.ts"), /decision-rights\.md B.*실행 전 원문과 대상을 대조.*--decision --by pm\|user/);
   for (const id of ["E", "E′", "H", "J"]) assert.ok(scenarios.includes(`| ${id} |`));
   assert.match(rights, /실제 owner 승인 원문을 현재 대상·해시·선택지·조건과 대조해 일치할 때만 기록/);
 });
 
-test("프로젝트 결정과 검토 도구의 사용자 승인 기록을 구분한다", () => {
+test("프로젝트 결정과 owner 승인 경계를 명시한다", () => {
   const rights = read("skills/pace-project-dev/references/decision-rights.md");
   const owner = rights.split("### 실행 전 승인 확인")[0]!;
   assert.deepEqual(owner.match(/^- .+/gm), [
@@ -144,10 +144,8 @@ test("프로젝트 결정과 검토 도구의 사용자 승인 기록을 구분�
   assert.match(owner, /owner가 푸시를 결정한다/);
   assert.doesNotMatch(rights, /BL261124_04 적용 전에는|예산 소진 뒤 위험 수용/u);
   const calls = read("docs/AGENT-CALL.md");
-  assert.match(rights, /A-1.*A-3.*도구의 상태 표지.*위 목록으로 판정.*도구에서 해결/);
   assert.match(rights, /owner 승인이 필요한 실행도 같은 대조가 끝날 때까지 보류/);
   assert.match(calls, /재검증은 기존 기준으로 진행한다/);
-  assert.match(calls, /owner 승인 원문은 현재 대상·해시·선택지와 대조한 뒤.*--decision --by user/);
 });
 
 test("검토 계약은 근거가 빠진 판정과 질문 밖 지적을 구분한다", () => {

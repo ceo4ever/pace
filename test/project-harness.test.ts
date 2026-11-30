@@ -7,12 +7,8 @@ import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirS
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { packageRoot, templatesDir } from "../src/core/paths.ts";
-import { canonTouched, declaredCommand, findSecrets, worktreeFileModeArgs } from "../src/project/harness.ts";
-import { evidenceReviewFixture, PACE_BIN, reusableGitFixture, runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
-import { normalizeResult, type Executor } from "../src/agent/contract.ts";
-import { verifyCommand } from "../src/agent/verify-cli.ts";
-import { reviewHash } from "../src/project/pre-review.ts";
-import { textHash } from "../src/agent/review-log.ts";
+import { canonTouched, declaredCommand, findSecrets } from "../src/project/harness.ts";
+import { PACE_BIN, reusableGitFixture, runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
 
 const fixtureContexts = new Map<string, { home: string; bin: string }>();
 function gitRun(cwd: string, args: string[], extra: NodeJS.ProcessEnv = {}) {
@@ -275,7 +271,7 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   assert.equal(finishOnMain.status, 1);
   assert.match(finishOnMain.stderr, /worktree에서 실행/);
 
-  assert.equal(runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator").status, 1);
+  assert.equal(runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(main, "rev-parse", "project/P001")).status, 1);
 
   // task (worktree)
   const task = runCli(home, wt, "task", "P001", "예약 저장");
@@ -332,6 +328,7 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
 
   // finish — PROJECT-CLOSE 없음은 알림이고, 비밀 노출이 막는다
   write(join(taskDir, "evidence", "log.txt"), "password=supersecret123\n");
+  git(wt, "add", "-A"); git(wt, "commit", "-qm", "test: 합성 비밀 고정본");
   const noClose = runCli(home, wt, "finish", "P001");
   assert.equal(noClose.status, 1);
   assert.match(noClose.stdout, /알림[\s\S]*PROJECT-CLOSE\.md가 없다/);
@@ -343,6 +340,7 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   const closeFile = join(proj, "PROJECT-CLOSE.md");
   const originalClose = readFileSync(closeFile, "utf8");
   writeFileSync(closeFile, originalClose.replace(/## 지표[\s\S]*/, ""));
+  git(wt, "add", "-A"); git(wt, "commit", "-qm", "test: 지표 해석 누락");
   const missingSummary = runCli(home,wt,"finish","P001");
   assert.equal(missingSummary.status,1); assert.match(missingSummary.stdout,/알림[\s\S]*지표 METRICS.md 링크가 없다/);
   writeFileSync(closeFile,originalClose);
@@ -350,6 +348,7 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   writeFileSync(externalClose, originalClose + "\nPRIVATE_EXTERNAL_DOCUMENT\n");
   const projectBeforeLink = readFileSync(join(proj, "PROJECT.md"), "utf8");
   rmSync(closeFile); symlinkSync(externalClose, closeFile);
+  git(wt, "add", "-A"); git(wt, "commit", "-qm", "test: 마감 문서 링크");
   const linkedFinish = runCli(home, wt, "finish", "P001");
   assert.equal(linkedFinish.status, 1);
   assert.match(linkedFinish.stdout, /빠진 것:[\s\S]*PROJECT-CLOSE\.md — 경로가 안전하지 않다/);
@@ -357,6 +356,7 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   assert.equal(readFileSync(join(proj, "PROJECT.md"), "utf8"), projectBeforeLink);
   assert.equal(readFileSync(externalClose, "utf8"), originalClose + "\nPRIVATE_EXTERNAL_DOCUMENT\n");
   rmSync(closeFile); writeFileSync(closeFile, originalClose);
+  git(wt, "add", "-A"); git(wt, "commit", "-qm", "test: 일반 마감 문서 복원");
   const leak = runCli(home, wt, "finish", "P001");
   assert.equal(leak.status, 1);
   assert.match(leak.stdout, /비밀 노출 의심: .*log\.txt/);
@@ -368,14 +368,17 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   write(join(wt, "scratch.log"), "검사 출력\n");
   const stray = runCli(home, wt, "finish", "P001");
   assert.equal(stray.status, 1);
-  assert.match(stray.stdout, /커밋하지 않은 변경이 있다.*scratch\.log/);
+  assert.match(stray.stdout, /마감 전.*검토한 변경.*커밋/);
+  assert.ok(existsSync(join(wt, "scratch.log")));
   rmSync(join(wt, "scratch.log"));
-  // 첫 변경이 unstaged(" M")인 프로젝트 파일이어도 경로 첫 글자를 잃지 않고(rojects/…), 한글 경로도 따옴표 없이 읽는다
+  // 프로젝트 문서와 한글 경로의 미커밋 파일을 함께 보존한다.
   writeFileSync(closeFile, originalClose + "\n추가 기록\n");
   write(join(wt, "docs", "한글_메모.txt"), "메모\n");
   const pending = runCli(home, wt, "finish", "P001");
   assert.equal(pending.status, 1);
-  assert.match(pending.stdout, /커밋하지 않은 변경이 있다 — 태스크 커밋에 넣거나 치운다: docs\/한글_메모\.txt$/m);
+  assert.match(pending.stdout, /마감 전.*검토한 변경.*커밋/);
+  assert.equal(readFileSync(join(wt, "docs", "한글_메모.txt"), "utf8"), "메모\n");
+  assert.equal(readFileSync(closeFile, "utf8"), originalClose + "\n추가 기록\n");
   rmSync(join(wt, "docs", "한글_메모.txt"));
   writeFileSync(closeFile, originalClose);
   // 증거 폴더의 심볼릭 링크(바깥·순환)는 따라가지 않는다
@@ -449,7 +452,7 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   const preview = runCli(home, main, "merge", "P001");
   assert.equal(preview.status, 0, preview.stderr);
   assert.match(preview.stdout, /미리보기/);
-  assert.match(preview.stdout, /--by가 필수.*--yes --by coordinator.*--by user/);
+  assert.match(preview.stdout, /--by가 필수.*--yes --commit [a-f0-9]+ --by coordinator.*--by user/);
   assert.match(preview.stdout, /환경 선언 변경/);
   assert.match(preview.stdout, /검사: true → false/);
   assert.match(preview.stdout, /보안 검사: true → false/);
@@ -472,12 +475,12 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   assert.equal(refreshed.status, 0, refreshed.stdout + refreshed.stderr);
   const finishEvent = readFileSync(join(proj, "log.jsonl"), "utf8").trim().split("\n")
     .map((line) => JSON.parse(line)).findLast((event) => event.type === "finish" && event.ok);
-  const missingActor = runCli(home, main, "merge", "P001", "--yes");
+  const missingActor = runCli(home, main, "merge", "P001", "--yes", "--commit", git(wt, "rev-parse", "HEAD"));
   assert.equal(missingActor.status, 2, missingActor.stdout + missingActor.stderr);
   assert.match(missingActor.stderr, /--by.*coordinator.*user/);
   assert.equal(git(main, "rev-parse", "HEAD"), head);
   assert.ok(existsSync(wt));
-  const merged = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator");
+  const merged = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(main, "rev-parse", "project/P001"));
   assert.equal(merged.status, 0, merged.stderr);
   const mergeEvent = readFileSync(join(mainProject, "log.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).find((e) => e.type === "merge" && e.ok);
   assert.equal(mergeEvent.by, "coordinator");
@@ -692,251 +695,57 @@ test("T08 계획 경고는 크기와 실제 기준·테스트의 다른 태스�
   assert.match(readFileSync(task, "utf8"), /^- 상태: 완료$/m);
 });
 
-test("T08 계획 경고는 검토 허가를 확인한 실제 Git 후보의 TASK 본문을 사용한다", () => {
-  const h = permissionFixture();
-  h.seed();
-  git(h.wt, "add", "-A");
-  write(h.target, h.snapshot + "- 작업본 메모\n".repeat(76));
-
-  const local = h.gate("check");
+test("T08 계획 경고는 check에서 작업본을 보고 마감은 커밋한 후보를 요구한다", () => {
+  const { home, wt, dir } = unsafeTaskFixture();
+  passTask(dir);
+  const path = join(dir, "TASK.md");
+  const short = "# T01\n- 상태: 진행\n\n## 기준\n\n| # | 기준 |\n|---|---|\n| T-1 | 합성 기준 |\n";
+  writeFileSync(path, short);
+  git(wt, "add", "-A");
+  writeFileSync(path, short + "- 작업본 메모\n".repeat(81));
+  const local = runCli(home, wt, "check", "P001", "T01");
   assert.equal(local.status, 0, local.stdout + local.stderr);
   assert.match(local.stdout, /계획 경고.*80줄/);
-  assert.match(local.stdout, /범위 재검토/);
-
-  const candidate = runPace(["project", "check", "P001", "T01"], {
-    home: h.home, cwd: h.wt, timeout: 60_000, env: { PACE_COMMIT_CHECK: "1" },
-  });
-  assert.equal(candidate.status, 0, candidate.stdout + candidate.stderr);
-  assert.match(candidate.stdout, /확인: 판정 통과/);
-  assert.doesNotMatch(candidate.stdout, /계획 경고/);
+  const stopped = runCli(home, wt, "finish", "P001");
+  assert.notEqual(stopped.status, 0, stopped.stdout + stopped.stderr);
+  assert.match(stopped.stdout, /마감 전.*검토한 변경.*커밋/);
+  const rel = `projects/${basename(projectDir(wt))}/tasks/${basename(dir)}/TASK.md`;
+  assert.equal(git(wt, "show", `:${rel}`), short.trim());
+  assert.equal(readFileSync(path, "utf8"), short + "- 작업본 메모\n".repeat(81));
 });
 
-function permissionFixture() {
-  const { main, home } = repoFixture();
-  write(join(main, "src/probe.ts"), "export const probe = 1;\n");
-  write(join(main, "src/feature.ts"), "export const feature = 1;\n");
-  git(main, "add", "-A");
-  git(main, "commit", "-qm", "source");
-  assert.equal(runCli(home, main, "new", "범위").status, 0);
-  assert.equal(runCli(home, main, "start", "P001", "--no-launch").status, 0);
-  const wt = join(dirname(main), "app.wt", "P001");
-  assert.equal(runCli(home, wt, "task", "P001", "허가").status, 0);
-  const project = projectDir(wt);
-  const dir = join(project, "tasks", "T01_허가");
+function finishedTaskProject() {
+  const { home, main, wt, proj, dir } = unsafeTaskFixture();
   passTask(dir);
-  const target = join(dir, "TASK.md");
-  const snapshot = "# 허가\n- 상태: 진행\n- 사전 검토: v1\n- TASK 형식: v2\n\n## 목적\n목적 고정\n\n## 증명 범위\n- 판정 주체: 독립 점검\n- 구현 후 reviewer: 필요 — 시험 고정본\n## 기준\n\n| # | 기준 |\n|---|---|\n| T-1 | 결과 |\n\n## 접근\n먼저 문구 A\n통과 근거\n나중 문구 B\n후속 문구 C\n";
-  write(target, snapshot);
-  const base = git(wt, "rev-parse", "HEAD");
-  const prompt = "- [필수 기준 T-1]\n```pace-review\n{\"version\":2,";
-  const finding = { id: "F1", severity: "should_fix", category: "scope", location: "TASK.md:19",
-    scenario: "설명을 구체화하면 동작이 잘 보인다", reproduction: "계약 설명과 사례를 비교한다", confidence: "high" };
-  const findings = [finding, { ...finding, id: "F2", location: "TASK.md:20-21" }];
-  const raw = (permission: unknown) => ["검토 본문", "```pace-review", JSON.stringify({ version: 1, findings, permission }), "```", "pass"].join("\n");
-  const permission = { mode: "probe", paths: ["src/probe.ts"], protected: [{ from: 20, to: 20 }] };
-  const grant = { ...permission, base, task_mode: "100644" };
-  const hash = reviewHash(snapshot);
-  const evidence = "review-records/R1.json";
-  const review = { target: "TASK.md", hash, verdict: "pass", structured_stage: "pre", required_criteria: ["T-1"],
-    permission_basis: { base, task_mode: "100644" }, permission: grant };
-  const text = evidenceReviewFixture(prompt, raw(permission));
-  const attempt = { hash, provider: "openai", cross: true, status: "pass", blocking: 0, evidence, continuity: "new", permission: grant };
-  const pre = join(dir, "PRE-REVIEW.json");
-  const ledger = join(dir, "REVIEW-LOG.jsonl");
-  const record = join(dir, evidence);
-  const save = (value = attempt) => write(pre, JSON.stringify({ version: 1, author: "anthropic", attempts: [value] }));
-  const seed = () => {
-    save();
-    write(record, JSON.stringify({ cross: true, review: { ...review, snapshot }, result: { text, provider: { value: "openai" } } }));
-    const at = "2026-11-26T00:00:00Z";
-    write(ledger, [
-      { type: "format", at, target: review.target, record: evidence, hash, required_criteria: ["T-1"], permission_basis: review.permission_basis },
-      { ...review, type: "review", at, kind: "task", verifier: "codex", provider: "openai", cross: true, rereview_of: null, record: evidence, result_hash: textHash(text) },
-    ].map((row) => JSON.stringify(row)).join("\n") + "\n");
-  };
-  return { home, main, wt, project, dir, target, snapshot, base, pre, ledger, record, permission, grant, attempt, raw, save, seed,
-    gate: (name: string) => runCli(home, wt, name, "P001", "T01") };
-}
-
-test("허가 범위: 작업본 실행 권한 비교는 Windows에서만 저장소 설정을 따른다", () => {
-  assert.deepEqual(worktreeFileModeArgs("win32"), []);
-  for (const platform of ["darwin", "linux"] as const) assert.deepEqual(worktreeFileModeArgs(platform), ["-c", "core.fileMode=true"]);
-});
-
-test("허가 범위: 형식 지적이 있어도 숨긴 추적 상태는 check·done을 막는다", () => {
-  const h = permissionFixture();
-  h.seed();
-  git(h.wt, "add", "-A");
-  git(h.wt, "commit", "-qm", "검토 자료 준비");
-  git(h.wt, "update-index", "--skip-worktree", "src/probe.ts");
-  write(join(h.wt, "src/probe.ts"), "export const probe = 9;\n");
-  // 형식 지적(판정 주체 줄 삭제)이 숨김 검사를 가리지 않는다
-  writeFileSync(h.target, readFileSync(h.target, "utf8").replace(/^- 판정 주체:.*\n/m, ""));
-  const before = readFileSync(h.target, "utf8");
-  for (const name of ["check", "done"]) {
-    const result = h.gate(name);
-    assert.equal(result.status, 1, `${name}: ${result.stdout}${result.stderr}`);
-    assert.match(result.stdout, /추적 상태가 숨겨졌거나/);
-  }
-  assert.equal(readFileSync(h.target, "utf8"), before, "done은 아무것도 쓰지 않는다");
-});
-
-test("허가 범위: 형식 지적이 있어도 허가 경로의 링크 변경은 태그 커밋과 check를 막는다", () => {
-  const h = permissionFixture();
-  h.seed();
-  git(h.wt, "add", "-A");
-  git(h.wt, "commit", "-qm", "검토 자료 준비");
-  const before = git(h.wt, "rev-parse", "HEAD");
-  rmSync(join(h.wt, "src/probe.ts"));
-  symlinkSync("feature.ts", join(h.wt, "src/probe.ts"));
-  writeFileSync(h.target, readFileSync(h.target, "utf8").replace(/^- 판정 주체:.*\n/m, ""));
-  git(h.wt, "add", "-A");
-  const commit = gitRun(h.wt, ["commit", "-qm", "feat(P001/T01): 링크"]);
-  assert.notEqual(commit.status, 0, commit.stdout + commit.stderr);
-  assert.match(commit.stdout + commit.stderr, /링크 또는 Gitlink 변경/);
-  assert.equal(git(h.wt, "rev-parse", "HEAD"), before);
-  const check = h.gate("check");
-  assert.equal(check.status, 1, check.stdout + check.stderr);
-});
-
-test("허가 범위: 작업본·실제 index·중간 커밋의 범위 밖 변경은 알리고 진행한다", () => {
-  const h = permissionFixture();
-  h.seed();
-  git(h.wt, "add", "-A");
-  git(h.wt, "commit", "-qm", "검토 자료 준비");
-  const outside = join(h.wt, "src/feature.ts");
-  const before = git(h.wt, "rev-parse", "HEAD");
-  const notice = (name: string) => {
-    const result = h.gate(name);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /알림[\s\S]*허가 범위 밖.*src\/feature\.ts/);
-  };
-  // 작업본
-  write(outside, "export const feature = 2;\n");
-  notice("check");
-  notice("done");
-  assert.equal(git(h.wt, "rev-parse", "HEAD"), before, "check·done은 커밋하지 않는다");
-  assert.match(readFileSync(h.target, "utf8"), /^- 상태: 완료$/m, "알림이 있어도 완료를 기록한다");
-  const commit = (...args: string[]) => gitRun(h.wt, ["commit", "-qm", "feat(P001/T01): 허가", ...args]);
-  // 실제 index — 태그 커밋은 알림을 보이고 만들어진다
-  git(h.wt, "add", "src/feature.ts");
-  const staged = commit();
-  assert.equal(staged.status, 0, staged.stdout + staged.stderr);
-  assert.match(staged.stdout + staged.stderr, /허가 범위 밖.*src\/feature\.ts/);
-  assert.notEqual(git(h.wt, "rev-parse", "HEAD"), before);
-  // 경로 지정 커밋은 자기 index를 쓴다 — 무관한 staged 변경은 그 커밋에 들어가지 않는다.
-  write(outside, "export const feature = 4;\n");
-  git(h.wt, "add", "src/feature.ts");
-  write(join(h.wt, "src/probe.ts"), "export const probe = 2;\n");
-  const partial = commit("--", "src/probe.ts");
-  assert.equal(partial.status, 0, partial.stdout + partial.stderr);
-  assert.match(git(h.wt, "diff", "--cached", "--name-only"), /src\/feature\.ts/);
-  // 중간 커밋 — 작업본이 깨끗해도 이력의 범위 밖 변경을 알린다
-  write(outside, "export const feature = 3;\n");
-  git(h.wt, "commit", "-qam", "태스크 태그 없는 로컬 커밋");
-  notice("done");
-});
-
-test("허가 범위: 도구가 쓰는 후속 원장(REVIEW-FOLLOWUPS.jsonl)은 태스크 관리 파일이다", () => {
-  const h = permissionFixture();
-  h.seed();
-  git(h.wt, "add", "-A");
-  git(h.wt, "commit", "-qm", "검토 자료 준비");
-  write(join(h.dir, "REVIEW-FOLLOWUPS.jsonl"), "");
-  const result = h.gate("check");
-  assert.doesNotMatch(result.stdout + result.stderr, /허가 범위 밖.*REVIEW-FOLLOWUPS/);
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-});
-
-test("허가 범위: 현재 워크트리의 진행 상황은 태스크 관리 파일이다", () => {
-  const h = permissionFixture();
-  h.seed();
-  git(h.wt, "add", "-A");
-  git(h.wt, "commit", "-qm", "검토 자료 준비");
-  const status = runPace(["memory", "status", "--project", "--body", "태스크 확인 중"], { cwd: h.wt, home: h.home });
-  assert.equal(status.status, 0, status.stdout + status.stderr);
-  assert.ok(existsSync(join(h.wt, ".pace/memory/worktrees/P001/status.md")));
-  write(join(h.wt, ".pace/memory/worktrees/P002/status.md"), "다른 프로젝트 상태\n");
-  const result = h.gate("check");
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.doesNotMatch(result.stdout + result.stderr, /허가 범위 밖.*worktrees\/P001\/status\.md/);
-  assert.match(result.stdout, /허가 범위 밖.*worktrees\/P002\/status\.md/);
-});
-
-test("finish: 미완료 허가 후보의 범위 밖 일반 파일 변경은 알림으로 남긴다", () => {
-  const h = permissionFixture();
-  h.seed();
-  write(join(h.wt, "src/feature.ts"), "export const feature = 2;\n");
-  git(h.wt, "add", "-A");
-  git(h.wt, "commit", "-qm", "미완료 검사 후보");
-
-  const result = runCli(h.home, h.wt, "finish", "P001");
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /알림\(막지 않음\):\n- T01: 상태가 완료가 아니다 \(진행\)/);
-  assert.match(result.stdout, /P001 T01: 사전 검토: 허가 범위 밖.*src\/feature\.ts · 범위 재검토 필요/);
-});
-
-test("finish: 미완료 허가 후보의 링크 변경은 마감을 막는다", () => {
-  const h = permissionFixture();
-  h.seed();
-  symlinkSync("probe.ts", join(h.wt, "src/link.ts"));
-  git(h.wt, "add", "-A");
-  git(h.wt, "commit", "-qm", "링크가 있는 미완료 검사 후보");
-  const candidate = git(h.wt, "rev-parse", "HEAD");
-  assert.match(git(h.wt, "ls-tree", candidate, "--", "src/link.ts"), /^120000 blob /);
-
-  const result = runCli(h.home, h.wt, "finish", "P001");
-  assert.equal(result.status, 1, result.stdout + result.stderr);
-  assert.match(result.stdout, /알림\(막지 않음\):\n- T01: 상태가 완료가 아니다 \(진행\)/);
-  assert.match(result.stdout, /빠진 것:\n- P001 T01: 사전 검토: 허가 범위 밖이거나 일반 파일 변경으로 확인할 수 없다 — src\/link\.ts · 범위 재검토 필요/);
-  assert.equal(git(h.wt, "rev-parse", "HEAD"), candidate);
-});
-
-// 완료 태스크는 main을 반영한 방법(rebase·merge)에 관계없이 허가 범위를 다시 검사하지 않는다.
-function finishedPermissionProject() {
-  const h = permissionFixture();
-  h.seed();
-  git(h.wt, "add", "-A");
-  git(h.wt, "commit", "-qm", "검토 자료 준비");
-  write(join(h.wt, "src/probe.ts"), "export const probe = 2;\n");
-  const done = h.gate("done");
-  assert.equal(done.status, 0, done.stdout + done.stderr);
-  git(h.wt, "add", "-A");
-  const tagged = gitRun(h.wt, ["commit", "-qm", "feat(P001/T01): 허가"]);
-  assert.equal(tagged.status, 0, tagged.stdout + tagged.stderr);
-  const contract = join(h.project, "PROJECT.md");
-  writeFileSync(contract, readFileSync(contract, "utf8").replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 범위 | CLI |"));
-  write(join(h.project, "PROJECT-CLOSE.md"), "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 변경 없음 |\n## 지표\n[집계](METRICS.md)\n작업 시간을 확인했다.\n");
-  git(h.wt, "add", "-A");
-  git(h.wt, "commit", "-qm", "docs: 마감 문서");
-  // 기준 브랜치가 다른 일로 앞서 나간다 — 이 태스크가 허가받지 않은 파일을 포함한다.
-  write(join(h.main, "src/feature.ts"), "export const feature = 9;\n");
-  write(join(h.main, "elsewhere.txt"), "다른 세션의 변경\n");
-  git(h.main, "add", "-A");
-  git(h.main, "commit", "-qm", "main의 다른 변경");
-  return h;
+  assert.equal(runCli(home, wt, "done", "P001", "T01").status, 0);
+  write(join(wt, "src/probe.ts"), "export const probe = 2;\n");
+  write(join(proj, "PROJECT-CLOSE.md"), minimalClose);
+  git(wt, "add", "-A");
+  git(wt, "commit", "-qm", "feat(P001/T01): 변경");
+  write(join(main, "elsewhere.txt"), "다른 세션의 변경\n");
+  git(main, "add", "-A");
+  git(main, "commit", "-qm", "main의 다른 변경");
+  return { home, main, wt };
 }
 
 test("finish: 기준 브랜치 위로 rebase한 프로젝트를 마감하고 병합한다", () => {
-  const h = finishedPermissionProject();
+  const h = finishedTaskProject();
   git(h.wt, "rebase", "-q", "main");
   const finished = runCli(h.home, h.wt, "finish", "P001");
   assert.equal(finished.status, 0, finished.stdout + finished.stderr);
-  assert.doesNotMatch(finished.stdout + finished.stderr, /허가 범위 밖|허가 기준 커밋/);
-  const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator");
+  const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(h.main, "rev-parse", "project/P001"));
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   assert.equal(readFileSync(join(h.main, "src/probe.ts"), "utf8"), "export const probe = 2;\n");
   assert.equal(readFileSync(join(h.main, "elsewhere.txt"), "utf8"), "다른 세션의 변경\n");
 });
 
 test("finish: 기준 브랜치를 merge로 반영한 프로젝트를 마감하고 병합한다", () => {
-  const h = finishedPermissionProject();
+  const h = finishedTaskProject();
   git(h.wt, "merge", "-q", "--no-edit", "main");
   assert.match(git(h.wt, "log", "-1", "--format=%P"), / /, "merge 커밋이어야 한다");
   const finished = runCli(h.home, h.wt, "finish", "P001");
   assert.equal(finished.status, 0, finished.stdout + finished.stderr);
-  assert.doesNotMatch(finished.stdout + finished.stderr, /허가 범위 밖|허가 기준 커밋/);
-  const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator");
+  const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(h.main, "rev-parse", "project/P001"));
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   assert.equal(readFileSync(join(h.main, "src/probe.ts"), "utf8"), "export const probe = 2;\n");
 });
@@ -1014,7 +823,7 @@ test("finish: 결합 후보 검사에 실패하면 상태를 바꾸지 않아 me
   const gate = readFileSync(join(projectDir(h.wt), "log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => e.type === "gate" && e.data?.finish === 1).at(-1);
   assert.deepEqual([gate.ok, gate.msg], [false, "finish: checks"]);
   const mainHead = git(h.main, "rev-parse", "HEAD");
-  const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator");
+  const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(h.main, "rev-parse", "project/P001"));
   assert.equal(merged.status, 1, merged.stdout + merged.stderr);
   assert.equal(git(h.main, "rev-parse", "HEAD"), mainHead, "main은 그대로다");
 });
@@ -1072,7 +881,7 @@ test("finish: PROJECT-CLOSE·정본 반영·브레인 행 지적은 알리고 �
   assert.equal(gate.data.notice_contract, 2, "PROJECT-CLOSE를 가리키는 지적은 contract로 분류한다");
   assert.ok(!JSON.stringify(events).includes("바뀌지 않았다"), "원문은 로그에 없다");
   // 알림으로 마감한 프로젝트도 병합된다
-  const merged = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator");
+  const merged = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(main, "rev-parse", "project/P001"));
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   assert.ok(existsSync(join(main, "src", "a.ts")));
 });
@@ -1248,7 +1057,7 @@ test("check·done은 알림 수와 분류를 gate 사건에 남기고, 경로 �
   assert.equal(runCli(home, wt, "task", "P001", "하나").status, 0);
   const proj = projectDir(wt);
   const dir = join(proj, "tasks", "T01_하나");
-  // TASK-CLOSE 없음 · 사전 검토 기록 없음
+  // TASK-CLOSE 없음
   const check = runCli(home, wt, "check", "P001", "T01");
   assert.equal(check.status, 0, check.stdout + check.stderr);
   assert.match(check.stdout, /알림[\s\S]*TASK-CLOSE\.md가 없다/);
@@ -1262,7 +1071,7 @@ test("check·done은 알림 수와 분류를 gate 사건에 남기고, 경로 �
   // 경로 안전 — 증거 기록 경로가 저장소 밖을 가리키면 알림이 아니라 막는다
   passTask(dir);
   const taskText = readFileSync(join(dir, "TASK.md"), "utf8");
-  if (!/^- 사전 검토: v1$/m.test(taskText)) writeFileSync(join(dir, "TASK.md"), taskText.replace("- 상태: 진행\n", "- 상태: 진행\n- 사전 검토: v1\n"));
+  writeFileSync(join(dir, "TASK.md"), taskText.replace("- 상태: 진행\n", "- 상태: 진행\n- TASK 형식: v2\n"));
   write(join(dir, "PRE-REVIEW.json"), JSON.stringify({ version: 1, author: "openai", attempts: [{ hash: "0".repeat(64), provider: "anthropic", cross: true, status: "pass", blocking: 0, evidence: "../outside", continuity: "new" }] }));
   const before = readFileSync(join(proj, "PROJECT.md"), "utf8");
   for (const name of ["check", "done"]) {
@@ -1277,176 +1086,6 @@ test("check·done은 알림 수와 분류를 gate 사건에 남기고, 경로 �
   const doneGate = gates().filter((e) => e.data?.done === 1).at(-1);
   assert.deepEqual([doneGate.ok, doneGate.msg], [true, "done"]);
   assert.ok(doneGate.data.notices >= 1, JSON.stringify(doneGate));
-});
-
-test("허가 범위: 최신 원본과 대조해 여러 줄의 작은 수정만 진행하고 다음 검토에 보존한다", async () => {
-  const h = permissionFixture();
-  h.seed();
-  const pristine = [h.pre, h.ledger, h.record].map((path) => readFileSync(path, "utf8"));
-  for (const [path, change] of [
-    [h.pre, (text: string) => text.replace('"mode":"probe"', '"mode":"implementation"')],
-    [h.pre, (text: string) => { const record = JSON.parse(text); delete record.attempts[0].permission; return JSON.stringify(record); }],
-    [h.ledger, (text: string) => text.replaceAll('"task_mode":"100644"', '"task_mode":"100755"')],
-    [h.record, (text: string) => text.replace("통과 근거", "변조한 근거")],
-  ] as const) {
-    const original = readFileSync(path, "utf8");
-    write(path, change(original));
-    const result = h.gate("check");
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /알림[\s\S]*범위 재검토/);
-    write(path, original);
-  }
-  assert.deepEqual([h.pre, h.ledger, h.record].map((path) => readFileSync(path, "utf8")), pristine);
-  const stripped = pristine[1]!.trim().split("\n").map((line) => {
-    const row = JSON.parse(line);
-    delete row.permission;
-    delete row.permission_basis;
-    return JSON.stringify(row);
-  }).join("\n");
-  write(h.ledger, stripped);
-  const noPermission = JSON.parse(pristine[0]!);
-  delete noPermission.attempts[0].permission;
-  write(h.pre, JSON.stringify(noPermission));
-  assert.match(h.gate("check").stdout, /review\.permission/);
-  write(h.pre, pristine[0]!);
-  write(h.ledger, pristine[1]!);
-  for (const current of [
-    h.snapshot.replace("목적 고정", "새 목표"), h.snapshot.replace("통과 근거", "다른 근거"),
-    h.snapshot.replace("후속 문구 C", "위치 밖 수정"), h.snapshot.replace("먼저 문구 A", "먼저 문구 A\0"),
-    h.snapshot.replace("먼저 문구 A\n", ""), h.snapshot.replace("먼저 문구 A", "## 새로운 절"),
-  ]) {
-    write(h.target, current);
-    const result = h.gate("check");
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /알림[\s\S]*범위 재검토/);
-  }
-  writeFileSync(h.target, Buffer.concat([Buffer.from(h.snapshot), Buffer.from([0xff])]));
-  assert.match(h.gate("check").stdout, /UTF-8 텍스트/);
-  write(h.target, h.snapshot);
-  chmodSync(h.target, 0o755);
-  const mode = h.gate("check");
-  assert.equal(mode.status, 1, "검토 대상의 파일 종류·모드 변경은 경로 안전이라 막는다");
-  assert.match(mode.stdout, /빠진 것:[\s\S]*파일 모드/);
-  chmodSync(h.target, 0o644);
-  if (process.platform !== "win32") {
-    renameSync(h.target, join(h.dir, "옛 대상.md"));
-    symlinkSync(join(h.dir, "옛 대상.md"), h.target);
-    for (const name of ["check", "done"]) {
-      const linked = h.gate(name);
-      assert.equal(linked.status, 1, "경로 안전 거부는 알림이 아니다");
-      assert.match(linked.stdout, /빠진 것:[\s\S]*경로가 안전하지 않다/);
-    }
-    assert.ok(lstatSync(h.target).isSymbolicLink());
-    rmSync(h.target);
-    renameSync(join(h.dir, "옛 대상.md"), h.target);
-  }
-  const edit = h.snapshot.replace("먼저 문구 A", "먼저 문구 A 수정\n보충 한 줄").replace("나중 문구 B", "나중 문구 B 수정");
-  write(h.target, h.snapshot.replace("통과 근거", "index 안의 보호 줄 변경"));
-  git(h.wt, "add", h.target);
-  write(h.target, h.snapshot);
-  assert.match(h.gate("done").stdout, /index: .*범위 재검토/);
-  git(h.wt, "reset", "-q", "HEAD", "--", h.target);
-  write(h.target, edit);
-  const receipt = join(h.dir, "evidence/REVIEW-APPLIED.json");
-  const checked = h.gate("check");
-  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
-  assert.equal(existsSync(receipt), false);
-  const stopped = h.gate("done");
-  assert.equal(stopped.status, 0, stopped.stdout + stopped.stderr);
-  const applied = JSON.parse(readFileSync(receipt, "utf8"));
-  assert.deepEqual([applied.original_hash, applied.current_hash], [reviewHash(h.snapshot), reviewHash(edit)]);
-  assert.match(applied.diff, /- 먼저 문구 A\n\+ 먼저 문구 A 수정\n\+ 보충 한 줄/);
-  assert.match(applied.diff, /- 나중 문구 B\n\+ 나중 문구 B 수정/);
-  const implementation = join(h.dir, "evidence/implementation.patch");
-  write(implementation, "diff --git a/src/a.ts b/src/a.ts\n--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1 @@\n-old\n+합성 구현 변경\n");
-  const prompts: string[] = [];
-  const result = await reviewWithFixture(implementation, "```pace-review\n{\"version\":1,\"findings\":[]}\n```\npass", prompts);
-  assert.equal(result.code, 0, JSON.stringify(result.output));
-  assert.match(prompts[0]!, /사전 검토 허용 위치에서 반영한 TASK 변경/);
-  assert.ok(prompts[0]!.includes(applied.current_hash));
-  assert.ok(prompts[0]!.includes("나중 문구 B 수정"));
-  git(h.wt, "add", "-A");
-  git(h.wt, "commit", "-qm", "feat(P001/T01): 허용 수정");
-});
-
-async function reviewWithFixture(target: string, response: string, prompts: string[] = []) {
-  const executor: Executor = {
-    agent: "codex", mode: "p",
-    capabilities: { models: true, effort: true, systemPrompt: false, resume: false, writeAccess: true },
-    async run(request) {
-      prompts.push(request.prompt);
-      return normalizeResult(request, { text: evidenceReviewFixture(request.prompt, response), provider: "openai" },
-        { durationMs: 1, enforcement: "fake" });
-    },
-  };
-  const outputs: string[] = [];
-  const code = await verifyCommand(["--target", target, "--author-agent", "claude", "--purpose", "검토 허가의 실제 기록 흐름"], {
-    executors: () => [executor], write: (text) => outputs.push(text),
-  });
-  return { code, output: JSON.parse(outputs.join("")) };
-}
-
-test("허가 범위: verify가 Git 기준을 고정하고 잘못된 경로·보호 줄은 pass를 만들지 않는다", async () => {
-  const h = permissionFixture();
-  const prompts: string[] = [];
-  for (const permission of [
-    { ...h.permission, paths: ["../src/probe.ts"] },
-    { ...h.permission, protected: [{ from: 1, to: 200 }] },
-    h.permission,
-  ]) {
-    const checked = await reviewWithFixture(h.target, h.raw(permission), prompts);
-    assert.equal(checked.code, 0, JSON.stringify(checked.output));
-    if (permission !== h.permission) {
-      assert.equal(checked.output.review.verdict, "unknown");
-      assert.ok(checked.output.assessment.evidence.issues.includes("permission_unverified"));
-      continue;
-    }
-    assert.deepEqual(checked.output.review.permission, h.grant);
-    assert.match(prompts.at(-1)!, /permission/);
-    h.save({ ...h.attempt, evidence: checked.output.review.record, permission: checked.output.review.permission });
-    const accepted = h.gate("check");
-    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
-  }
-});
-
-test("허가 범위: 사용자의 A-3 예외는 유지하고 이전 탐침 허가를 자동으로 넓히지 않는다", async () => {
-  const finding = { id: "F1", severity: "blocking", category: "scope", location: "TASK.md:11",
-    scenario: "일반 파일 경로를 검증하지 못하면 허가 범위를 판정할 수 없다", reproduction: "대조할 수 없는 경로로 판정 조건을 실행한다", confidence: "high" };
-  for (const prior of [false, true]) {
-    const h = permissionFixture();
-    if (prior) h.seed();
-    const response = ["검토 본문", "```pace-review", JSON.stringify({ version: 1, findings: [finding] }), "```", "fail"].join("\n");
-    const checked = await reviewWithFixture(h.target, response);
-    assert.equal(checked.output.review.verdict, "fail", JSON.stringify(checked.output));
-    const evidence = "evidence/owner-decision.md";
-    write(join(h.dir, evidence), "합성 owner 결정 · 검토 미충족을 수용한다.\n");
-    const fail = { hash: reviewHash(h.snapshot), provider: "openai", cross: true, status: "fail", blocking: 1,
-      evidence: checked.output.review.record, continuity: prior ? "changed" : "new", ...(prior ? { reason: "보완된 맥락" } : {}) };
-    const waiver = { by: "user", hash: reviewHash(h.snapshot), evidence, reason: "명시적으로 미충족 수용", date: "2026-11-26" };
-    const approval = { version: 1, author: "anthropic", attempts: prior ? [h.attempt, fail] : [fail], waiver };
-    write(h.pre, JSON.stringify({ ...approval, waiver: { ...waiver, by: "pm" } }));
-    assert.match(h.gate("check").stdout, /사용자 결정만/);
-    write(h.pre, JSON.stringify(approval));
-    const accepted = h.gate("check");
-    assert.equal(accepted.status, 0, accepted.stdout + accepted.stderr);
-    write(join(h.wt, "src/feature.ts"), "export const feature = 2;\n");
-    const narrowed = h.gate("check");
-    assert.equal(narrowed.status, 0, narrowed.stdout + narrowed.stderr);
-    if (prior) assert.match(narrowed.stdout, /사용자 예외는 앞선 허가 범위를 넓히지 않는다.*범위 재검토/);
-  }
-});
-
-test("T06 verify와 생성한 PRE-REVIEW가 실제 프로젝트 check를 통과한다", async () => {
-  const h = permissionFixture();
-  const result = await reviewWithFixture(h.target, h.raw(h.permission));
-  assert.equal(result.code, 0, JSON.stringify(result.output));
-  assert.deepEqual(result.output.review.permission, h.grant);
-  const recorded = runPace(["agent", "review-pre", "--target", h.target, "--author-provider", "anthropic"], { cwd: h.wt, home: h.home });
-  assert.equal(recorded.status, 0, recorded.stdout + recorded.stderr);
-  assert.equal(JSON.parse(recorded.stdout).pre_review_ok, true);
-  const checked = h.gate("check");
-  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
-  assert.doesNotMatch(checked.stdout, /사전 검토: /);
 });
 
 test("done: 상태·백로그·커밋 칸을 맞추고 고칠 수 없는 문서 형식을 알린다", async (ctx) => {
@@ -1653,13 +1292,18 @@ test("new·start·merge 위치와 상태 규칙: 브랜치 번호, 하위 폴더
 
   // 준비 명령의 산출물을 치우고 실제 마감으로 검사한 병합 후보를 만든다.
   rmSync(join(wt, ".prepared"));
+  const preparationStatus = git(wt, "status", "--porcelain");
+  if (preparationStatus) {
+    git(wt, "add", "-A");
+    git(wt, "commit", "-qm", "test: 준비 뒤 마감 후보");
+  }
   const finished = runCli(home, wt, "finish", "P005");
   assert.equal(finished.status, 0, finished.stdout + finished.stderr);
   const mainBeforeDirty = git(main, "rev-parse", "HEAD");
 
   // worktree가 더러우면 merge 거부 — 아무것도 바뀌지 않는다
   write(join(wt, "scratch.txt"), "임시");
-  const dirty = runCli(home, main, "merge", "P005", "--yes", "--by", "coordinator");
+  const dirty = runCli(home, main, "merge", "P005", "--yes", "--by", "coordinator", "--commit", git(main, "rev-parse", "project/P005"));
   assert.equal(dirty.status, 1);
   assert.match(dirty.stderr, /worktree에 커밋하지 않은 변경/);
   assert.equal(git(main, "rev-parse", "HEAD"), mainBeforeDirty);
@@ -2089,9 +1733,9 @@ test("finish: changed sources produce candidate notes and every waived page must
   assert.equal(runCli(home, main, "start", "P001").status, 0);
   const wt = join(dirname(main), "app.wt", "P001");
   writeFileSync(join(wt, "docs", "README.md"), "# changed\n");
-  git(wt, "add", "docs/README.md"); git(wt, "commit", "-qm", "source changed");
+  git(wt, "add", "-A"); git(wt, "commit", "-qm", "source changed");
   const result = runCli(home, wt, "finish", "P001");
-  assert.equal(result.status, 0, "unfinished contract is a notice, not a stop");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /알림[\s\S]*PROJECT-CLOSE\.md가 없다/);
   assert.match(result.stdout, /브레인 갱신 후보: .pace[\\/]brain[\\/]pages[\\/]concept[\\/]one.md/);
   assert.match(result.stdout, /브레인 갱신 후보: .pace[\\/]brain[\\/]pages[\\/]concept[\\/]two.md/);
@@ -2351,12 +1995,14 @@ test("finish: 완료 태스크의 태그 커밋 누락 차단, 태그 커밋 후
   assert.equal(rejected.status, 1);
   assert.match(rejected.stdout, /T01: 태스크 커밋이 없다.*P001\/T01/);
   assert.match(readFileSync(join(projectDir(wt), "PROJECT.md"), "utf8"), /- 상태: 진행/);
+  git(wt, "add", "--", join(projectDir(wt), "log.jsonl")); git(wt, "commit", "-qm", "실패 근거 보존");
   git(wt, "checkout", "-qb", "unrelated-task-tag");
   git(wt, "commit", "--allow-empty", "-qm", "feat(P001/T01): 다른 브랜치에만 있는 태그");
   git(wt, "checkout", "project/P001");
   const unrelated = runCli(home, wt, "finish", "P001");
   assert.equal(unrelated.status, 1, "HEAD의 조상이 아닌 태그는 인정하지 않는다");
   assert.match(unrelated.stdout, /T01: 태스크 커밋이 없다/);
+  git(wt, "add", "--", join(projectDir(wt), "log.jsonl"));
   git(wt, "commit", "--allow-empty", "-qm", "feat(P001/T01): 태그 커밋");
   const accepted = runCli(home, wt, "finish", "P001");
   assert.equal(accepted.status, 0, accepted.stderr + accepted.stdout);
@@ -2377,6 +2023,7 @@ test("finish: main에 선반영된 HEAD 조상의 태스크 커밋을 인정한�
   git(main, "merge", "--ff-only", "project/P001");
   assert.equal(git(wt, "log", "--format=%h", "main..HEAD"), "");
   write(join(projectDir(wt), "PROJECT-CLOSE.md"), "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 변경 없음 |\n## 지표\n[집계](METRICS.md)\n작업 시간을 확인했다.\n");
+  git(wt, "add", "-A"); git(wt, "commit", "-qm", "docs: 마감 근거");
   const finished = runCli(home, wt, "finish", "P001");
   assert.equal(finished.status, 0, finished.stderr + finished.stdout);
   assert.match(readFileSync(join(projectDir(wt), "PROJECT.md"), "utf8"), /- 상태: 병합 대기/);
@@ -2453,7 +2100,8 @@ test("P025 실패 복구: 직접 finish 최종 커밋 실패는 거짓 완료를
   const before = [path, project, join(main, "backlogs/dashboard/data.js")].map((p) => readFileSync(p, "utf8"));
   const hook = join(main, ".git/hooks/commit-msg"); write(hook, '#!/bin/sh\ncase "$(cat "$1")" in *"마감"*) exit 1;; esac\nexit 0\n'); chmodSync(hook, 0o755);
   const result = runCli(home, main, "finish", "P001");
-  assert.equal(result.status, 1);
+  assert.notEqual(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout + result.stderr, /마감 Git 훅 실패 \(commit-msg\)/);
   assert.deepEqual([path, project, join(main, "backlogs/dashboard/data.js")].map((p) => readFileSync(p, "utf8")), before);
   assert.equal(git(main, "diff", "--cached", "--name-only"), "");
 });
@@ -2629,6 +2277,14 @@ test("P025 실패 복구: 보류 태스크의 BR은 전체 완료에서도 보�
   assert.match(readFileSync(bl, "utf8"), /BR01_보류.md\) \| 보류 \|/);
 });
 
+function commitRecoveryLog(worktree: string): void {
+  const log = join(projectDir(worktree), "log.jsonl");
+  git(worktree, "add", "--", log);
+  if (git(worktree, "diff", "--cached", "--name-only", "--", log)) {
+    git(worktree, "commit", "-qm", "복구 사건 보존");
+  }
+}
+
 test("P025 실패 복구: 병합 최종 커밋 거부는 FF 뒤 진행 상태를 복원한다", () => {
   for (const branchOnly of [false, true]) {
   const { home, main } = repoFixture();
@@ -2641,11 +2297,12 @@ test("P025 실패 복구: 병합 최종 커밋 거부는 FF 뒤 진행 상태를
   assert.equal(runCli(home, main, "start", "P001").status, 0);
   const wt = join(dirname(main), "app.wt/P001");
   write(join(projectDir(wt), "PROJECT-CLOSE.md"), "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 없음 |\n## 지표\n[집계](METRICS.md)\n시간 확인.\n");
+  git(wt, "add", "-A"); git(wt, "commit", "-qm", "docs: 마감 근거");
   const finish = runCli(home, wt, "finish", "P001"); assert.equal(finish.status, 0, finish.stdout + finish.stderr);
   const wtHead = git(wt, "rev-parse", "HEAD");
   if (branchOnly) git(main, "worktree", "remove", wt);
   const hook = join(main, ".git/hooks/commit-msg"); write(hook, '#!/bin/sh\ncase "$(cat "$1")" in *"병합 완료"*) exit 1;; esac\nexit 0\n'); chmodSync(hook, 0o755);
-  const result = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator");
+  const result = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(main, "rev-parse", "project/P001"));
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /fast-forward는 완료/);
   assert.equal(git(main, "rev-parse", "HEAD"), wtHead);
@@ -2666,8 +2323,9 @@ test("P025 실패 복구: 병합 최종 커밋 거부는 FF 뒤 진행 상태를
     assert.equal(readFileSync(join(projectDir(wt), "log.jsonl"), "utf8").split("착수 결정 — 출처에 따라 바로 수행").length, decisionCount + 1);
     assert.equal(readFileSync(join(projectDir(wt), "log.jsonl"), "utf8").split('"type":"start"').length, startCount + 1);
   }
+  commitRecoveryLog(wt);
   const recovered = runCli(home, wt, "finish", "P001"); assert.equal(recovered.status, 0, recovered.stdout + recovered.stderr);
-  const merged = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator"); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+  const merged = runCli(home, main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(main, "rev-parse", "project/P001")); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   const payload = JSON.parse(/^window\.PACE_DATA = (.+);$/m.exec(readFileSync(join(main, "backlogs/dashboard/data.js"), "utf8"))![1]!) as { files: Record<string, string> };
   assert.equal(payload.files["backlogs/BL261108_01_병합/BACKLOG.md"], readFileSync(bl, "utf8"));
   assert.match(readFileSync(bl, "utf8"), /상태: 완료/);  }
@@ -2702,16 +2360,18 @@ test("P025 실패 복구: 시작 시 프로젝트 부분 스테이징 초안을 
   assert.equal(readFileSync(file, "utf8"), original);
 });
 
-test("P025 실패 복구: 직접 finish 첫 커밋 실패도 프로젝트 인덱스를 복원한다", () => {
+test("P025 실패 복구: 직접 finish 커밋 실패 시 프로젝트 인덱스를 복원한다", () => {
   const { home, main } = repoFixture();
   assert.equal(runCli(home, main, "new", "실패").status, 0);
   const project = join(projectDir(main), "PROJECT.md");
   writeFileSync(project, readFileSync(project, "utf8").replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 결과 | CLI |"));
   const close = join(projectDir(main), "PROJECT-CLOSE.md");
   write(close, "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 없음 |\n## 지표\n[집계](METRICS.md)\n시간 확인.\n");
-  const hook = join(main, ".git/hooks/commit-msg"); write(hook, '#!/bin/sh\ncase "$(cat "$1")" in *"목차 갱신"*) exit 1;; esac\nexit 0\n'); chmodSync(hook, 0o755);
+  const hook = join(main, ".git/hooks/commit-msg"); write(hook, '#!/bin/sh\ncase "$(cat "$1")" in *"마감"*) exit 1;; esac\nexit 0\n'); chmodSync(hook, 0o755);
   const before = git(main, "diff", "--cached", "--name-only");
-  assert.equal(runCli(home, main, "finish", "P001").status, 1);
+  const failed = runCli(home, main, "finish", "P001");
+  assert.notEqual(failed.status, 0, failed.stdout + failed.stderr);
+  assert.match(failed.stdout + failed.stderr, /마감 Git 훅 실패 \(commit-msg\)/);
   assert.equal(git(main, "diff", "--cached", "--name-only"), before);
   assert.ok(existsSync(close));
 });
@@ -2724,8 +2384,10 @@ test("P025 실패 복구: 프로젝트 바이너리와 파일 권한을 정확�
   write(join(projectDir(main), "PROJECT-CLOSE.md"), "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 없음 |\n## 지표\n[집계](METRICS.md)\n시간 확인.\n");
   const binary = join(projectDir(main), "sample.bin");
   const bytes = Buffer.from([0, 255, 128, 65]); writeFileSync(binary, bytes); chmodSync(binary, 0o700);
-  const hook = join(main, ".git/hooks/commit-msg"); write(hook, '#!/bin/sh\ncase "$(cat "$1")" in *"목차 갱신"*) exit 1;; esac\nexit 0\n'); chmodSync(hook, 0o755);
-  assert.equal(runCli(home, main, "finish", "P001").status, 1);
+  const hook = join(main, ".git/hooks/commit-msg"); write(hook, '#!/bin/sh\ncase "$(cat "$1")" in *"마감"*) exit 1;; esac\nexit 0\n'); chmodSync(hook, 0o755);
+  const failed = runCli(home, main, "finish", "P001");
+  assert.notEqual(failed.status, 0, failed.stdout + failed.stderr);
+  assert.match(failed.stdout + failed.stderr, /마감 Git 훅 실패 \(commit-msg\)/);
   assert.deepEqual(readFileSync(binary), bytes);
   if (process.platform !== "win32") assert.equal(lstatSync(binary).mode & 0o777, 0o700);
   assert.equal(git(main, "diff", "--cached", "--name-only"), "");
@@ -2761,7 +2423,7 @@ test("P025 v2: 분기된 동기화 worktree는 start와 launch로 재개한다",
   }
 });
 
-test("P025 v2: 직접 finish 중간 커밋 뒤 최종 실패는 삭제 staged 없이 재시도한다", () => {
+test("P025 v2: 직접 finish 커밋 실패 뒤 삭제 staged 없이 재시도한다", () => {
   const { home, main } = repoFixture();
   const bl = join(main, "backlogs/BL261108_01_중간/BACKLOG.md");
   write(bl, "# 백로그\n- 상태: 대기\n"); write(join(main, "backlogs/README.html"), "dashboard"); write(join(main, "backlogs/dashboard/data.js"), "old");
@@ -2771,7 +2433,11 @@ test("P025 v2: 직접 finish 중간 커밋 뒤 최종 실패는 삭제 staged �
   writeFileSync(project, readFileSync(project, "utf8").replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 결과 | CLI |"));
   write(join(projectDir(main), "PROJECT-CLOSE.md"), "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 없음 |\n## 지표\n[집계](METRICS.md)\n시간 확인.\n");
   const hook = join(main, ".git/hooks/commit-msg"); write(hook, '#!/bin/sh\ncase "$(cat "$1")" in *"마감"*) exit 1;; esac\nexit 0\n'); chmodSync(hook, 0o755);
-  const failed = runCli(home, main, "finish", "P001"); assert.equal(failed.status, 1);
+  const head = git(main, "rev-parse", "HEAD");
+  const failed = runCli(home, main, "finish", "P001");
+  assert.notEqual(failed.status, 0, failed.stdout + failed.stderr);
+  assert.match(failed.stdout + failed.stderr, /마감 Git 훅 실패 \(commit-msg\)/);
+  assert.equal(git(main, "rev-parse", "HEAD"), head);
   assert.equal(git(main, "diff", "--cached", "--diff-filter=D", "--name-only"), "");
   write(hook, "#!/bin/sh\nexit 0\n");
   const retry = runCli(home, main, "finish", "P001"); assert.equal(retry.status, 0, retry.stdout + retry.stderr);
@@ -2813,11 +2479,12 @@ test("P025 v2: 병합 기록 EIO는 소유 임시 파일을 정리하고 복구 
     assert.equal((await runDirect(home, main, "start", "P001")).status, 0);
     const wt = join(dirname(main), "app.wt/P001");
     write(join(projectDir(wt), "PROJECT-CLOSE.md"), "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 없음 |\n## 지표\n[집계](METRICS.md)\n시간 확인.\n");
+    git(wt, "add", "-A"); git(wt, "commit", "-qm", "docs: 마감 근거");
     const ready = (await runDirect(home, wt, "finish", "P001")); assert.equal(ready.status, 0, ready.stdout + ready.stderr);
     if (branchOnly) git(main, "worktree", "remove", wt);
     const injection = join(home, "fault.mjs");
     write(injection, `import fs from 'node:fs';\nimport { syncBuiltinESMExports } from 'node:module';\nconst original = fs.renameSync; let fired = false;\nfs.renameSync = function(src, dest) {\n const complete = (() => { try { return fs.readFileSync(process.env.P025_FAULT_BACKLOG, 'utf8').includes('- 상태: 완료'); } catch { return false; } })();\n const matches = process.env.P025_FAULT_MODE === 'metrics' ? String(dest).endsWith('METRICS.md') : String(dest).endsWith('data.js') && complete;\n if (!fired && matches) { fired = true; const error = new Error('P025_INJECTED_EIO'); error.code = 'EIO'; throw error; }\n return original.call(this, src, dest);\n};\nsyncBuiltinESMExports();\n`);
-    const failed = runPace(["project", "merge", "P001", "--yes", "--by", "coordinator"], { home, cwd: main, timeout: 60_000, env: { NODE_OPTIONS: `--import=${pathToFileURL(injection).href}`, P025_FAULT_MODE: mode, P025_FAULT_BACKLOG: bl } });
+    const failed = runPace(["project", "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(main, "rev-parse", "project/P001")], { home, cwd: main, timeout: 60_000, env: { NODE_OPTIONS: `--import=${pathToFileURL(injection).href}`, P025_FAULT_MODE: mode, P025_FAULT_BACKLOG: bl } });
     assert.equal(failed.status, 1, failed.stdout + failed.stderr); assert.match(failed.stderr, /P025_INJECTED_EIO/);
     assert.match(failed.stderr, /pace project finish P001/); assert.match(readFileSync(bl, "utf8"), /상태: 진행/);
     assert.deepEqual(readdirSync(projectDir(main)).filter((n) => /^\.[0-9a-f]{12}\.tmp$/.test(n)), []);
@@ -2826,8 +2493,9 @@ test("P025 v2: 병합 기록 EIO는 소유 임시 파일을 정리하고 복구 
       const log = join(projectDir(main), "log.jsonl"); git(main, "add", log); git(main, "commit", "-qm", "실패 기록 보존");
       const restarted = (await runDirect(home, main, "start", "P001")); assert.equal(restarted.status, 0, restarted.stdout + restarted.stderr);
     }
+    commitRecoveryLog(wt);
     const recovered = (await runDirect(home, wt, "finish", "P001")); assert.equal(recovered.status, 0, recovered.stdout + recovered.stderr);
-    const merged = (await runDirect(home, main, "merge", "P001", "--yes", "--by", "coordinator")); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+    const merged = (await runDirect(home, main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(main, "rev-parse", "project/P001"))); assert.equal(merged.status, 0, merged.stdout + merged.stderr);
     const data = JSON.parse(/^window\.PACE_DATA = (.+);$/m.exec(readFileSync(join(main, "backlogs/dashboard/data.js"), "utf8"))![1]!) as { files: Record<string, string> };
     assert.equal(data.files["backlogs/BL261108_01_EIO/BACKLOG.md"], readFileSync(bl, "utf8"));
     assert.match(readFileSync(bl, "utf8"), /상태: 완료/);
@@ -2906,6 +2574,7 @@ test("BL 생명주기: finish와 실제 merge에서만 완료하며 미리보기
     const root = direct ? main : join(dirname(main), "app.wt", "P001");
     const close = join(projectDir(root), "PROJECT-CLOSE.md");
     write(close, "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 없음 |\n## 지표\n[집계](METRICS.md)\n시간 확인.\n");
+    if (!direct) { git(root, "add", "-A"); git(root, "commit", "-qm", "docs: 마감 근거"); }
     const finished = (await runDirect(home, root, "finish", "P001"));
     assert.equal(finished.status, 0, finished.stdout + finished.stderr);
     const overview = join(root, "backlogs", basename(bl), "BACKLOG.md");
@@ -2917,7 +2586,7 @@ test("BL 생명주기: finish와 실제 merge에서만 완료하며 미리보기
       assert.match(preview.stdout, /references\/finish\.md.*허브가 병합 대상을 검토.*--yes.*owner는 결과 보고를 읽고 푸시를 결정/);
       assert.equal(readFileSync(join(bl, "BACKLOG.md"), "utf8"), before);
       if (mode === "branch-only") git(main, "worktree", "remove", root);
-      const merged = (await runDirect(home, main, "merge", "P001", "--yes", "--by", "coordinator"));
+      const merged = (await runDirect(home, main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(main, "rev-parse", "project/P001")));
       assert.equal(merged.status, 0, merged.stdout + merged.stderr);
       assert.match(readFileSync(join(bl, "BACKLOG.md"), "utf8"), /상태: 완료/);
     }
@@ -3087,6 +2756,7 @@ test('동시 프로젝트: 한쪽 병합 후 다른 쪽 finish는 생성 자료�
     const done = runCli(home, wt, 'done', id, 'T01'); assert.equal(done.status, 0, done.stderr + done.stdout);
     git(wt, 'add', '-A'); git(wt, 'commit', '-qm', `feat(${id}/T01): 작업`);
     write(join(project, 'PROJECT-CLOSE.md'), '# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 없음 |\n## 지표\n[집계](METRICS.md)\n시간을 확인했다.\n');
+    git(wt, 'add', '-A'); git(wt, 'commit', '-qm', 'docs: 마감 근거');
   };
   prepare(wt1, 'P001'); prepare(wt2, 'P002');
   const finish2 = runCli(home, wt2, 'finish', 'P002'); assert.equal(finish2.status, 0, finish2.stdout + finish2.stderr);
@@ -3094,7 +2764,7 @@ test('동시 프로젝트: 한쪽 병합 후 다른 쪽 finish는 생성 자료�
   assert.equal(runCli(home, main, 'list').status, 0);
   const preview2 = runCli(home, main, 'merge', 'P002'); assert.equal(preview2.status, 0, preview2.stdout + preview2.stderr);
   assert.equal(readFileSync(join(main, 'backlogs/dashboard/data.js'), 'utf8'), beforeRead);
-  const merge2 = runCli(home, main, 'merge', 'P002', '--yes', '--by', 'coordinator'); assert.equal(merge2.status, 0, merge2.stdout + merge2.stderr);
+  const merge2 = runCli(home, main, 'merge', 'P002', '--yes', '--by', 'coordinator', "--commit", git(main, "rev-parse", "project/P002")); assert.equal(merge2.status, 0, merge2.stdout + merge2.stderr);
   const finish1 = runCli(home, wt1, 'finish', 'P001'); assert.equal(finish1.status, 0, finish1.stdout + finish1.stderr);
   assert.equal(git(wt1, 'status', '--porcelain'), '');
   assert.match(readFileSync(join(wt1, 'backlogs/dashboard/data.js'), 'utf8'), /병합 대기/);
@@ -3129,84 +2799,29 @@ test('start 자동 커밋 자료는 작업본에서만 삭제된 인덱스 문�
   assert.doesNotMatch(git(main, 'diff', '--cached', '--name-only'), /backlogs\/BL_EXISTING\/BACKLOG\.md/);
 });
 
-test('기존 사전 검토 표지가 있는 태스크는 check와 done에서 알림을 받고, 안전하지 않은 기록 경로는 막는다', async () => {
-  const { reviewHash } = await import('../src/project/pre-review.ts');
-  const { home, main } = repoFixture();
-  assert.equal(runCli(home, main, 'new', '검토 게이트').status, 0);
-  assert.equal(runCli(home, main, 'start', 'P001').status, 0);
-  const wt = join(dirname(main), 'app.wt', 'P001');
-  const created = runPace(['project', 'task', 'P001', '검토'], { home, cwd: wt, timeout: 60_000 });
-  assert.equal(created.status, 0);
-  const dir = join(projectDir(wt), 'tasks', 'T01_검토');
-  const generated = readFileSync(join(dir, 'TASK.md'), 'utf8');
-  assert.doesNotMatch(generated, /^- (?:사전 검토|TASK 형식):/m);
-  const marked = generated.replace('- 상태: 진행\n', '- 상태: 진행\n- 사전 검토: v1\n- TASK 형식: v2\n')
-    .replace('## 기준', '## 증명 범위\n\n- 판정 주체: 자동 테스트\n- 구현 후 reviewer: 필요 — 시험 고정본\n\n## 기준');
-  writeFileSync(join(dir, 'TASK.md'), marked);
+test("기존 검토 기록의 위험 경로는 check·done에서 차단한다", { skip: process.platform === "win32" }, () => {
+  const { home, wt, proj, dir } = unsafeTaskFixture();
   passTask(dir);
-  const task = readFileSync(join(dir, 'TASK.md'), 'utf8');
-  assert.match(task, /사전 검토: v1/);
-  const noticed = (name: string) => {
-    const result = runCli(home, wt, name, 'P001', 'T01');
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /알림[\s\S]*사전 검토/);
-  };
-  const blocked = (name: string) => {
-    const result = runCli(home, wt, name, 'P001', 'T01');
-    assert.equal(result.status, 1, result.stdout + result.stderr);
-    assert.match(result.stdout, /빠진 것:[\s\S]*경로가 안전하지 않다/);
-  };
-  noticed('check');
-  noticed('done');
-  assert.match(readFileSync(join(dir, 'TASK.md'), 'utf8'), /상태: 완료/);
-  write(join(dir, 'evidence', 'review.md'), '독립 검토 결과');
-  write(join(dir, 'PRE-REVIEW.json'), JSON.stringify({ version: 1, author: 'openai', attempts: [{ hash: reviewHash(task), provider: 'anthropic', cross: true, status: 'pass', blocking: 0, evidence: 'evidence/review.md', continuity: 'new' }] }));
-  assert.equal(runCli(home, wt, 'check', 'P001', 'T01').status, 0);
-  assert.equal(runCli(home, wt, 'done', 'P001', 'T01').status, 0);
-  assert.equal(runCli(home, wt, 'check', 'P001', 'T01').status, 0);
-  writeFileSync(join(dir, 'TASK.md'), readFileSync(join(dir, 'TASK.md'), 'utf8') + '\n변경\n');
-  noticed('check');
-  const beforeProject = readFileSync(join(projectDir(wt), 'PROJECT.md'), 'utf8');
-  // 태스크 커밋이 없어 마감은 막히고, 사전 검토 지적은 알림으로 함께 보인다
-  const finish = runCli(home, wt, 'finish', 'P001');
-  assert.notEqual(finish.status, 0);
-  assert.match(finish.stdout, /알림[\s\S]*사전 검토/);
-  assert.match(finish.stdout, /빠진 것:[\s\S]*태스크 커밋이 없다/);
-  assert.equal(readFileSync(join(projectDir(wt), 'PROJECT.md'), 'utf8'), beforeProject);
-  noticed('done');
-  assert.equal(readFileSync(join(projectDir(wt), 'PROJECT.md'), 'utf8'), beforeProject);
-  git(wt, 'add', '-A');
-  const commit = gitRun(wt, ['commit', '-m', 'feat(P001/T01): invalid review']);
-  assert.equal(commit.status, 0, commit.stdout + commit.stderr);
-  assert.match(commit.stdout + commit.stderr, /사전 검토/);
-  const current = readFileSync(join(dir, 'TASK.md'), 'utf8');
-  const newAttempt = { hash: reviewHash(current), provider: 'anthropic', cross: true, status: 'pass', blocking: 0, evidence: 'evidence/review.md', continuity: 'same' };
-  const record = { version: 1, author: 'openai', attempts: [{ ...newAttempt, hash: reviewHash(task), status: 'fail', blocking: 1, continuity: 'new' }, newAttempt] };
-  writeFileSync(join(dir, 'PRE-REVIEW.json'), JSON.stringify(record));
-  assert.equal(runCli(home, wt, 'check', 'P001', 'T01').status, 0);
-  for (const bad of [
-    { ...record, version: 2 },
-    { ...record, attempts: [{ ...newAttempt, status: 'fail', blocking: 1 }] },
-    { ...record, attempts: [{ ...newAttempt, blocking: 2 }] },
-    { ...record, attempts: [{ ...newAttempt, evidence: 'evidence/missing' }] },
-  ]) {
-    writeFileSync(join(dir, 'PRE-REVIEW.json'), JSON.stringify(bad));
-    noticed('check');
-    noticed('done');
+  const task = join(dir, "TASK.md"), record = join(dir, "PRE-REVIEW.json");
+  writeFileSync(task, readFileSync(task, "utf8").replace("- 상태: 진행", "- 상태: 진행\n- 사전 검토: v1"));
+  write(join(dir, "evidence", "review.md"), "합성 검토 결과");
+  const save = (evidence: string) => writeFileSync(record, JSON.stringify({ attempts: [{ evidence }] }));
+  const beforeProject = readFileSync(join(proj, "PROJECT.md"));
+  const beforeTask = readFileSync(task);
+  const check = runCli(home, wt, "check", "P001", "T01");
+  assert.equal(check.status, 0, check.stdout + check.stderr);
+  assert.doesNotMatch(check.stdout, /사전 검토/);
+  symlinkSync("evidence", join(dir, "linked"));
+  for (const evidence of ["../outside", "linked/review.md"]) {
+    save(evidence);
+    for (const cmd of ["check", "done"]) {
+      const rejected = runCli(home, wt, cmd, "P001", "T01");
+      assert.equal(rejected.status, 1, rejected.stdout + rejected.stderr);
+      assert.match(rejected.stdout, /빠진 것:[\s\S]*경로가 안전하지 않다/);
+    }
   }
-  writeFileSync(join(dir, 'PRE-REVIEW.json'), JSON.stringify({ ...record, attempts: [{ ...newAttempt, evidence: '../outside' }] }));
-  blocked('check');
-  blocked('done');
-  writeFileSync(join(dir, 'PRE-REVIEW.json'), '{');
-  noticed('check');
-  rmSync(join(dir, 'PRE-REVIEW.json'));
-  symlinkSync('evidence/review.md', join(dir, 'PRE-REVIEW.json'));
-  blocked('check');
-  rmSync(join(dir, 'PRE-REVIEW.json'));
-  symlinkSync('evidence', join(dir, 'linked'));
-  writeFileSync(join(dir, 'PRE-REVIEW.json'), JSON.stringify({ ...record, attempts: [{ ...newAttempt, evidence: 'linked/review.md' }] }));
-  blocked('check');
-  blocked('done');
+  assert.deepEqual(readFileSync(join(proj, "PROJECT.md")), beforeProject);
+  assert.deepEqual(readFileSync(task), beforeTask);
 });
 
 test("start --launch: worktree에서 done이 백로그 현황 표를 고치고 main이 앞서 나가도 다시 띄운다", () => {
@@ -3233,8 +2848,7 @@ test("start --launch: worktree에서 done이 백로그 현황 표를 고치고 m
   assert.match(readFileSync(wtBacklog, "utf8"), /\| 완료 \| — \| P001 \|/, "worktree 백로그를 되돌리지 않는다");
 });
 
-test('P017 T01 S-3: check와 done은 구현 후 reviewer 줄 형식 문제를 같은 문구로 보고하고, 줄을 넣으면 그 문제가 없다', async () => {
-  const { reviewHash } = await import('../src/project/pre-review.ts');
+test('P017 T01 S-3: check와 done은 구현 후 reviewer 줄 형식 문제를 같은 문구로 보고하고, 줄을 넣으면 그 문제가 없다', () => {
   const { home, main } = repoFixture();
   assert.equal(runCli(home, main, 'new', '줄 게이트').status, 0);
   assert.equal(runCli(home, main, 'start', 'P001').status, 0);
@@ -3248,11 +2862,6 @@ test('P017 T01 S-3: check와 done은 구현 후 reviewer 줄 형식 문제를 �
   const missing = valid.replace(/- 구현 후 reviewer: [^\n]*\n/, '');
   writeFileSync(join(dir, 'TASK.md'), missing);
   passTask(dir);
-  const pass = (task: string) => {
-    write(join(dir, 'evidence', 'review.md'), '독립 검토 결과');
-    write(join(dir, 'PRE-REVIEW.json'), JSON.stringify({ version: 1, author: 'openai', attempts: [{ hash: reviewHash(task), provider: 'anthropic', cross: true, status: 'pass', blocking: 0, evidence: 'evidence/review.md', continuity: 'new' }] }));
-  };
-  pass(readFileSync(join(dir, 'TASK.md'), 'utf8'));
   const beforeProject = readFileSync(join(projectDir(wt), 'PROJECT.md'), 'utf8');
   const outputs = ['check', 'done'].map((name) => {
     const result = runCli(home, wt, name, 'P001', 'T01');
@@ -3265,7 +2874,6 @@ test('P017 T01 S-3: check와 done은 구현 후 reviewer 줄 형식 문제를 �
   assert.deepEqual(outputs[1], outputs[0]);
   assert.notEqual(readFileSync(join(projectDir(wt), 'PROJECT.md'), 'utf8'), beforeProject, 'done은 알림과 함께 완료를 기록한다');
   writeFileSync(join(dir, 'TASK.md'), readFileSync(join(dir, 'TASK.md'), 'utf8').replace('- 판정 주체: 자동 테스트\n', '- 판정 주체: 자동 테스트\n- 구현 후 reviewer: 생략 — 문구만 바뀐다\n'));
-  pass(readFileSync(join(dir, 'TASK.md'), 'utf8'));
   const check = runCli(home, wt, 'check', 'P001', 'T01');
   assert.doesNotMatch(check.stdout + check.stderr, /구현 후 reviewer/);
   assert.equal(check.status, 0, check.stdout + check.stderr);

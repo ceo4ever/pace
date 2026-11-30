@@ -228,3 +228,10 @@
 ## [2026-11-30] lint | 정정: 직전 기록의 수정 수는 10쪽(본문 수정)·6쪽(주장 유지 확인)이다
 ## [2026-11-30] update | 설치·실행 함정 모음 (.pace/brain/pages/concept/install-and-launch-pitfalls.md)
 ## [2026-11-30] update | 백로그 대시보드 자동 갱신과 Git 경계 (.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md)
+## [2026-11-30] update | 검토 반복 실패 하네스 (.pace/brain/pages/concept/검토-반복-실패-하네스.md)
+## [2026-11-30] update | 작업 하네스 흐름 (.pace/brain/pages/flow/작업-하네스-흐름.md)
+## [2026-11-30] update | 저장소 팀 설계와 갱신 흐름 (.pace/brain/pages/flow/저장소-팀-설계와-갱신-흐름.md)
+## [2026-11-30] update | 프로젝트 지표 해석과 세션 기록 함정 (.pace/brain/pages/synthesis/프로젝트-지표-해석과-세션-기록-함정.md)
+## [2026-11-30] lint | P024에서 쓰이지 않은 팀 측정·검토 후속·사전 기록·역할 적재 점검을 제거하는 변경에 맞춰 네 페이지의 근거와 현재 경로를 대조했다.
+## [2026-11-30] update | 검토 반복 실패 하네스 (.pace/brain/pages/concept/검토-반복-실패-하네스.md)
+## [2026-11-30] update | 저장소 팀 설계와 갱신 흐름 (.pace/brain/pages/flow/저장소-팀-설계와-갱신-흐름.md)

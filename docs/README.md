@@ -46,7 +46,7 @@
 | 에이전트 호출 | `src/agent/` | TypeScript | `pace agent setup`·`run`·`verify` — 다른 제공자 에이전트를 `-p`·ACP로 부르는 호출 계약·체인·폴백 · [AGENT-CALL](AGENT-CALL.md#에이전트-호출) |
 | 검사 선택 | `src/test-runner/`, `.pace/test-map.json` | TypeScript·Node·Python unittest·vitest | `pace test changed·file·unit·all` — 변경 관련 단위·지정 단위·선언 전체 검사(불확실하면 전체) · [TESTING](TESTING.md#검사-선택) |
 | 공통 | `src/core/` | TypeScript | 경로·파일·frontmatter · [ARCHITECTURE](ARCHITECTURE.md#실행과-구성) |
-| 저장소 팀 | `src/team/`, `src/core/worker-tiers.ts`, `templates/team/` | TypeScript·Markdown·TOML | 원본·호스트 동기화, 실제 적재 점검 · [TEAM](TEAM.md) |
+| 저장소 팀 | `src/team/`, `src/core/worker-tiers.ts`, `templates/team/` | TypeScript·Markdown·TOML | 역할 원본·호스트 동기화 · [TEAM](TEAM.md) |
 | 메모리 | `src/memory/` | TypeScript | 프로필·프로젝트 공용 저장소 · [ARCHITECTURE](ARCHITECTURE.md#실행과-구성) |
 | 프로필 | `src/profile/` | TypeScript | 프로필 생성·복제, 온보딩 질문 원본 · [ARCHITECTURE](ARCHITECTURE.md#실행과-구성) |
 | 프로젝트 | `src/project/` | TypeScript | 상황 판별, 브레인, 작업 하네스(`harness.ts`) · [WORK-PROCESS](WORK-PROCESS.md) |
@@ -89,13 +89,13 @@
 
 ## 작업 프로세스
 
-세부(백로그 상태 전환·지표·사전 검토·사건 작성·대기·측정·선언 명령·커밋 게이트·작업자 모델)는 [WORK-PROCESS](WORK-PROCESS.md).
+세부(백로그 상태 전환·지표·사건 작성·대기·측정·선언 명령·커밋 게이트·작업자 모델)는 [WORK-PROCESS](WORK-PROCESS.md).
 
 - 관리 방식: 백로그(기획) + 프로젝트(실행)
 - 백로그: `backlogs/BL{YYMMDD}_{NN}_{이름}/BACKLOG.md`·`BR{NN}_{이름}.md`. 백로그 → 프로젝트, 브리프(영어 brief) → 같은 번호 태스크. `pace backlog new·brief`로 만들고 `pace project new --from <BL 폴더 또는 앞부분>`으로 착수한다.
 - 프로젝트: `projects/P{NNN}_{YYMMDD}_{이름}/` — `pace project new·start·task·check·done·finish·merge·stats`, 명령과 파일 위치는 `pace-project-dev` 스킬.
 - 브랜치: 작은 일(버그·문구·단발 수정)은 main 직접 커밋. 프로젝트는 worktree(`../pace.wt/P###`, 브랜치 `project/P###`). Orca 안이면 start가 작업자 세션을 띄우고 main 세션이 코디네이터
-- 병합은 허브가 main에서 미리보기를 확인하고 `pace project merge P### --yes --by coordinator`로 실행한다. 팀 프로젝트는 `--commit <승인한 전체 SHA>`도 붙인다. owner가 직접 실행하면 `--by user`를 쓴다. owner는 결과 보고를 읽고 푸시를 결정한다. 병합은 fast-forward이며 태스크 커밋을 유지한다. 미리보기는 환경 선언 변경과 worktree 제거 때 함께 지워질 무시 항목(무시된 폴더는 한 줄, 낱개 파일은 이름 — 앞 20곳·총수)을 보여 준다. 설치(`bash scripts/install.sh`)는 병합 뒤 main에서만
+- 병합은 허브가 main에서 미리보기를 확인하고 `pace project merge P### --yes --commit <승인한 전체 SHA> --by coordinator`로 실행한다. owner가 직접 실행하면 `--by user`를 쓴다. owner는 결과 보고를 읽고 푸시를 결정한다. 병합은 fast-forward이며 태스크 커밋을 유지한다. 숨긴 추적 상태가 있거나 확인할 수 없으면 병합 뒤 worktree를 남긴다. 미리보기는 환경 선언 변경과 worktree 제거 때 함께 지워질 무시 항목(무시된 폴더는 한 줄, 낱개 파일은 이름 — 앞 20곳·총수)을 보여 준다. 설치(`bash scripts/install.sh`)는 병합 뒤 main에서만
 - 상태 값: 태스크·브리프 대기 · 진행 · 완료 · 보류 / 프로젝트 정의 · 진행 · 병합 대기 · 완료
 - 진행 상황·이슈·할 일: 프로젝트 메모리 (`pace memory list --project`)
 - 결정의 이유·실측 결과·함정: 프로젝트 브레인 (`.pace/brain/`) — 백로그가 닫혀도 남길 지식
@@ -112,7 +112,6 @@
 | `AGENTS.md` | 일하는 법 요약과 길 안내 | — | 전체 | 항상 (자동) |
 | `docs/PRINCIPLES.md` | PACE의 목적과 원칙(영어) — owner가 정한 원칙과 허브가 고쳐 가는 운영 방법 두 층 | convention | 전체 | 규칙·검사·양식을 만들거나 고칠 때 |
 | `docs/SECURITY.md` | 민감 경로와 보안 체크리스트 | security | `src/setup/**`, `scripts/**`, `src/boot.ts`, `src/core/fsutil.ts`, `src/core/worker-tiers.ts`, `src/team/**`, `src/project/**`, `src/memory/**`, `src/profile/**`, `src/scout/**`, `src/intent/**` | 작업 시 |
-| `docs/TEAM-METRICS.md` | 팀 부담·품질·역할 관측, 회고 입력과 finish | spec | `src/project/team-*.ts`, `src/project/metrics-report.ts`, `src/project/metrics-document.ts`, `src/project/request-events.ts` | 작업 시 |
 | `docs/TEAM.md` | 팀 원본·생성물·모델 매핑·보존/권한 경계 | spec | `src/team/**`, `src/core/worker-tiers.ts`, `templates/team/**` | 작업 시 |
 | `README.md` | 소개·설치·사용·OPAL에서 넘어올 때 (사용자용) | — | — | 요청 시 |
 | `skills/pace-project-init/references/` | 정의서·백로그 형식, 분석 방법 | convention | `docs/**`, `backlogs/**`, `skills/pace-project-init/**` | 작업 시 |
