@@ -1,5 +1,6 @@
 import { InputSnapshot } from "../core/input-snapshot.ts";
 import { assertTeamFinishDestination, assertTeamFinishInputs, assertTeamFinishScope, checkedFinishTarget, commitTeamFinish, teamFinishFile, writeTeamFinish } from "./team-finish.ts";
+import { readTeamEvents } from "./team-input.ts";
 import { resolveWorkerRole, roleInstruction, soleLeadRole, startRoleRecord, type WorkerRole } from "../team/worker-role.ts";
 import { safeTeamPath } from "../team/store.ts";
 import { reviewIssues, taskPlanWarnings, UNSAFE_PATH } from "./pre-review.ts";
@@ -17,8 +18,9 @@ import { assertMetricsDestination, refreshProjectMetrics, metricsSummaryIssues }
 import { recordMetric, metricDir, failureReason, noticeData } from "./metrics.ts";
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, readdirSync, realpathSync, statSync, unlinkSync, writeFileSync, renameSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, readdirSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync, renameSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fillTemplate, folderName, today, writeFileAtomic } from "../core/fsutil.ts";
 import { assertSafeGitPath, templatesDir } from "../core/paths.ts";
@@ -111,8 +113,8 @@ function git(cwd: string, args: string[], allowFail = false): string {
   return r.status === 0 ? r.stdout.trim() : "";
 }
 
-function gitPath(cwd: string, args: string[]): string {
-  const r = gitSpawn(cwd, args);
+function gitPath(cwd: string, args: string[], env?: Record<string, string>): string {
+  const r = gitSpawn(cwd, args, env);
   if (r.status !== 0) throw new HarnessError(`git ${args.join(" ")} 실패: ${(r.stderr || r.stdout).trim()}`);
   return r.stdout.endsWith("\n") ? r.stdout.slice(0, -1) : r.stdout;
 }
@@ -140,10 +142,36 @@ function pendingPaths(root: string, detectRenames = true): string[] {
   return paths;
 }
 
+function hiddenTracked(flags: string): string[] {
+  return flags.split("\0").filter(entry => entry && !entry.startsWith("H ")).map(entry => entry.slice(2));
+}
+
+/** Read real workspace changes through a copy of the index when Git would hide tracked paths. */
+function withVisibleIndex<T>(root: string, inspect: (flags: string, env?: Record<string, string>) => T): T {
+  const flags = gitPath(root, ["ls-files", "-v", "-z"], REVIEW_GIT_ENV);
+  const hidden = hiddenTracked(flags);
+  if (!hidden.length) return inspect(flags);
+  const folder = mkdtempSync(join(tmpdir(), "pace-finish-index-"));
+  try {
+    const index = join(folder, "index");
+    copyFileSync(gitPath(root, ["rev-parse", "--path-format=absolute", "--git-path", "index"]), index);
+    const env = { ...REVIEW_GIT_ENV, GIT_INDEX_FILE: index };
+    for (let offset = 0; offset < hidden.length; offset += 32) {
+      for (const flag of ["--no-assume-unchanged", "--no-skip-worktree"]) {
+        gitPath(root, ["-c", "core.splitIndex=false", "--literal-pathspecs", "update-index", flag, "--", ...hidden.slice(offset, offset + 32)], env);
+      }
+    }
+    return inspect(flags, env);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+}
+
 /** Hash only: never persist source contents while checking command side effects. */
 function finishInputFingerprint(root: string): string {
   const hash = createHash("sha256");
-  for (const args of [["rev-parse", "HEAD"], ["status", "--porcelain", "-z", "--untracked-files=all"], ["diff", "--binary", "HEAD"], ["diff", "--cached", "--binary"]]) hash.update(git(root, args));
+  withVisibleIndex(root, (flags, env) => {
+    hash.update(flags);
+    for (const args of [["rev-parse", "HEAD"], ["status", "--porcelain", "-z", "--untracked-files=all"], ["diff", "--binary", "HEAD"], ["diff", "--cached", "--binary"]]) hash.update(gitPath(root, args, env));
+  });
   const untracked = gitSpawn(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
   if (untracked.status !== 0) throw new HarnessError("검사 전후 미추적 자료를 확인하지 못했다");
   for (const path of untracked.stdout.split("\0").filter(Boolean).sort()) {
@@ -170,18 +198,20 @@ function stageDashboard(root: string): boolean {
 }
 
 // 이번 명령이 쓰는 파일과 인덱스 항목만 실패 전 값으로 복원한다.
-export function snapshotOwned(root: string, paths: string[]): () => void {
-  const snapshots = [...new Set(paths)].map((path) => {
+export function snapshotOwned(root: string, paths: string[], indexOnly: string[] = []): () => void {
+  const contents = new Set(paths);
+  const snapshots = [...new Set([...paths, ...indexOnly])].map((path) => {
     const absolute = resolve(root, path);
-    let body: Buffer | null = null;
+    let body: Buffer | null | undefined;
     let mode = 0o600;
-    try {
+    if (contents.has(path)) try {
+      body = null;
       const info = lstatSync(absolute);
       if (!info.isFile() || info.isSymbolicLink()) throw new HarnessError(`일반 파일이 아니다: ${path}`);
       body = readFileSync(absolute);
       mode = info.mode & 0o7777;
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    const index = gitSpawn(root, ["ls-files", "--stage", "-z", "--", path]);
+    const index = gitSpawn(root, ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", path]);
     if (index.status !== 0) throw new HarnessError(`인덱스를 읽지 못했다: ${path} — ${spawnFailure(index)}`);
     const entry = /^(\d+) ([0-9a-f]+) 0\t/.exec(index.stdout);
     if (index.stdout && !entry) throw new HarnessError(`충돌 중인 인덱스: ${path}`);
@@ -190,7 +220,7 @@ export function snapshotOwned(root: string, paths: string[]): () => void {
   return () => {
     for (const item of snapshots) {
       if (item.body === null) { if (existsSync(item.absolute)) unlinkSync(item.absolute); }
-      else {
+      else if (item.body !== undefined) {
         const temp = join(dirname(item.absolute), `.pace-restore-${randomBytes(12).toString("hex")}.tmp`);
         try {
           writeFileSync(temp, item.body, { flag: "wx", mode: item.mode });
@@ -202,21 +232,6 @@ export function snapshotOwned(root: string, paths: string[]): () => void {
       if (item.entry) git(root, ["update-index", "--add", "--cacheinfo", item.entry[1]!, item.entry[2]!, gitPath]);
       else git(root, ["update-index", "--force-remove", "--", gitPath]);
     }
-  };
-}
-
-/** Keep append-only event bodies; roll back only this command's index ownership. */
-function snapshotFinishOwned(root: string, paths: string[], logPath: string): () => void {
-  const restore = snapshotOwned(root, paths.filter((path) => path !== logPath));
-  const gitLog = relativeGitPath(root, resolve(root, logPath));
-  const index = gitSpawn(root, ["ls-files", "--stage", "-z", "--", gitLog]);
-  if (index.status !== 0) throw new HarnessError("finish 로그 인덱스를 확인하지 못했다");
-  const entry = /^(\d+) ([0-9a-f]+) 0\t/.exec(index.stdout);
-  if (index.stdout && !entry) throw new HarnessError("finish 로그 인덱스가 충돌 중이다");
-  return () => {
-    restore();
-    if (entry) git(root, ["update-index", "--add", "--cacheinfo", entry[1]!, entry[2]!, gitLog]);
-    else git(root, ["update-index", "--force-remove", "--", gitLog]);
   };
 }
 
@@ -1636,8 +1651,9 @@ function cleanProjectWorktree(root: string, untracked: "all" | "no" = "all"): bo
   return git(root, ["status", "--porcelain", `--untracked-files=${untracked}`, "--ignore-submodules=none"]) === "";
 }
 
-function verifiedDashboardDraft(root: string): boolean {
-  const status = gitPath(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none"]);
+const finishStatusArgs = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none"];
+
+function verifiedDashboardDraft(root: string, status = gitPath(root, finishStatusArgs)): boolean {
   if (status !== ` M ${dashboardData}\0`) return false;
   // A file mode change is user work, even if the dashboard contents are reproducible.
   if (git(root, ["diff", "--summary", "--", dashboardData])) return false;
@@ -1649,7 +1665,10 @@ function verifiedDashboardDraft(root: string): boolean {
 }
 
 function cleanFinishWorktree(root: string): boolean {
-  return cleanProjectWorktree(root) || verifiedDashboardDraft(root);
+  return withVisibleIndex(root, (_flags, env) => {
+    const status = gitPath(root, finishStatusArgs, env);
+    return status === "" || verifiedDashboardDraft(root, status);
+  });
 }
 
 function finishStrayPaths(root: string, project: string, mainDirect: boolean): string[] {
@@ -1790,6 +1809,10 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
       attempt.preserveLog = true;
       return { ok: false, issues: [reviewedWorktree], notes, notices };
     }
+    if (mainDirect && !withVisibleIndex(repo.root, (_flags, env) => !env || gitPath(repo.root, finishStatusArgs, env) === gitPath(repo.root, finishStatusArgs))) {
+      attempt.preserveLog = true;
+      return { ok: false, issues: ["작업본에 Git이 숨긴 변경이 있다. 확인한 뒤 finish를 다시 실행한다"], notes, notices };
+    }
     if (!mainDirect) {
       assertTeamFinishDestination(repo.root, projectRel, ref.id);
       guardPartialProjectStages(repo.root, projectRel);
@@ -1839,6 +1862,11 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
   const projectPath = projectFile(repo, ref);
   const project = readFileSync(projectPath, "utf8");
   const dir = join(projectsRoot(repo.root), ref.dir);
+  try { readTeamEvents(dir, ref.id); }
+  catch {
+    attempt.preserveLog = true;
+    return { ok: false, issues: ["사건 로그 손상·미지원 형식"], notes, notices };
+  }
   const backlogChange = mainDirect ? backlogStateChange(repo, projectPath, project, "완료") : null;
   const comparisonBase = originalBase;
   issues.push(...handoffPrivacyIssues(repo.root));
@@ -1993,7 +2021,8 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
   const generatedIndexes = mainDirect ? [memoryIndex, brainIndex] : [];
   const allowed = [...finishOutputs, ...directPaths, ...generatedIndexes];
   const sealPath = projectRel + "/" + teamFinishFile;
-  const restore = snapshotFinishOwned(repo.root, mainDirect ? allowed : [...allowed, sealPath], finishLog);
+  const outputs = [...finishOutputs.filter(path => path !== finishLog), ...generatedIndexes, ...(!mainDirect ? [sealPath] : [])];
+  const restore = snapshotOwned(repo.root, outputs, [...directPaths, finishLog]);
   try {
     const filled = fillCommitHashes(repo.root, ref, readFileSync(projectPath, "utf8"));
     if (filled.filled.length > 0) notes.push(`커밋 칸: ${filled.filled.join(", ")}`);
@@ -2005,10 +2034,11 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
       throw new HarnessError("마감 성공 사건을 기록하지 못했다");
     }
     const validatedInputs = new InputSnapshot();
+    readTeamEvents(dir, ref.id, validatedInputs);
     refreshProjectMetrics(repo, ref, { finishing: true }, validatedInputs);
     git(repo.root, ["add", "--", projectFile(repo, ref, "METRICS.md"), join(repo.root, "projects", "METRICS.md"), join(dir, "log.jsonl"), projectPath]);
     if (mainDirect) {
-      if (directPaths.length) git(repo.root, ["--literal-pathspecs", "add", "-A", "--", ...directPaths]);
+      if (directPaths.length) git(repo.root, ["--literal-pathspecs", "add", "-A", "--", projectRel]);
       const indexes = regenerateIndexes(repo.root);
       if (indexes.length) git(repo.root, ["add", "--", ...indexes]);
     }
@@ -2130,7 +2160,7 @@ function planMergeRaw(repo: Repo, id: string): MergePlan {
 
 export type MergeActor = "user" | "coordinator";
 
-function applyMergeRaw(repo: Repo, plan: MergePlan, markMerged: () => void, actor?: MergeActor): string[] {
+function applyMergeRaw(repo: Repo, plan: MergePlan, attempt: { merged: boolean; source?: string }, actor?: MergeActor): string[] {
   const current = planMergeRaw(repo, plan.ref.id);
   if (plan.target !== current.target || plan.worktree !== current.worktree ||
       plan.summary !== current.summary) {
@@ -2155,9 +2185,10 @@ function applyMergeRaw(repo: Repo, plan: MergePlan, markMerged: () => void, acto
     backlogChange = { path: join(repo.root, rel), text: updatedBacklogState(blob.stdout, "완료") };
   }
   git(repo.root, ["merge", "--ff-only", target]);
-  markMerged();
-  const ownedMerge = [relative(repo.root, projectPath), relative(repo.root, join(dirname(projectPath), "METRICS.md")), "projects/METRICS.md", relative(repo.root, join(dirname(projectPath), "log.jsonl")), ...(backlogChange ? [relative(repo.root, backlogChange.path)] : []), ...(existsSync(join(repo.root, "backlogs/dashboard/data.js")) ? ["backlogs/dashboard/data.js"] : [])];
-  const restoreMerge = snapshotOwned(repo.root, ownedMerge);
+  attempt.merged = true;
+  const log = relativeGitPath(repo.root, join(dirname(projectPath), "log.jsonl"));
+  const ownedMerge = [relative(repo.root, projectPath), relative(repo.root, join(dirname(projectPath), "METRICS.md")), "projects/METRICS.md", ...(backlogChange ? [relative(repo.root, backlogChange.path)] : []), ...(existsSync(join(repo.root, "backlogs/dashboard/data.js")) ? ["backlogs/dashboard/data.js"] : [])];
+  const restoreMerge = snapshotOwned(repo.root, ownedMerge, [log]);
   try {
   if (!cleanProjectWorktree(repo.root) || git(repo.root, ["rev-parse", "HEAD"]) !== target) {
     throw new HarnessError("병합 반영 뒤 훅 또는 동시 작업이 Git 상태를 바꿨다: 변경을 확인하고 상태 기록을 재시도한다");
@@ -2166,9 +2197,10 @@ function applyMergeRaw(repo: Repo, plan: MergePlan, markMerged: () => void, acto
   done.push(`${repo.base} ← ${plan.ref.branch} (fast-forward, 커밋 ${plan.commits.length}개)`);
   writeFileAtomic(projectPath, setState(readFileSync(projectPath, "utf8"), "완료"));
   git(repo.root, ["add", "--", relative(repo.root, projectPath)]);
+  attempt.source = `merge:${randomBytes(12).toString("hex")}`;
   const mergedEvent = recordEvent(dirname(projectPath), {
     ts: new Date().toISOString(), p: plan.ref.id, type: "merge", by: actor ?? "cli", ok: true, msg: "merge",
-    data: { approved: 1, commits: plan.commits.length },
+    src: attempt.source, data: { approved: 1, commits: plan.commits.length },
   });
   if (!mergedEvent) throw new HarnessError("병합 성공 사건을 기록하지 못했다");
   refreshProjectMetrics(repo, plan.ref);
@@ -2178,14 +2210,14 @@ function applyMergeRaw(repo: Repo, plan: MergePlan, markMerged: () => void, acto
   const mergeMessage = `chore(${plan.ref.id}): 병합 완료`;
   const mergeGit = (args: string[], env?: Record<string, string>) => gitSpawn(repo.root, args, env);
   const tree = git(repo.root, ["write-tree"]);
-  assertTeamFinishScope(mergeGit, target, tree, ownedMerge.map(path => path.split(sep).join("/")));
+  assertTeamFinishScope(mergeGit, target, tree, [...ownedMerge.map(path => path.split(sep).join("/")), log]);
   commitTeamFinish(mergeGit, tree, target, mergeMessage);
   } catch (error) {
     try { restoreAfterFailure(error, restoreMerge); } catch (restoredError) { error = restoredError; }
-    const logPath = join(plan.worktree ?? repo.root, relative(repo.root, join(dirname(projectPath), "log.jsonl")));
-    const recovery = plan.worktree
-      ? `실패 로그 ${logPath}를 확인한 뒤 ${plan.worktree}에서 pace project finish ${plan.ref.id}, main에서 pace project merge ${plan.ref.id}를 실행한다`
-      : `main의 실패 로그 ${logPath}만 확인해 커밋하고 pace project start ${plan.ref.id} --no-launch로 worktree를 복구한 뒤 그곳에서 pace project finish ${plan.ref.id}, main에서 pace project merge ${plan.ref.id}를 실행한다. 병합 대기 상태는 유지되며 start와 착수 결정 사건이 다시 기록된다`;
+    const logPath = join(repo.root, log);
+    const recovery = `main의 실패 로그 ${logPath}를 확인해 커밋한다. ${plan.worktree
+      ? `${plan.worktree}에서 pace project finish ${plan.ref.id}, main에서 pace project merge ${plan.ref.id}를 실행한다`
+      : `pace project start ${plan.ref.id} --no-launch로 worktree를 복구한 뒤 그곳에서 pace project finish ${plan.ref.id}, main에서 pace project merge ${plan.ref.id}를 실행한다. 병합 대기 상태는 유지되며 start와 착수 결정 사건이 다시 기록된다`}`;
     const recoveryAdvice = `\n병합 재시도는 새 미리보기에서 승인된 전체 SHA가 들어 있는 실행 명령을 사용한다. owner가 직접 실행하면 --by user를 쓴다. 로그 rebase 충돌이 나면 중단하고 양쪽 기록을 보존한 복구 결정을 받은 뒤 finish를 재시도한다`;
     throw new MergeBookkeepingError(`fast-forward는 완료됐으나 상태 기록에 실패했다: ${error instanceof Error ? error.message : String(error)}\n${recovery}${recoveryAdvice}`, failureReason(error instanceof Error ? error.message : ""));
   }
@@ -2196,7 +2228,7 @@ function applyMergeRaw(repo: Repo, plan: MergePlan, markMerged: () => void, acto
   }
   if (plan.worktree !== null) {
     const flags = gitSpawn(plan.worktree, ["ls-files", "-v", "-z"], REVIEW_GIT_ENV);
-    if (flags.status !== 0 || flags.stdout.split("\0").some(entry => entry && !entry.startsWith("H "))) {
+    if (flags.status !== 0 || hiddenTracked(flags.stdout).length) {
       done.push("worktree 추적 상태가 숨겨졌거나 확인할 수 없어 제거하지 않았다");
       return done;
     }
@@ -2305,7 +2337,7 @@ export function formatReport(report: Report): string {
 function emitMetric(repo: Repo, id: string, cmd: import("./metrics.ts").MetricCommand, ok: boolean, task?: string, reason?: string, details: Pick<import("./metrics.ts").MetricEvent, "msg" | "src" | "ref" | "data" | "role"> = {}, mergeApplied = false, required = false): boolean {
   try {
     const ref = findProject(repo, id);
-    const worktree = !repo.inWorktree && (cmd !== "merge" || !ok) ? worktreeOf(repo, ref.branch) : null;
+    const worktree = !repo.inWorktree && (cmd !== "merge" || !ok && !mergeApplied) ? worktreeOf(repo, ref.branch) : null;
     // A rejected merge without an owning worktree must not dirty main and block its retry.
     if (cmd === "merge" && !ok && !repo.inWorktree && worktree === null && !mergeApplied) return false;
     const target = worktree ? { ...repo, root: worktree } : repo;
@@ -2373,8 +2405,8 @@ export function finishProject(repo: Repo, id: string): Report {
   return observed(repo, id, "finish", undefined, () => finishProjectRaw(repo, id, attempt), true, () => false, () => attempt.source, () => !attempt.preserveLog);
 }
 export function applyMerge(repo: Repo, plan: MergePlan, actor?: MergeActor): string[] {
-  let merged = false;
-  return observed(repo, plan.ref.id, "merge", undefined, () => applyMergeRaw(repo, plan, () => { merged = true; }, actor), true, () => merged);
+  const attempt: { merged: boolean; source?: string } = { merged: false };
+  return observed(repo, plan.ref.id, "merge", undefined, () => applyMergeRaw(repo, plan, attempt, actor), true, () => attempt.merged, () => attempt.source);
 }
 
 export function planMerge(repo: Repo, id: string, recordFailure = false): MergePlan {

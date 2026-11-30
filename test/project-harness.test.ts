@@ -2311,8 +2311,9 @@ test("P025 실패 복구: 병합 최종 커밋 거부는 FF 뒤 진행 상태를
   assert.equal(git(main, "diff", "--cached", "--name-only"), "");
   assert.match(result.stderr, /pace project finish P001/);
   write(hook, "#!/bin/sh\nexit 0\n");
+  commitRecoveryLog(main);
   if (branchOnly) {
-    const log = join(projectDir(main), "log.jsonl"); git(main, "add", log); git(main, "commit", "-qm", "실패 기록 보존");
+    const log = join(projectDir(main), "log.jsonl");
     assert.match(result.stderr, /pace project start P001 --no-launch/);
     assert.match(result.stderr, /병합 대기 상태는 유지.*착수 결정 사건/);
     const decisionCount = readFileSync(log, "utf8").split("착수 결정 — 출처에 따라 바로 수행").length;
@@ -2489,8 +2490,8 @@ test("P025 v2: 병합 기록 EIO는 소유 임시 파일을 정리하고 복구 
     assert.match(failed.stderr, /pace project finish P001/); assert.match(readFileSync(bl, "utf8"), /상태: 진행/);
     assert.deepEqual(readdirSync(projectDir(main)).filter((n) => /^\.[0-9a-f]{12}\.tmp$/.test(n)), []);
     assert.deepEqual(readdirSync(join(main, "projects")).filter((n) => /^\.[0-9a-f]{12}\.tmp$/.test(n)), []);
+    commitRecoveryLog(main);
     if (branchOnly) {
-      const log = join(projectDir(main), "log.jsonl"); git(main, "add", log); git(main, "commit", "-qm", "실패 기록 보존");
       const restarted = (await runDirect(home, main, "start", "P001")); assert.equal(restarted.status, 0, restarted.stdout + restarted.stderr);
     }
     commitRecoveryLog(wt);

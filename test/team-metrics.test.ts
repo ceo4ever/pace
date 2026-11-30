@@ -1,6 +1,6 @@
 import { assertTeamFinishInputs, checkedFinishTarget, writeTeamFinish } from "../src/project/team-finish.ts";
 import { readEvents, recordEvent, reviewMessageData } from "../src/project/event-log.ts";
-import { recordMetric } from "../src/project/metrics.ts";
+import { collectStats, recordMetric } from "../src/project/metrics.ts";
 import { generateDashboard } from "../src/project/dashboard.ts";
 import { rebuildBrainIndex } from "../src/project/brain.ts";
 import { rebuildMemoryIndex } from "../src/memory/memory.ts";
@@ -82,6 +82,67 @@ test("R25 집계에 읽힌 ignored TASK-CLOSE는 검사 후보에 포함되어�
   reviewed("synthetic-record-task-close", join(dir, "log.jsonl"));
   const finished = run("project", "finish", "P001");
   assert.equal(finished.status, 0, finished.stdout + finished.stderr);
+});
+
+for (const [phase, flag] of [["check", "--assume-unchanged"], ["security", "--skip-worktree"]] as const) {
+  test(`R25 ${phase}의 숨긴 파일·인덱스 변경도 거부하고 보존한다`, () => {
+    const { f, worktree, run, dir, reviewed } = mergeFixture(phase === "check" ? "node check.mjs" : "true", phase === "security" ? "node check.mjs" : "true");
+    writeFileSync(join(worktree, "tracked.txt"), "reviewed text");
+    writeFileSync(join(worktree, "check.mjs"), `import {writeFileSync} from "node:fs"; import {execFileSync} from "node:child_process"; execFileSync("git",["update-index",${JSON.stringify(flag)},"tracked.txt"]); writeFileSync("tracked.txt","local edit");`);
+    reviewed("hidden inspection input", "tracked.txt", "check.mjs");
+    const git = (...args: string[]) => f.git("-C", worktree, ...args);
+    const head = git("rev-parse", "HEAD").stdout;
+    const finish = run("project", "finish", "P001");
+    assert.notEqual(finish.status, 0, finish.stdout + finish.stderr);
+    assert.match(finish.stdout + finish.stderr, phase === "check" ? /검사 뒤 staged\/unstaged/ : /보안 검사\/의존성 감사 뒤 자료/);
+    assert.equal(git("rev-parse", "HEAD").stdout, head);
+    assert.match(git("ls-files", "-v", "tracked.txt").stdout, /^[hS] /);
+    assert.equal(git("show", ":tracked.txt").stdout, "reviewed text");
+    assert.equal(readFileSync(join(worktree, "tracked.txt"), "utf8"), "local edit");
+    assert.equal(existsSync(join(dir, "TEAM-FINISH.json")), false);
+  });
+}
+
+test("마감은 손상된 사건 로그를 보존하고 검사 후보를 봉인하지 않는다", () => {
+  const { f, worktree, run, dir, reviewed } = mergeFixture();
+  const log = join(dir, "log.jsonl"), damaged = readFileSync(log, "utf8") + "{incomplete\n";
+  writeFileSync(log, damaged);
+  reviewed("damaged event fixture", log);
+  const before = f.git("-C", worktree, "rev-parse", "HEAD").stdout;
+  const finish = run("project", "finish", "P001");
+  assert.notEqual(finish.status, 0);
+  assert.match(finish.stdout + finish.stderr, /사건 로그 손상/);
+  assert.equal(readFileSync(log, "utf8"), damaged);
+  assert.equal(f.git("-C", worktree, "rev-parse", "HEAD").stdout, before);
+  assert.equal(existsSync(join(dir, "TEAM-FINISH.json")), false);
+});
+
+test("main 직접 마감은 staged 삭제와 이름 변경을 검사 뒤 커밋한다", () => {
+  const f = fixture(), rel = `projects/${basename(f.dir)}`;
+  for (const name of ["remove.txt", "before.txt"]) writeFileSync(join(f.dir, name), `prior ${name}`);
+  assert.equal(f.git("add", "-A").status, 0);
+  assert.equal(f.git("commit", "-qm", "prior project files").status, 0);
+  assert.equal(f.git("rm", "--", `${rel}/remove.txt`).status, 0);
+  assert.equal(f.git("mv", `${rel}/before.txt`, `${rel}/after.txt`).status, 0);
+  const finish = f.run("project", "finish", "P001");
+  assert.equal(finish.status, 0, finish.stdout + finish.stderr);
+  assert.equal(f.git("show", `HEAD:${rel}/after.txt`).stdout, "prior before.txt");
+  assert.notEqual(f.git("cat-file", "-e", `HEAD:${rel}/remove.txt`).status, 0);
+  assert.notEqual(f.git("cat-file", "-e", `HEAD:${rel}/before.txt`).status, 0);
+});
+
+test("main 직접 마감 실패는 동시에 바뀐 프로젝트 초안의 작업본을 보존한다", { skip: process.platform === "win32" }, () => {
+  const f = fixture(), draft = join(f.dir, "draft.txt");
+  writeFileSync(draft, "draft before");
+  const hook = join(f.root, ".git/hooks/pre-commit");
+  writeFileSync(hook, `#!/bin/sh\nprintf '%s' 'concurrent draft' > 'projects/${basename(f.dir)}/draft.txt'\nexit 1\n`);
+  chmodSync(hook, 0o700);
+  const head = f.git("rev-parse", "HEAD").stdout;
+  const finish = f.run("project", "finish", "P001");
+  assert.notEqual(finish.status, 0);
+  assert.equal(readFileSync(draft, "utf8"), "concurrent draft");
+  assert.equal(f.git("rev-parse", "HEAD").stdout, head);
+  assert.equal(f.git("diff", "--cached", "--name-only").stdout, "");
 });
 
 test("R27 같은 시도 실패만 완료를 취소하고 다른 시도·태스크·프로젝트·legacy 기록은 보존한다", () => {
@@ -396,6 +457,31 @@ for (const command of ["finish", "merge"] as const) test(`R76 팀 ${command} 필
   const rows = readEvents(projectPath);
   assert.ok(!rows.some((row) => row.ok && (row.type === command || row.data?.[command] === 1)));
   assert.doesNotMatch(readFileSync(join(projectPath, "PROJECT.md"), "utf8"), /^- 상태: 완료$/m);
+});
+
+test("병합 기록 실패는 동시 사건을 보존하고 해당 병합 성공만 취소한다", { skip: process.platform === "win32" }, () => {
+  const { f, run } = mergeFixture();
+  const finished = run("project", "finish", "P001");
+  assert.equal(finished.status, 0, finished.stdout + finished.stderr);
+  const target = f.git("rev-parse", "project/P001").stdout.trim();
+  const hooks = tempDir("pace-merge-hook-"), hook = join(hooks, "pre-commit");
+  const event = { ts: new Date().toISOString(), p: "P001", type: "note", by: "agent", msg: "concurrent note" };
+  writeFileSync(hook, `#!/bin/sh\nprintf '%s\\n' '${JSON.stringify(event)}' >> 'projects/${basename(f.dir)}/log.jsonl'\nexit 1\n`);
+  chmodSync(hook, 0o700);
+  assert.equal(f.git("config", "core.hooksPath", hooks).status, 0);
+  const result = f.run("project", "merge", "P001", "--yes", "--commit", target, "--by", "coordinator");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /fast-forward는 완료됐으나 상태 기록에 실패/);
+  assert.equal(f.git("rev-parse", "HEAD").stdout.trim(), target);
+  assert.equal(f.git("diff", "--cached", "--name-only").stdout, "");
+  const rows = readEvents(f.dir);
+  assert.ok(rows.some(row => row.msg === event.msg));
+  const success = rows.find(row => row.type === "merge" && row.ok);
+  assert.ok(success?.src);
+  assert.ok(rows.some(row => row.type === "merge" && !row.ok && row.src === success.src));
+  const root = f.root;
+  const ref = { id: "P001", dir: basename(f.dir), name: "fixture", branch: "project/P001", worktree: root };
+  assert.equal(collectStats({ root, mainRoot: root, inWorktree: false, branch: "main", base: "main" }, ref).project.merge, null);
 });
 
 test("R77 rebase 이후 검사 후보에서도 선언된 보안 검사를 통과해야 한다", () => {

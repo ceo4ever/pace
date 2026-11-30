@@ -142,9 +142,11 @@ export function collectStats(repo: Repo, ref: ProjectRef, now = new Date().toISO
   const ids = [...project.matchAll(/^\| (T\d{2}) \|/gm)].map((m) => m[1]!);
   function times(task?: string): TimeStats {
     const es = events.filter((e) => task ? e.task === task : true);
-    const cancelledFinish = (event: MetricEvent) => event.cmd === "finish" && event.ok && /^finish:[a-f0-9]{24}$/.test(event.src ?? "") && events.some((failure) => failure.cmd === "finish" && !failure.ok && failure.project === event.project && failure.task === event.task && failure.src === event.src);
+    const cancelled = (event: MetricEvent) => event.ok && (event.cmd === "finish" || event.cmd === "merge") &&
+      event.src?.startsWith(`${event.cmd}:`) && /^(?:finish|merge):[a-f0-9]{24}$/.test(event.src) &&
+      events.some(failure => failure.cmd === event.cmd && !failure.ok && failure.task === event.task && failure.src === event.src);
     const at = (cmd: MetricCommand, last = false) => {
-      const matches = es.filter((e) => e.cmd === cmd && e.ok && !cancelledFinish(e));
+      const matches = es.filter((e) => e.cmd === cmd && e.ok && !cancelled(e));
       return (last ? matches.at(-1) : matches[0])?.ts ?? null;
     };
     const eventStart = at(task ? "task" : "start");
@@ -153,7 +155,7 @@ export function collectStats(repo: Repo, ref: ProjectRef, now = new Date().toISO
     const done = task ? at("done") ?? (stateDone ? gitTime(repo, `(${ref.id}/${task})`) : null) : null;
     const previousFinish = at("finish", true);
     const reopened = previousFinish && events.some((e) => e.cmd === "task" && e.ok && Date.parse(e.ts) > Date.parse(previousFinish));
-    const finish = task ? null : finishing ? now : reopened ? null : at("finish", true) ?? (stateDone && !es.some(cancelledFinish) ? gitTime(repo, `chore(${ref.id}): 마감`) : null);
+    const finish = task ? null : finishing ? now : reopened ? null : at("finish", true) ?? (stateDone && !es.some(e => e.cmd === "finish" && cancelled(e)) ? gitTime(repo, `chore(${ref.id}): 마감`) : null);
     const merge = task ? null : at("merge", true) ?? gitTime(repo, `chore(${ref.id}): 병합 완료`);
     const delta = (end: string | null) => start && end ? Math.max(0, Date.parse(end) - Date.parse(start)) : null;
     const duration = delta(done ?? finish ?? now);
