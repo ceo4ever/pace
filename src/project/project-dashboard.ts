@@ -6,11 +6,11 @@ import { writeFileAtomic } from "../core/fsutil.ts";
 import { commonGitDirectory } from "../core/git-directory.ts";
 import { packageRoot } from "../core/paths.ts";
 import { safeTeamPath } from "../team/store.ts";
+import { collectDashboardSuggestions, dashboardOpenRequests, type DashboardSuggestion } from "./dashboard-suggestions.ts";
 import { readEvents, type ProjectEvent } from "./event-log.ts";
 import { findProject, openRepo, readState, statsRepo, tableRows, type Repo } from "./harness.ts";
 import { questionIntervals } from "./metrics.ts";
 import { collectDashboard, type Dashboard } from "./metrics-report.ts";
-import { collectRequestEvents } from "./request-events.ts";
 
 const entryMarker = "<!-- pace:project-dashboard -->";
 const snapshotPrefix = "window.PACE_PROJECT_DASHBOARD = ";
@@ -43,19 +43,12 @@ interface DashboardProject {
   flow: TaskFlow[];
   metrics: Metrics;
   tokens: TokenSnapshot | null;
-  suggestions: [];
+  suggestions: DashboardSuggestion[];
 }
 
 interface ProjectDashboard {
   generated: string;
   projects: DashboardProject[];
-}
-
-export function dashboardOpenRequests(events: ProjectEvent[], generated: string, state: string) {
-  if (state === "병합 대기" || state === "완료") return [];
-  const limit = Date.parse(generated);
-  return collectRequestEvents(events, (at) => Date.parse(at) <= limit, () => true).items.filter((request) =>
-    request.rootAt !== null && !request.scopeConflict && !request.attributionUnconfirmed && !request.ownerAnswered && !request.coordinatorAnswered);
 }
 
 function taskFlow(contract: string, events: ProjectEvent[], pendingTasks: Set<string>): TaskFlow[] {
@@ -109,7 +102,8 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
     const path = safeTeamPath(source.root, `${directory}/PROJECT.md`);
     const contract = readFileSync(path, "utf8");
     const state = readState(contract);
-    const log = safeTeamPath(source.root, `${directory}/log.jsonl`);
+    const logPath = safeTeamPath(source.root, `${directory}/log.jsonl`);
+    const log = lstatSync(logPath, { throwIfNoEntry: false }) ? pathToFileURL(logPath).href : null;
     const events = readEvents(join(source.root, directory)).filter((event) => event.p === id);
     const stats = collectDashboard(source, ref, { now: generated, includeMainCalls: true, sessionTokens: recount });
     const { project, tasks, eventCounts, reviews, reviewLedger, gateNotices } = stats;
@@ -122,11 +116,12 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
       roles: stats.team?.roles ?? [],
       agentCalls: stats.agentCalls,
     } : null;
-    const pendingTasks = new Set(dashboardOpenRequests(events, generated, state).flatMap(({ task }) => task ? [task] : []));
+    const pending = dashboardOpenRequests(events, generated, state);
+    const pendingTasks = new Set(pending.flatMap(({ task }) => task ? [task] : []));
+    const suggestions = collectDashboardSuggestions({ root: main.root, project: directory, contract, state, generated, events, pending, log });
     return {
-      id, name: ref.name, state, contract: pathToFileURL(path).href,
-      log: lstatSync(log, { throwIfNoEntry: false }) ? pathToFileURL(log).href : null,
-      events, flow: taskFlow(contract, events, pendingTasks), metrics, tokens, suggestions: [] as [],
+      id, name: ref.name, state, contract: pathToFileURL(path).href, log,
+      events, flow: taskFlow(contract, events, pendingTasks), metrics, tokens, suggestions,
     };
   });
   return { generated, projects };

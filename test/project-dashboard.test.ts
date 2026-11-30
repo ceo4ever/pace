@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { recordEvent } from "../src/project/event-log.ts";
 import { findProject, openRepo, statsRepo } from "../src/project/harness.ts";
 import { collectDashboard } from "../src/project/metrics-report.ts";
@@ -195,4 +195,49 @@ test("project dashboard rejects a special project file without delaying the trig
   assert.match(result.stderr, /프로젝트 대시보드 갱신 실패/);
   assert.equal(result.stdout, prime.stdout);
   assert.equal(f.raw(), old);
+});
+
+test("project dashboard suggestions follow valid gates, linked questions and open source decisions", () => {
+  const f = fixture();
+  const rel = "backlogs/BL260101_01_검증/BACKLOG.md";
+  const source = join(f.root, rel);
+  const staleSource = join(f.worktree, rel);
+  const contract = readFileSync(f.contract, "utf8");
+  write(f.contract, contract + `\n- 출처: [검증](../../${rel})\n`);
+  const definitions = (answer: string) => `## 정의 질문\n\n| # | 갈림길 | 답 |\n|---|---|---|\n| 1 | 한 화면 \\| 두 화면 | ${answer} |\n| 2 | 이미 결정 | A |\n`;
+  write(source, "## 미결\n\n| # | 질문 | 결정 주체 |\n|---|---|---|\n| Q1 | 화면 검토 | 허브 |\n\n해결 기록\n\n| # | 질문 | 결정 주체 |\n|---|---|---|\n| Q2 | 끝난 결정 | 허브 |\n\n" + definitions("—"));
+  write(staleSource, readFileSync(source, "utf8"));
+  f.event(8, "gate", { t: "T02", msg: "check: contract", ok: false, data: { check: 1 } });
+  f.event(9, "gate", { t: "T01", msg: "check", ok: true, data: { check: 1 } });
+  f.event(10, "gate", { t: "T02", msg: "check", ok: true });
+  f.event(10, "gate", { t: "T02", by: "agent", msg: "check", ok: true, data: { check: 1 } });
+  f.event(11, "question", { by: "agent", t: "T02", requestId: "old", msg: "오래된 질문" });
+  f.event(12, "escalation", { by: "agent", requestId: "new", msg: "새 질문" });
+  f.event(13, "question", { by: "agent", msg: "ID 없는 질문 내용" });
+  const refresh = () => {
+    const result = f.pace(f.root, "backlog", "refresh");
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /프로젝트 대시보드 갱신 실패/);
+    return f.snapshot().projects[1]!.suggestions;
+  };
+  const initial = refresh();
+  assert.deepEqual(initial.map(({ kind }) => kind), ["question", "question", "unlinked", "gate", "backlog", "backlog"]);
+  assert.deepEqual(initial.slice(0, 2).map(({ title, evidence }) => [title, evidence.at]), [["오래된 질문", at(11)], ["새 질문", at(12)]]);
+  assert.equal(initial[2]!.title, "연결 확인 안 됨");
+  assert.equal(initial[3]!.task, "T02");
+  assert.equal(initial[3]!.evidence.at, at(8));
+  assert.deepEqual(initial.slice(4).map(({ detail }) => detail), ["화면 검토", "한 화면 | 두 화면"]);
+  for (const suggestion of initial) {
+    const file = fileURLToPath(suggestion.evidence.href);
+    assert.equal(file, suggestion.kind === "backlog" ? source : join(f.dir, "log.jsonl"));
+    const record = readFileSync(file, "utf8");
+    assert.ok(record.replaceAll("\\|", "|").includes(suggestion.evidence.at ?? suggestion.detail!));
+  }
+  f.event(14, "answer", { by: "user", t: "T02", requestId: "old", msg: "확인" });
+  f.event(15, "gate", { t: "T02", msg: "check", ok: true, data: { check: 1 } });
+  write(source, "## 미결\n\n없음\n\n" + definitions("결정 완료"));
+  assert.deepEqual(refresh().map(({ kind, title }) => [kind, title]), [["question", "새 질문"], ["unlinked", "연결 확인 안 됨"]]);
+  assert.match(readFileSync(staleSource, "utf8"), /화면 검토/);
+  write(f.contract, readFileSync(f.contract, "utf8").replace("상태: 진행", "상태: 병합 대기"));
+  assert.deepEqual(refresh(), []);
 });

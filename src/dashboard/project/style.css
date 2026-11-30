@@ -88,6 +88,10 @@
 .pd-panel li + li { margin-block-start: var(--kit-space-4); }
 .pd-notes ul { max-height: 170px; overflow: auto; }
 .pd-empty { padding: var(--kit-space-12); background: var(--kit-slate-100); }
+#project-suggestions, .pd-suggestion-group, .pd-suggestion { display: grid; gap: var(--kit-space-8); }
+.pd-suggestion-group + .pd-suggestion-group { margin-block-start: var(--kit-space-4); }
+.pd-suggestion { padding: var(--kit-space-8) var(--kit-space-12); background: var(--kit-slate-100); }
+.pd-suggestion[data-kind="question"], .pd-suggestion[data-kind="unlinked"] { background: var(--kit-secondary); }
 .pd-page a { color: var(--kit-primary); }
 @media (width <= 1000px) {
   .pd-columns { grid-template-columns: minmax(0, 1fr); }

@@ -20,3 +20,10 @@
 {"ts":"2026-11-30T00:05:09.268Z","p":"P021","t":"T02","type":"note","by":"agent","msg":"Canvas와 Orca 화면을 비교했다. 데이터 오류와 공용 자산 오류의 복구가 달라 분리했고, 다음 화면 확인은 누락·0바이트·형식 오류를 실제 재생성까지 재현한다."}
 {"ts":"2026-11-30T00:05:09.482Z","p":"P021","t":"T02","type":"gate","by":"cli","msg":"done","ok":true,"data":{"done":1}}
 {"ts":"2026-11-30T00:05:09.482Z","p":"P021","t":"T02","type":"task_done","by":"cli","msg":"done","ok":true}
+{"ts":"2026-11-30T00:06:03.389Z","p":"P021","t":"T03","type":"task_start","by":"cli","msg":"task","ok":true,"data":{}}
+{"ts":"2026-11-30T00:08:58.161Z","p":"P021","t":"T03","type":"review","by":"agent","msg":"pace-reviewer 사전 fail blocking 1 should_fix 1 (정의 질문의 발생·해소, 유효 게이트·다른 태스크 대조, 화면 경과 시각 추가)","data":{"blocking":1,"should_fix":1,"tester":0,"reviewer":1,"pass":0,"fail":1}}
+{"ts":"2026-11-30T00:14:08.481Z","p":"P021","t":"T03","type":"review","by":"agent","msg":"pace-reviewer 사후 fail blocking 1 should_fix 1 (main의 출처 결정 즉시 반영, ID 없는 기록을 답 대기에서 분리)","data":{"blocking":1,"should_fix":1,"tester":0,"reviewer":1,"pass":0,"fail":1}}
+{"ts":"2026-11-30T00:14:53.231Z","p":"P021","t":"T03","type":"review","by":"agent","msg":"pace-tester 독립 실행 fail blocking 1 should_fix 0 (정의 질문 표의 이스케이프된 파이프가 빈 답 판독을 바꿈)","data":{"blocking":1,"should_fix":0,"tester":1,"reviewer":0,"pass":0,"fail":1}}
+{"ts":"2026-11-30T00:16:12.373Z","p":"P021","t":"T03","type":"note","by":"agent","msg":"질문·게이트·미결을 실제로 열고 해소했다. main 결정은 작업트리 동기화와 독립이어야 함을 확인했다. 다음 규칙 검증에는 다른 체크아웃에 낡은 동일 원본을 같이 둔다."}
+{"ts":"2026-11-30T00:16:12.589Z","p":"P021","t":"T03","type":"gate","by":"cli","msg":"done","ok":true,"data":{"done":1}}
+{"ts":"2026-11-30T00:16:12.589Z","p":"P021","t":"T03","type":"task_done","by":"cli","msg":"done","ok":true}

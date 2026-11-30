@@ -12,6 +12,14 @@
   const date = new Intl.DateTimeFormat("ko-KR", { dateStyle: "short", timeStyle: "medium" });
   const timestamp = (value) => Number.isFinite(Date.parse(value)) ? date.format(new Date(value)) : "—";
   const minutes = (value) => Number.isFinite(value) ? (value / 60_000).toFixed(1) + "분" : "기록 없음";
+  const viewedAt = Date.now();
+  const elapsed = (value) => {
+    const total = Math.max(0, Math.floor((viewedAt - Date.parse(value)) / 60_000));
+    const days = Math.floor(total / (24 * 60));
+    const hours = Math.floor(total / 60) % 24;
+    const remainder = total % 60;
+    return [days && days + "일", hours && hours + "시간", remainder && remainder + "분"].filter(Boolean).join(" ") || "1분 미만";
+  };
   const states = [
     ["waiting", "대기"],
     ["running", "진행"],
@@ -32,11 +40,12 @@
     const counts = Object.fromEntries(states.map(([state]) => [state, tasks.filter((task) => task.state === state).length]));
     const time = project.metrics.project;
     const lastFailure = gateEvents(project.events).findLast((event) => !event.ok);
+    const questions = project.suggestions.filter((item) => item.kind === "question");
     byId("project-kpis").replaceChildren(
       kpi("태스크", counts.done + " / " + tasks.length, "진행 " + counts.running + " · 검토 " + counts.review + " · 대기 " + counts.waiting),
       kpi("경과", minutes(time.durationMs), time.start ? timestamp(time.start) + " 착수" : "착수 기록 없음"),
       kpi("게이트 실패", count.format(time.gateFailures), lastFailure ? [lastFailure.t, lastFailure.msg].filter(Boolean).join(" · ") : "실패 기록 없음"),
-      kpi("열린 질문", "—", "답 대기 질문"),
+      kpi("열린 질문", count.format(questions.length), questions.length ? "가장 오래된 질문 " + elapsed(questions[0].evidence.at) : "답 대기 질문 없음"),
       kpi("E2E 기준 증명", "—", "E2E 기록 없음"),
     );
   }
@@ -193,13 +202,49 @@
     byId("project-analysis").replaceChildren(components, panel("게이트·리뷰", reviewRows), renderTokens(project.tokens), activity);
   }
 
+  function renderSuggestions(suggestions) {
+    const panel = byId("project-suggestions");
+    panel.replaceChildren();
+    if (!suggestions.length) {
+      panel.append(node("p", "제안 없음", "pd-empty"));
+      return;
+    }
+    const questions = suggestions.filter((item) => item.kind === "question");
+    const unlinked = suggestions.filter((item) => item.kind === "unlinked");
+    const others = suggestions.filter((item) => item.kind === "gate" || item.kind === "backlog");
+    if (questions.length) panel.append(node("p", "경과 기준 " + timestamp(new Date(viewedAt).toISOString()), "pd-caption"));
+    for (const [title, items] of [["답 대기 질문 · 오래된 순", questions], [null, unlinked], ["그 밖의 제안", others]]) {
+      if (!items.length) continue;
+      const group = node("section", undefined, "pd-suggestion-group");
+      if (title) group.append(node("h3", title));
+      for (const item of items) {
+        const card = node("article", undefined, "pd-suggestion");
+        card.dataset.kind = item.kind;
+        const at = item.evidence.at;
+        if (item.kind === "question") card.append(node("strong", elapsed(at) + " 경과" + (item.task ? " · " + item.task : "")));
+        card.append(node("p", item.title + (item.kind === "gate" && item.task ? " · " + item.task : "")));
+        if (item.detail) card.append(node("p", item.detail, "pd-caption"));
+        const label = "근거 · " + item.evidence.file + (at ? " · " + timestamp(at) : "");
+        const href = new URL(item.evidence.href);
+        if (href.protocol === "file:") {
+          const link = node("a", label, "pd-caption");
+          link.href = href.href;
+          link.target = "_blank";
+          link.rel = "noopener";
+          card.append(link);
+        }
+        group.append(card);
+      }
+      panel.append(group);
+    }
+  }
+
   function renderProject(project, generated) {
     renderKpis(project);
     renderBoard(project);
     renderGantt(project.flow, generated);
     renderAnalysis(project);
-    const suggestions = node("p", "제안 없음", "pd-empty");
-    byId("project-suggestions").replaceChildren(suggestions);
+    renderSuggestions(project.suggestions);
   }
 
   const data = window.PACE_PROJECT_DASHBOARD;
