@@ -1230,6 +1230,10 @@ function backlogCommand(args: string[]): number {
     if (sub === "refresh" && rest.length === 1 && rest[0] === "--project-dashboard") {
       try {
         const entry = publishProjectDashboard(openRepo(current), true);
+        if (entry === null) {
+          process.stdout.write("프로젝트 없음 — projects 폴더가 없어 프로젝트 대시보드를 만들지 않았습니다\n");
+          return 0;
+        }
         openProjectDashboard(entry);
         process.stdout.write(`프로젝트 대시보드: ${entry}\n`);
         return 0;
