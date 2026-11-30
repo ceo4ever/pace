@@ -1373,6 +1373,15 @@ function workingPathKind(root: string, path: string): "file" | "missing" | "unsa
 }
 
 /** `unsafe` collects the returned messages that are path-safety rejections; the rest are procedure findings. */
+/**
+ * 작업본 실행 권한 비교 강제 — Windows 파일 시스템에는 실행 권한이 없어 강제하면 100755 파일이 모두
+ * 100644로 바뀐 것처럼 보인다. 그곳에서는 저장소 설정(Git for Windows 기본 false)을 따른다.
+ * 커밋·인덱스 쪽 권한 변경은 이 설정과 무관하게 계속 잡힌다.
+ */
+export function worktreeFileModeArgs(platform: NodeJS.Platform = process.platform): string[] {
+  return platform === "win32" ? [] : ["-c", "core.fileMode=true"];
+}
+
 function permissionScopeIssues(repo: Repo, ref: ProjectRef, dir: string, permission: ReviewPermission, candidate: TaskCandidateFiles | undefined, unsafe: Set<string>): string[] {
   const reject = (message: string) => { unsafe.add(message); return [message]; };
   const read = (args: string[]) => gitSpawn(repo.root, args, REVIEW_GIT_ENV);
@@ -1407,7 +1416,7 @@ function permissionScopeIssues(repo: Repo, ref: ProjectRef, dir: string, permiss
     }
     if (permission.paths.some((path) => workingPathKind(repo.root, path) === "unsafe")) return reject("허가 경로가 일반 파일 경로로 확인되지 않는다");
   }
-  const changes = (args: string[]) => read(["-c", "core.fileMode=true", "-c", "core.fsmonitor=false", "diff", "--no-ext-diff", "--no-renames", "--no-relative", "--raw", "--abbrev=64", "-z", ...args, "--"]);
+  const changes = (args: string[]) => read([...worktreeFileModeArgs(), "-c", "core.fsmonitor=false", "diff", "--no-ext-diff", "--no-renames", "--no-relative", "--raw", "--abbrev=64", "-z", ...args, "--"]);
   const history = base === head ? null : read(["log", "--format=", "--no-ext-diff", "--no-renames", "--raw", "--abbrev=64", "-m", "-z", `${base}..${head}`, "--"]);
   const results = [history, candidate?.head ? changes([base, head]) : changes(["--cached", base]),
     candidate ? null : changes([base]), candidate ? null : read(["ls-files", "--others", "--exclude-standard", "-z"])];

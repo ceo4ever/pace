@@ -27,7 +27,7 @@ function isCodeExpression(value: string, sepRaw: string): boolean {
 }
 
 /** 코드 표현식 완화를 적용할 코드 파일 확장자 — 마크다운·설정·기타 파일은 적용하지 않는다. */
-const CODE_FILE = /\.(?:ts|js|mjs|cjs|tsx|jsx)$/i;
+const CODE_FILE = /\.(?:ts|js|mjs|cjs|tsx|jsx|py)$/i;
 export function isCodeFile(path: string): boolean {
   return CODE_FILE.test(path);
 }

@@ -131,7 +131,7 @@ test("secret-scan: 같은 문장도 마크다운·설정에서는 잡고 코드 
   const scan = () => spawnSync(process.execPath, [join(packageRoot, "scripts", "secret-scan.ts"), root], { encoding: "utf8", env: sessionFreeEnv() });
   const NL = String.fromCharCode(10);
   const expr = assign("const password", "correct.horse.battery.staple;") + NL;
-  const kinds: [string, number][] = [["a.ts", 0], ["a.js", 0], ["a.mjs", 0], ["a.cjs", 0], ["a.tsx", 0], ["a.jsx", 0], ["a.mts", 1], ["a.cts", 1], ["a.md", 1], ["a.json", 1], ["a.yaml", 1], ["a.env", 1], ["a.txt", 1]];
+  const kinds: [string, number][] = [["a.ts", 0], ["a.js", 0], ["a.mjs", 0], ["a.cjs", 0], ["a.tsx", 0], ["a.jsx", 0], ["a.py", 0], ["a.mts", 1], ["a.cts", 1], ["a.md", 1], ["a.json", 1], ["a.yaml", 1], ["a.env", 1], ["a.txt", 1]];
   for (const [name, status] of kinds) {
     writeFileSync(join(root, name), expr);
     assert.equal(scan().status, status, name);
@@ -139,6 +139,12 @@ test("secret-scan: 같은 문장도 마크다운·설정에서는 잡고 코드 
   }
   writeFileSync(join(root, "a.ts"), quoted("const token", FAKE) + ";" + NL);
   assert.equal(scan().status, 1, "코드 파일의 리터럴");
+  writeFileSync(join(root, "a.ts"), "ok" + NL);
+  writeFileSync(join(root, "a.py"), quoted("token", FAKE) + NL);
+  assert.equal(scan().status, 1, "Python 파일의 리터럴");
+  writeFileSync(join(root, "a.py"), assign("token", "settings.token()") + NL);
+  assert.equal(scan().status, 0, "Python 파일의 함수 호출");
+  writeFileSync(join(root, "a.py"), "ok" + NL);
   writeFileSync(join(root, "a.ts"), "- " + assign("password", "correct.horse.battery.staple;") + NL);
   assert.equal(scan().status, 0, "코드 파일 안이면 표현식(원문 비밀이 아님)");
   writeFileSync(join(root, "a.ts"), "ok" + NL);

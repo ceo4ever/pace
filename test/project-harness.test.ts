@@ -7,7 +7,7 @@ import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirS
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { packageRoot, templatesDir } from "../src/core/paths.ts";
-import { canonTouched, declaredCommand, findSecrets } from "../src/project/harness.ts";
+import { canonTouched, declaredCommand, findSecrets, worktreeFileModeArgs } from "../src/project/harness.ts";
 import { evidenceReviewFixture, PACE_BIN, reusableGitFixture, runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
 import { normalizeResult, type Executor } from "../src/agent/contract.ts";
 import { verifyCommand } from "../src/agent/verify-cli.ts";
@@ -757,6 +757,11 @@ function permissionFixture() {
   return { home, main, wt, project, dir, target, snapshot, base, pre, ledger, record, permission, grant, attempt, raw, save, seed,
     gate: (name: string) => runCli(home, wt, name, "P001", "T01") };
 }
+
+test("허가 범위: 작업본 실행 권한 비교는 Windows에서만 저장소 설정을 따른다", () => {
+  assert.deepEqual(worktreeFileModeArgs("win32"), []);
+  for (const platform of ["darwin", "linux"] as const) assert.deepEqual(worktreeFileModeArgs(platform), ["-c", "core.fileMode=true"]);
+});
 
 test("허가 범위: 형식 지적이 있어도 숨긴 추적 상태는 check·done을 막는다", () => {
   const h = permissionFixture();
