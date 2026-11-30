@@ -9,3 +9,4 @@
 {"ts":"2026-11-30T05:35:32.237Z","p":"P024","t":"T01","type":"gate","by":"cli","msg":"check","ok":true,"data":{"check":1,"notices":1,"notice_contract":1}}
 {"ts":"2026-11-30T05:43:04.926Z","p":"P024","t":"T01","type":"review","by":"agent","msg":"pace-reviewer post fail blocking 2 should_fix 1. 옛 한정 판정의 범위, 사전 입력 UTF-8 검증, 이전 기록의 안전한 판독을 확인.","data":{"blocking":2,"should_fix":1,"tester":0,"reviewer":1,"pass":0,"fail":1}}
 {"ts":"2026-11-30T05:43:05.603Z","p":"P024","t":"T01","type":"review","by":"agent","msg":"pace-tester pass blocking 0 should_fix 0. 분리 사본에서 타입 검사와 221개 시험 통과, 옛 원장 5회 실행 및 보존, 5개 프로젝트 집계 대조. 기준 main과 지도 내용이 다르면 기존 전체 전환.","data":{"blocking":0,"should_fix":0,"tester":1,"reviewer":0,"pass":1,"fail":0}}
+{"ts":"2026-11-30T05:43:06.562Z","p":"P024","t":"T01","type":"gate","by":"cli","msg":"check","ok":true,"data":{"check":1,"notices":1,"notice_contract":1}}

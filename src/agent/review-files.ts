@@ -1,6 +1,6 @@
-import { realpathSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
-import { LEDGER_LIMIT, regularBytes, utf8 } from "../project/handoff-files.ts";
+import { utf8 } from "../project/handoff-files.ts";
 import { safeTeamPath } from "../team/store.ts";
 import { AgentError } from "./contract.ts";
 import { ledgerPath, lockPath, RECORDS_DIR, RECOVERY_LOCK_FILE } from "./review-log.ts";
@@ -12,7 +12,17 @@ export function realTarget(path: string): string {
 }
 
 export function readReviewRecord(ledgerTarget: string, record: string): string {
-  return utf8(regularBytes(safeTeamPath(dirname(ledgerTarget), record), LEDGER_LIMIT));
+  const name = /^review-records\/(R\d+\.json)$/.exec(record)?.[1];
+  if (!name) throw new Error("검토 기록 경로가 안전하지 않다");
+  const file = join(safeTeamPath(dirname(ledgerTarget), RECORDS_DIR, true), name);
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const opened = fstatSync(fd), path = lstatSync(file);
+    if (!opened.isFile() || !path.isFile() || opened.dev !== path.dev || opened.ino !== path.ino) {
+      throw new Error("검토 기록은 경로가 확인된 일반 파일이어야 한다");
+    }
+    return utf8(readFileSync(fd));
+  } finally { closeSync(fd); }
 }
 
 export function checkOut(out: string, target: string, ledgers: readonly string[], scope?: ReviewScope): void {
