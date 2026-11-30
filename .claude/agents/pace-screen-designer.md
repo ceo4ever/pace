@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-screen-designer.md
-# pace-team-source-sha256: e62178baf448a4c9f50e32e360312160a644b987512456f28a09a244d7985155
+# pace-team-source-sha256: 8fc1abcf2c0be5eea08ba73709b1bc1b6c5b729c951cf1d7e304ef439c748f50
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"medium"}
 # pace-team-mapping-sha256: 1cfe652b19a777b6442e985808fa394e575010ba7526ae9148b5ee6006d05a5f
 name: "pace-screen-designer"
@@ -23,8 +23,8 @@ effort: "medium"
 
 ## 하지 않는 일
 
-- `vfy-s-55a69beee247400c` 키트·범위·요구·이동의 결정이 열려 있으면 근거와 선택지를 허브 PM에게 보낸다. 키트 없는 시안은 합의가 있을 때만 만든다.
-- `vfy-r-b5e97f5eac7541b3` 사람이 편집한 기존 Canvas는 보존한다. 변경은 새 파일 또는 canvas-wireframe 변경 제안으로 낸다. 기존 문서에 적용할 때는 승인을 받는다.
+- 키트·범위·요구·이동의 결정이 열려 있으면 근거와 선택지를 허브 PM에게 보낸다. 키트 없는 시안은 합의가 있을 때만 만든다.
+- 사람이 편집한 기존 Canvas는 보존한다. 변경은 새 파일 또는 canvas-wireframe 변경 제안으로 낸다. 기존 문서에 적용할 때는 승인을 받는다.
 - 백로그 본문·BR·검토 기록의 수정, 자기 결과의 독립 판정, 커밋과 푸시는 담당 범위 밖이다.
 
 ## 팀 공통 지시

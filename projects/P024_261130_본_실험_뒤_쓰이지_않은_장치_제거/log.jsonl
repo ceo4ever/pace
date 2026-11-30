@@ -40,3 +40,5 @@
 {"ts":"2026-11-30T06:28:07.240Z","p":"P024","t":"T02","type":"note","by":"agent","msg":"두 번째 전체 검사에서는 P024가 변경하지 않은 dashboard-init 형제 저장소 스냅숏 시험 한 건만 실패했다. P023 검사와 겹쳤고 같은 시험의 단독 연속 세 번은 통과했다. 보존 단언과 검사 범위를 유지하고 다시 실행한다."}
 {"ts":"2026-11-30T06:37:59.482Z","p":"P024","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-11-30T06:37:59.482Z","p":"P024","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:37eb6d2977f3e63af11298c0","data":{"finish":1,"candidate_checked":1}}
+{"ts":"2026-11-30T08:22:07.983Z","p":"P024","type":"review","by":"agent","msg":"pace-reviewer post pass blocking 0 should_fix 1 (47a198a, 교차 Claude) — 호스트 역할 생성물 미동기화, main 반영 재마감","data":{"blocking":0,"should_fix":1,"tester":0,"reviewer":1,"pass":1,"fail":0}}
+{"ts":"2026-11-30T08:22:08.186Z","p":"P024","type":"decision","by":"agent","msg":"독립 교차 검토 뒤 역할 생성물 14개를 동기화하고 브레인의 설치·실행 설명을 갱신한다. main 직접 마감의 시작 전 숨긴 수정 거부만 제거하고 워크트리 마감의 거부와 검사 전후 지문·실패 보존은 유지한다. 직접 마감 실패 뒤 재생성 목차가 남으면 재시도가 거부되는 동작, readTeamEvents의 두 거부를 직접 단언하는 시험의 부재(BL261130_01), sparse-checkout 마감 거부는 한계로 기록한다.","src":"main 판단"}

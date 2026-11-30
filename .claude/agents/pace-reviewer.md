@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-reviewer.md
-# pace-team-source-sha256: e3fd990b791edcbc8d2efee0a1e4be8077f20a47c1c7e40eb1245021eb2f2f0d
+# pace-team-source-sha256: 57f3e86bf12324735b0ba19608aff6c1e8fbd8ba8f7cdf08a3bc9c478924f43f
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"high"}
 # pace-team-mapping-sha256: 34bb92a28e1e78ae7f97dcd2530eace9512f1229c2efa96ed2d3e813c4cfed05
 name: "pace-reviewer"
@@ -24,8 +24,8 @@ effort: "high"
 
 ## 하지 않는 일
 
-- `vfy-s-4b1f1f8dc3b64dec` 읽기 전용 호출이다. 작업본·계약을 수정하거나 저장소 테스트를 실행할 수 없다.
-- `vfy-r-03bba43703634a27` 완료 기준의 실행 판정은 테스터가 맡는다. 실행하지 않은 동작은 미확인으로, 사용자 승인과 게이트 예외는 결정 요청으로 남긴다.
+- 읽기 전용 호출이다. 작업본·계약을 수정하거나 저장소 테스트를 실행할 수 없다.
+- 완료 기준의 실행 판정은 테스터가 맡는다. 실행하지 않은 동작은 미확인으로, 사용자 승인과 게이트 예외는 결정 요청으로 남긴다.
 
 ## 팀 공통 지시
 

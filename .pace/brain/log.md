@@ -236,3 +236,9 @@
 ## [2026-11-30] update | 검토 반복 실패 하네스 (.pace/brain/pages/concept/검토-반복-실패-하네스.md)
 ## [2026-11-30] update | 저장소 팀 설계와 갱신 흐름 (.pace/brain/pages/flow/저장소-팀-설계와-갱신-흐름.md)
 ## [2026-11-30] update | 백로그 대시보드 자동 갱신과 Git 경계 (.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md)
+## [2026-11-30] update | 설치·실행 함정 모음 (.pace/brain/pages/concept/install-and-launch-pitfalls.md)
+## [2026-11-30] update | 검토 반복 실패 하네스 (.pace/brain/pages/concept/검토-반복-실패-하네스.md)
+## [2026-11-30] update | 작업 하네스 흐름 (.pace/brain/pages/flow/작업-하네스-흐름.md)
+## [2026-11-30] update | 저장소 팀 설계와 갱신 흐름 (.pace/brain/pages/flow/저장소-팀-설계와-갱신-흐름.md)
+## [2026-11-30] update | 프로젝트 지표 해석과 세션 기록 함정 (.pace/brain/pages/synthesis/프로젝트-지표-해석과-세션-기록-함정.md)
+## [2026-11-30] lint | P024 재마감에서 설치·실행 함정의 팀 측정 설명과 옮겨진 BL261130_04 근거 링크 네 곳을 대조했다.

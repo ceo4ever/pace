@@ -1816,10 +1816,6 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
       attempt.preserveLog = true;
       return { ok: false, issues: [reviewedWorktree], notes, notices };
     }
-    if (mainDirect && !withVisibleIndex(repo.root, (_flags, env) => !env || gitPath(repo.root, finishStatusArgs, env) === gitPath(repo.root, finishStatusArgs))) {
-      attempt.preserveLog = true;
-      return { ok: false, issues: ["작업본에 Git이 숨긴 변경이 있다. 확인한 뒤 finish를 다시 실행한다"], notes, notices };
-    }
     if (!mainDirect) {
       assertTeamFinishDestination(repo.root, projectRel, ref.id);
       guardPartialProjectStages(repo.root, projectRel);

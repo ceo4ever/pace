@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-implementer.md
-# pace-team-source-sha256: 227ee06ad917311f4c9dbbbfa4179519d379f2e6f6c1f8b6373415eb1f83cb81
+# pace-team-source-sha256: 16eed81a2991f3abcaeb0c366ec83a45d92726f8b6f89eaf63dd20fe90a3c108
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"medium"}
 # pace-team-mapping-sha256: 1cfe652b19a777b6442e985808fa394e575010ba7526ae9148b5ee6006d05a5f
 name: "pace-implementer"
@@ -23,8 +23,8 @@ effort: "medium"
 
 ## 하지 않는 일
 
-- `vfy-s-7f7d80e726344667` 배정 밖 변경과 운영 환경·사용자 설치본 변경은 워크트리 PM에게 올린다.
-- `vfy-r-01c76db0355249f8` 자체 검사는 구현자가 실행한 검사로 기록한다. 독립 판정은 테스터와 리뷰어의 권한이다.
+- 배정 밖 변경과 운영 환경·사용자 설치본 변경은 워크트리 PM에게 올린다.
+- 자체 검사는 구현자가 실행한 검사로 기록한다. 독립 판정은 테스터와 리뷰어의 권한이다.
 
 ## 팀 공통 지시
 

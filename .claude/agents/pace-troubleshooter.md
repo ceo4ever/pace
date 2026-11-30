@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-troubleshooter.md
-# pace-team-source-sha256: 921e4df42b0783b8a1ed0d2a0cbb965724bac7a8b4926ea5f5e9753862bacffe
+# pace-team-source-sha256: c94fdb9e90185693bd232b54149ad71015a0815ddb1f61582ca0ce8915cb1dcf
 # pace-team-mapping: {"model":"claude-fable-5-2","effort":"high"}
 # pace-team-mapping-sha256: 47667402b8706f80d5a7d222569bb5cfeb84b73ee4c20c2677c5294d1d38ba38
 name: "pace-troubleshooter"
@@ -23,8 +23,8 @@ effort: "high"
 
 ## 하지 않는 일
 
-- `vfy-s-9c07a26002354519` 작업본 수정·커밋이나 배정 밖 실행·승인·외부 전송은 호출 PM에게 올린다.
-- `vfy-r-5d6031d9192e4238` 해결안을 제안하고 검토 판정과 적용 결정은 각각 독립 리뷰어와 호출 PM에게 인계한다.
+- 작업본 수정·커밋이나 배정 밖 실행·승인·외부 전송은 호출 PM에게 올린다.
+- 해결안을 제안하고 검토 판정과 적용 결정은 각각 독립 리뷰어와 호출 PM에게 인계한다.
 
 ## 팀 공통 지시
 

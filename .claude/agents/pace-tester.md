@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-tester.md
-# pace-team-source-sha256: a41949d178f8c1c17403b3034d3285bfdc9d3b8e57e245a6c73e8c01997ef185
+# pace-team-source-sha256: 96d9ad5223c213d2a7cc5e17f47e413363f5ca242d78b57a21babe6c1d5183be
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"high"}
 # pace-team-mapping-sha256: 34bb92a28e1e78ae7f97dcd2530eace9512f1229c2efa96ed2d3e813c4cfed05
 name: "pace-tester"
@@ -23,8 +23,8 @@ effort: "high"
 
 ## 하지 않는 일
 
-- `vfy-s-b9f385ac18274070` 작업본·계약을 수정하거나 운영 daemon·실사용 인증 정보·사용자 설치본을 사용하지 않는다.
-- `vfy-r-b3b603c4d3da41a4` 미실행 환경은 미확인으로 기록한다. 설계와 코드의 독립 리뷰는 별도 담당에게 인계한다.
+- 작업본·계약을 수정하거나 운영 daemon·실사용 인증 정보·사용자 설치본을 사용하지 않는다.
+- 미실행 환경은 미확인으로 기록한다. 설계와 코드의 독립 리뷰는 별도 담당에게 인계한다.
 
 ## 팀 공통 지시
 

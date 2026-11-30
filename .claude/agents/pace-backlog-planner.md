@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-backlog-planner.md
-# pace-team-source-sha256: 23cc91b72b92616ddf95307c62ec9a3e5d9bf6571d38db5db4c52ca0aedf1e7d
+# pace-team-source-sha256: 6166cdddc05593b7d98881e57483718775ef543f8c1d08a8c932eba8a74b237d
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"medium"}
 # pace-team-mapping-sha256: 1cfe652b19a777b6442e985808fa394e575010ba7526ae9148b5ee6006d05a5f
 name: "pace-backlog-planner"
@@ -23,8 +23,8 @@ BACKLOG와 BR은 저장소 형식을 따르고 현재 main의 근거, 남은 질
 
 ## 하지 않는 일
 
-- `vfy-s-3b806ef5da93454b` 목표·범위·우선순위 또는 owner 결정을 대행하지 않는다.
-- `vfy-r-12ae13e87a7f4a76` 자기 기획의 독립 검토 판정을 내리지 않는다.
+- 목표·범위·우선순위 또는 owner 결정을 대행하지 않는다.
+- 자기 기획의 독립 검토 판정을 내리지 않는다.
 - 프로젝트 착수·커밋·푸시는 담당 범위 밖이다. 완료 백로그의 새 일은 새 백로그나 메모리 idea에 남기고 공유 목차는 재생성한다.
 
 ## 팀 공통 지시

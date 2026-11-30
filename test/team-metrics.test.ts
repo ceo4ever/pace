@@ -117,11 +117,15 @@ test("마감은 손상된 사건 로그를 보존하고 검사 후보를 봉인�
   assert.equal(existsSync(join(dir, "TEAM-FINISH.json")), false);
 });
 
-test("main 직접 마감은 staged 삭제와 이름 변경을 검사 뒤 커밋한다", () => {
+test("main 직접 마감은 staged 삭제와 이름 변경을 커밋하고 숨긴 외부 수정을 보존한다", () => {
   const f = fixture(), rel = `projects/${basename(f.dir)}`;
+  const outside = join(f.root, "outside.txt");
+  writeFileSync(outside, "prior outside");
   for (const name of ["remove.txt", "before.txt"]) writeFileSync(join(f.dir, name), `prior ${name}`);
   assert.equal(f.git("add", "-A").status, 0);
   assert.equal(f.git("commit", "-qm", "prior project files").status, 0);
+  assert.equal(f.git("update-index", "--skip-worktree", "--", "outside.txt").status, 0);
+  writeFileSync(outside, "local outside edit");
   assert.equal(f.git("rm", "--", `${rel}/remove.txt`).status, 0);
   assert.equal(f.git("mv", `${rel}/before.txt`, `${rel}/after.txt`).status, 0);
   const finish = f.run("project", "finish", "P001");
@@ -129,6 +133,9 @@ test("main 직접 마감은 staged 삭제와 이름 변경을 검사 뒤 커밋�
   assert.equal(f.git("show", `HEAD:${rel}/after.txt`).stdout, "prior before.txt");
   assert.notEqual(f.git("cat-file", "-e", `HEAD:${rel}/remove.txt`).status, 0);
   assert.notEqual(f.git("cat-file", "-e", `HEAD:${rel}/before.txt`).status, 0);
+  assert.equal(f.git("show", "HEAD:outside.txt").stdout, "prior outside");
+  assert.equal(f.git("ls-files", "-v", "--", "outside.txt").stdout.trim(), "S outside.txt");
+  assert.equal(readFileSync(outside, "utf8"), "local outside edit");
 });
 
 for (const stage of [false, true]) test(`main 직접 마감 실패는 동시에 바뀐 프로젝트 초안과 스테이징을 보존한다 (staged=${stage})`, { skip: process.platform === "win32" }, () => {
