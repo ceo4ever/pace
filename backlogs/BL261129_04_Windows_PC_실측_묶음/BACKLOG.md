@@ -17,20 +17,8 @@ Windows PC가 있어야만 확인할 수 있는 일을 한곳에 모아, 그 PC�
 
 | 항목 | 할 일 | 결과 |
 |---|---|---|
-| Windows 설치 스크립트 미실행 검증 | Windows pace agent 자손 추적·회수를 실기 검증하고 부모 강제 종료용 reaper를 보완한다 | 미확인 |
-| 대시보드 잠금 복구와 호환성 | 복구 잠금 중단 뒤 잔여물 정리와 하드링크 미지원·Windows 실측을 확인한다 | 미확인 |
-| Canvas 도구 설치본 자가 재설치 Windows 실측 | Windows에서 설치본 CLI가 구버전을 치우도록 자기 app 폴더를 교체할 때 rename 성공 여부를 확인한다 | 미확인 |
-| Windows Git 명령 탐색 경계 검토 | Windows에서 이름으로 실행하는 Git이 작업 폴더 실행 파일을 선택하는지 실측하고 안전한 절대 경로 탐색을 검토한다 | 미확인 |
-| Windows 감시 채널 인증 실패 테스트 | Windows 감시자 제어 채널의 인증 실패와 중복 연결을 실패 주입으로 회귀 검증한다 | 미확인 |
-| Windows 설치 스킬 교체 EPERM | Windows 설치가 스킬 폴더 교체 중 EPERM으로 실패하면 잠근 프로세스를 확인하고 재시도·이름 바꾼 뒤 지우기를 검토한다 | 미확인 |
-| Windows 실제 ACP 세션 환경 검증 | Windows 실제 Claude ACP 세션에서 Git Bash 위치 환경과 요청 흐름을 검증한다 | 미확인 |
-| daemon 초기 준비 확인 실패 관측 | Windows daemon 초기 소유자 확인 실패가 재발하면 원문과 시점을 확보해 원인을 구분한다 | 미확인 |
-| Windows 루트 교체 검사 skip | Windows의 루트 교체 훅 skip 원인을 확인해 실제 경로 재검증 시험의 실행 가능성을 점검한다 | 미확인 |
-| 역할-지문-crlf-호스트-대조 | Windows CRLF checkout에서 역할 지문 정규화와 정상 원본 보류 여부를 실제 호스트로 확인한다 | 미확인 |
-| Orca 작업자 PATH의 orca | Windows codex 작업자 터미널에서 orca 명령을 찾도록 PATH를 보장한다 | 미확인 |
-| 메모리 이름 Windows 장치명 예약 | Windows에서 con·nul·aux·com1 등 장치 이름 slug를 예약어로 막는다 | 미확인 |
-| Git 독립 릴리즈 설치 Windows 실측 | Windows PowerShell 5.1에서 원격 신규·업데이트와 캐시 보존을 검증한다 | 미확인 |
-| 호스트 실사용 검증 | GUI 호스트와 Windows에서 프로젝트 역할 수신·부트를 실사용으로 확인한다 | 미확인 |
+| Windows 실제 ACP 세션 환경 검증 | Windows 실제 Claude ACP 세션에서 Git Bash 위치 환경과 요청 흐름을 검증한다. 전제: 어댑터 설치(`pace agent setup --install-adapters`, 현재 미설치), 로그인된 claude, 실제 외부 대화 | 부분 확인(2026-11-30): 어댑터 0.81.1 설치, `default` 체인(claude/acp) 생성. `pace agent run --agent claude --mode acp` 실제 대화 9회 중 7회 성공(initialize→session/new→set_mode→prompt, 읽기 전용에서 셸 도구 거절 확인), 설치 직후 첫 2회는 `ACP 오류 -32603: Internal error`로 실패했고 같은 명령 재실행은 성공 — 원인 미확인(BL261130_01이 적은 `agent-acp` agent_failed 간헐 실패와 같은 증상). Git Bash 위치: `CLAUDE_CODE_GIT_BASH_PATH` 없이 세션은 열리지만, 읽기 전용이 셸 도구를 막아 자식의 Bash 실행에 필요한지는 미확인 |
+| 호스트 실사용 검증 | GUI 호스트(Cursor·Antigravity)와 Windows Claude·Codex 새 세션에서 첫 응답이 프로필·프로젝트 역할을 받았는지 본다. 함께 본다: (가) Orca 작업자가 CRLF 작업본(이 PC는 `core.autocrlf=true`)의 역할 원본을 정규화 지문으로 검증해 통과하는지(원시 SHA와 정규화 SHA가 다르다), (나) codex 작업자 터미널에서 `orca --version`이 되는지 | 미확인 |
 
 ## 진행 현황
 
@@ -43,3 +31,13 @@ Windows PC가 있어야만 확인할 수 있는 일을 한곳에 모아, 그 PC�
 | 작성일시 | 내용 |
 |---|---|
 | 2026-11-29 18:20 | 생성(허브). owner 결정 2026-11-29: 프로젝트 메모리에 쌓인 Windows 전용 14건을 확인 목록 하나로 묶고 메모리에서 뺀다. |
+| 2026-11-30 13:30 | 확인 목록 정리(백로그 기획자 검토, owner 승인 2026-11-30). 14건을 main 99243a7과 이 Windows 11 PC에서 대조해 확인 목록을 2건(실제 ACP 세션, 호스트 실사용)으로 줄였다. 나머지 처리와 근거는 아래 줄에 있다. |
+| 2026-11-30 13:30 | 제거: 설치 스크립트 미실행 검증(1행). 부모 강제 종료용 reaper가 이미 있고 이 PC에서 실기 통과했다. `node --test test/windows-watchdog.test.ts`에서 부모 강제 종료(:22), 감시자 사망(:63), 부모 정상 종료(:88), ACP(:105)가 통과했다. 같은 실행에서 시험 쪽 실패 2건이 새로 보여 BL261130_03으로 분리했다. |
+| 2026-11-30 13:30 | 제거: 설치본 app 자가 교체 rename(3행). 이 PC에서 오늘 실제 교체가 성공했다. `~/.pace/install.json`에 0.1.8 원격 설치(2026-11-30T03:38Z, install.ps1 단계 폴더)가 있고 `app.new`·`app.old`가 남지 않았다(`src/setup/install.ts:397-422`). 단독 실험: 실행 중인 node가 있어도 rename은 성공하고, 다른 프로세스의 작업 폴더가 app 안에 있으면 EBUSY가 난다. |
+| 2026-11-30 13:30 | 제거: daemon 초기 owner 확인 실패 관측(8행). "재발하면" 항목인데 Windows PC daemon은 owner가 제거했다(`pace daemon status`: running false). win32 코드 분기는 남아 있다(`src/daemon/autostart.ts`). Windows daemon을 다시 쓰면 idea로 다시 연다. |
+| 2026-11-30 13:30 | 제거: 루트 교체 검사 skip(9행). 원인을 확정했다. 시험 훅(`src/daemon/telegram/fsworker-thread.ts:42`)이 파일을 연 채 루트를 rename하는데, Windows는 자식 파일 핸들이 열린 폴더의 rename을 EPERM으로 막는다(단독 실험으로 확인, 닫은 뒤에는 성공). 같은 공격이 OS 수준에서 막히므로 skip(`test/telegram-flow.test.ts:725`, 이 PC에서 재현)은 정상이다. |
+| 2026-11-30 13:30 | 제거: Git 독립 릴리즈 설치 PS5.1(13행). PowerShell 5.1.26100에서 `test/install-windows-wrapper.test.ts` :160·:200·:218이 4/4 통과했고, 실제 원격 업데이트(0.1.8)도 이 PC에서 성공했다(3행 근거). 빈 홈 신규 설치와 사용자 PATH 레지스트리 반영은 따로 보지 않았다. |
+| 2026-11-30 13:30 | 분리: Git 이름 실행 경계(4행)는 실측을 마쳤다. 재현됨(작업 폴더의 가짜 `git.exe`가 `NoDefaultCurrentDirectoryInExePath` 없이 실행된다). 보안 코드 작업으로 BL261130_02를 만들었고, owner 결정에 따라 단독으로 먼저 착수한다. orca 이름 실행(11행 관련)과 `python`도 거기서 다룬다. |
+| 2026-11-30 13:30 | 분리: 감시 채널 인증 실패 테스트(5행)를 BL261130_03(Windows 감시자 시험 정비)에 1행의 발견과 묶었다. 대상은 daemon이 아니라 `src/agent/windows-job.ts`라 daemon 제거와 무관하게 남는다. |
+| 2026-11-30 13:30 | 분리: 메모리 이름 장치명 예약(12행)은 실측을 마쳤다. 재현됨(`con` 등의 메모리가 만들어지고 `git add`가 실패한다). 메모리 issue `메모리-slug-장치명-예약`으로 옮겼다. 코드 작업은 어느 PC에서나 할 수 있다. |
+| 2026-11-30 13:30 | 병합: 스킬 교체 EPERM(6행)은 같은 함수(`copySkill`)를 다루는 메모리 `설치-스킬-경로-경계-강화`에 합쳤다. 대시보드 잠금 복구(2행)는 같은 코드(`src/project/dashboard.ts:31-55`)를 다루는 메모리 `백로그-대시보드-잠금이-추적-파일-삭제-가능`에 합쳤다(이 PC NTFS 하드링크는 정상). 역할 지문 CRLF(10행)와 Orca 작업자 PATH(11행)는 호스트 실사용 행에 확인 항목으로 붙였다. |
