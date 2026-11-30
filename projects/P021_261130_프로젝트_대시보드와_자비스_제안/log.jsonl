@@ -33,3 +33,4 @@
 {"ts":"2026-11-30T00:45:43.331Z","p":"P021","t":"T03","type":"note","by":"agent","msg":"교차 검토 should_fix 반영(cfba697): 병합 대기·완료 프로젝트는 게이트 실패·출처 백로그 미결 제안을 내지 않음, 테스트 추가, SECURITY 표에 project-dashboard.ts 행 추가. 다음: 제안 규칙을 더할 때 마감 조건을 입구 한 곳에서 확인"}
 {"ts":"2026-11-30T00:53:45.769Z","p":"P021","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-11-30T00:53:45.769Z","p":"P021","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:aa42774d0e97cddfe3f2e7d5","data":{"finish":1,"notices":1,"notice_contract":1,"candidate_checked":1}}
+{"ts":"2026-11-30T00:55:25.439Z","p":"P021","type":"merge","by":"coordinator","msg":"merge","ok":true,"data":{"approved":1,"commits":9}}
