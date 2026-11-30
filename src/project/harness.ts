@@ -197,8 +197,12 @@ function stageDashboard(root: string): boolean {
   return true;
 }
 
+function stagedEntry(root: string, path: string): string {
+  return gitPath(root, ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", path]);
+}
+
 // 이번 명령이 쓰는 파일과 인덱스 항목만 실패 전 값으로 복원한다.
-export function snapshotOwned(root: string, paths: string[], indexOnly: string[] = []): () => void {
+export function snapshotOwned(root: string, paths: string[], indexOnly: string[] = [], stagedByFinish?: Map<string, string | null>): () => void {
   const contents = new Set(paths);
   const snapshots = [...new Set([...paths, ...indexOnly])].map((path) => {
     const absolute = resolve(root, path);
@@ -211,10 +215,9 @@ export function snapshotOwned(root: string, paths: string[], indexOnly: string[]
       body = readFileSync(absolute);
       mode = info.mode & 0o7777;
     } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    const index = gitSpawn(root, ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", path]);
-    if (index.status !== 0) throw new HarnessError(`인덱스를 읽지 못했다: ${path} — ${spawnFailure(index)}`);
-    const entry = /^(\d+) ([0-9a-f]+) 0\t/.exec(index.stdout);
-    if (index.stdout && !entry) throw new HarnessError(`충돌 중인 인덱스: ${path}`);
+    const index = stagedEntry(root, path);
+    const entry = /^(\d+) ([0-9a-f]+) 0\t/.exec(index);
+    if (index && !entry) throw new HarnessError(`충돌 중인 인덱스: ${path}`);
     return { path, absolute, body, mode, entry };
   });
   return () => {
@@ -228,6 +231,8 @@ export function snapshotOwned(root: string, paths: string[], indexOnly: string[]
           renameSync(temp, item.absolute);
         } finally { if (existsSync(temp)) unlinkSync(temp); }
       }
+      const expected = stagedByFinish?.get(item.path);
+      if (expected === null || (expected !== undefined && expected !== stagedEntry(root, item.path))) continue;
       const gitPath = process.platform === "win32" ? item.path.replaceAll("\\", "/") : item.path;
       if (item.entry) git(root, ["update-index", "--add", "--cacheinfo", item.entry[1]!, item.entry[2]!, gitPath]);
       else git(root, ["update-index", "--force-remove", "--", gitPath]);
@@ -2021,8 +2026,14 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
   const generatedIndexes = mainDirect ? [memoryIndex, brainIndex] : [];
   const allowed = [...finishOutputs, ...directPaths, ...generatedIndexes];
   const sealPath = projectRel + "/" + teamFinishFile;
-  const outputs = [...finishOutputs.filter(path => path !== finishLog), ...generatedIndexes, ...(!mainDirect ? [sealPath] : [])];
-  const restore = snapshotOwned(repo.root, outputs, [...directPaths, finishLog]);
+  const outputs = [...finishOutputs.filter(path => path !== finishLog), ...(!mainDirect ? [sealPath] : [])];
+  // 직접 마감에서 이번에 추가로 다루는 초안·목차는 본문을 되감지 않는다.
+  const directStaging = [...directPaths, ...generatedIndexes].filter(path => !finishOutputs.includes(path));
+  const stagedByFinish = new Map<string, string | null>(directStaging.map(path => [path, null]));
+  const rememberStaging = (paths: string[]) => {
+    for (const path of paths) if (stagedByFinish.has(path)) stagedByFinish.set(path, stagedEntry(repo.root, path));
+  };
+  const restore = snapshotOwned(repo.root, outputs, [...directStaging, finishLog], stagedByFinish);
   try {
     const filled = fillCommitHashes(repo.root, ref, readFileSync(projectPath, "utf8"));
     if (filled.filled.length > 0) notes.push(`커밋 칸: ${filled.filled.join(", ")}`);
@@ -2038,9 +2049,15 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
     refreshProjectMetrics(repo, ref, { finishing: true }, validatedInputs);
     git(repo.root, ["add", "--", projectFile(repo, ref, "METRICS.md"), join(repo.root, "projects", "METRICS.md"), join(dir, "log.jsonl"), projectPath]);
     if (mainDirect) {
-      if (directPaths.length) git(repo.root, ["--literal-pathspecs", "add", "-A", "--", projectRel]);
+      if (directPaths.length) {
+        git(repo.root, ["--literal-pathspecs", "add", "-A", "--", projectRel]);
+        rememberStaging(directPaths);
+      }
       const indexes = regenerateIndexes(repo.root);
-      if (indexes.length) git(repo.root, ["add", "--", ...indexes]);
+      if (indexes.length) {
+        git(repo.root, ["add", "--", ...indexes]);
+        rememberStaging(indexes);
+      }
     }
     stageDashboard(repo.root);
     const tree = git(repo.root, ["write-tree"]);

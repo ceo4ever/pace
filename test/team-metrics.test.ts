@@ -131,18 +131,21 @@ test("main 직접 마감은 staged 삭제와 이름 변경을 검사 뒤 커밋�
   assert.notEqual(f.git("cat-file", "-e", `HEAD:${rel}/before.txt`).status, 0);
 });
 
-test("main 직접 마감 실패는 동시에 바뀐 프로젝트 초안의 작업본을 보존한다", { skip: process.platform === "win32" }, () => {
+for (const stage of [false, true]) test(`main 직접 마감 실패는 동시에 바뀐 프로젝트 초안과 스테이징을 보존한다 (staged=${stage})`, { skip: process.platform === "win32" }, () => {
   const f = fixture(), draft = join(f.dir, "draft.txt");
   writeFileSync(draft, "draft before");
   const hook = join(f.root, ".git/hooks/pre-commit");
-  writeFileSync(hook, `#!/bin/sh\nprintf '%s' 'concurrent draft' > 'projects/${basename(f.dir)}/draft.txt'\nexit 1\n`);
+  const rel = `projects/${basename(f.dir)}/draft.txt`;
+  const staging = stage ? `unset GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES\ngit add -- '${rel}'\n` : "";
+  writeFileSync(hook, `#!/bin/sh\nprintf '%s' 'concurrent draft' > '${rel}'\n${staging}exit 1\n`);
   chmodSync(hook, 0o700);
   const head = f.git("rev-parse", "HEAD").stdout;
   const finish = f.run("project", "finish", "P001");
   assert.notEqual(finish.status, 0);
   assert.equal(readFileSync(draft, "utf8"), "concurrent draft");
   assert.equal(f.git("rev-parse", "HEAD").stdout, head);
-  assert.equal(f.git("diff", "--cached", "--name-only").stdout, "");
+  assert.equal(f.git("diff", "--cached", "--name-only").stdout.trim(), stage ? rel : "");
+  if (stage) assert.equal(f.git("show", `:${rel}`).stdout, "concurrent draft");
 });
 
 test("R27 같은 시도 실패만 완료를 취소하고 다른 시도·태스크·프로젝트·legacy 기록은 보존한다", () => {
