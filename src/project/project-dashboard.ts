@@ -10,9 +10,11 @@ import { readEvents, type ProjectEvent } from "./event-log.ts";
 import { findProject, openRepo, readState, statsRepo, tableRows, type Repo } from "./harness.ts";
 import { questionIntervals } from "./metrics.ts";
 import { collectDashboard, type Dashboard } from "./metrics-report.ts";
+import { collectRequestEvents } from "./request-events.ts";
 
 const entryMarker = "<!-- pace:project-dashboard -->";
 const snapshotPrefix = "window.PACE_PROJECT_DASHBOARD = ";
+const loaderPrefix = "window.PACE_PROJECT_ASSETS = ";
 const dashboardDirectory = "pace/project-dashboard";
 const assetDirectory = join(packageRoot, "src", "dashboard", "project");
 
@@ -27,6 +29,7 @@ interface TaskFlow {
   name: string;
   state: "waiting" | "running" | "review" | "done";
   gateFailed: boolean;
+  questionPending: boolean;
   periods: { state: "running" | "review" | "question" | "blocked"; start: string; end: string | null }[];
 }
 
@@ -45,19 +48,25 @@ interface DashboardProject {
 
 interface ProjectDashboard {
   generated: string;
-  assets: string;
   projects: DashboardProject[];
 }
 
-function taskFlow(contract: string, events: ProjectEvent[]): TaskFlow[] {
+export function dashboardOpenRequests(events: ProjectEvent[], generated: string, state: string) {
+  if (state === "병합 대기" || state === "완료") return [];
+  const limit = Date.parse(generated);
+  return collectRequestEvents(events, (at) => Date.parse(at) <= limit, () => true).items.filter((request) =>
+    request.rootAt !== null && !request.scopeConflict && !request.attributionUnconfirmed && !request.ownerAnswered && !request.coordinatorAnswered);
+}
+
+function taskFlow(contract: string, events: ProjectEvent[], pendingTasks: Set<string>): TaskFlow[] {
   const tasks = new Map<string, TaskFlow>();
   for (const [id, name] of tableRows(contract, "## 태스크")) {
-    if (id && /^T\d{2}$/.test(id)) tasks.set(id, { id, name: name || id, state: "waiting", gateFailed: false, periods: [] });
+    if (id && /^T\d{2}$/.test(id)) tasks.set(id, { id, name: name || id, state: "waiting", gateFailed: false, questionPending: pendingTasks.has(id), periods: [] });
   }
   for (const event of events) {
     const id = event.t;
     if (!id) continue;
-    const task: TaskFlow = tasks.get(id) ?? { id, name: id, state: "waiting", gateFailed: false, periods: [] };
+    const task: TaskFlow = tasks.get(id) ?? { id, name: id, state: "waiting", gateFailed: false, questionPending: pendingTasks.has(id), periods: [] };
     tasks.set(id, task);
     let next = task.state;
     if (event.type === "task_start" && event.ok !== false) { next = "running"; task.gateFailed = false; }
@@ -99,6 +108,7 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
     const directory = `projects/${ref.dir}`;
     const path = safeTeamPath(source.root, `${directory}/PROJECT.md`);
     const contract = readFileSync(path, "utf8");
+    const state = readState(contract);
     const log = safeTeamPath(source.root, `${directory}/log.jsonl`);
     const events = readEvents(join(source.root, directory)).filter((event) => event.p === id);
     const stats = collectDashboard(source, ref, { now: generated, includeMainCalls: true, sessionTokens: recount });
@@ -112,22 +122,27 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
       roles: stats.team?.roles ?? [],
       agentCalls: stats.agentCalls,
     } : null;
+    const pendingTasks = new Set(dashboardOpenRequests(events, generated, state).flatMap(({ task }) => task ? [task] : []));
     return {
-      id, name: ref.name, state: readState(contract), contract: pathToFileURL(path).href,
+      id, name: ref.name, state, contract: pathToFileURL(path).href,
       log: lstatSync(log, { throwIfNoEntry: false }) ? pathToFileURL(log).href : null,
-      events, flow: taskFlow(contract, events), metrics, tokens, suggestions: [] as [],
+      events, flow: taskFlow(contract, events, pendingTasks), metrics, tokens, suggestions: [] as [],
     };
   });
-  return { generated, projects, assets: pathToFileURL(assetDirectory + "/").href };
+  return { generated, projects };
 }
 
-function readSnapshot(path: string): ProjectDashboard | null {
+function readSnapshot(path: string, repair: boolean): ProjectDashboard | null {
   if (!lstatSync(path, { throwIfNoEntry: false })) return null;
   const text = readFileSync(path, "utf8");
-  if (!text.startsWith(snapshotPrefix)) throw new Error("기존 프로젝트 자료 파일을 보존했습니다");
+  if (!text.startsWith(snapshotPrefix)) {
+    if (repair) return null;
+    throw new Error("기존 프로젝트 자료 파일을 보존했습니다");
+  }
   try {
     const snapshot = JSON.parse(text.slice(snapshotPrefix.length, -2)) as ProjectDashboard;
-    if (Array.isArray(snapshot.projects)) return snapshot;
+    if (Number.isFinite(Date.parse(snapshot.generated)) && Array.isArray(snapshot.projects) &&
+      snapshot.projects.every((project) => project && /^P\d{3}$/.test(project.id) && Array.isArray(project.events) && Array.isArray(project.flow) && project.metrics?.project)) return snapshot;
   } catch { /* Generated data can be recovered by a manual refresh. */ }
   return null;
 }
@@ -200,10 +215,14 @@ export function publishProjectDashboard(repo: Repo, recount: boolean): string {
   return withDashboardLock(directory, () => {
     const entry = safeTeamPath(base, `${dashboardDirectory}/index.html`);
     const data = safeTeamPath(base, `${dashboardDirectory}/data.js`);
+    const loader = safeTeamPath(base, `${dashboardDirectory}/local.js`);
     const page = readFileSync(join(assetDirectory, "page.html"), "utf8").replaceAll("\r\n", "\n");
     const current = lstatSync(entry, { throwIfNoEntry: false }) ? readFileSync(entry, "utf8") : null;
     if (current !== null && !current.startsWith(entryMarker)) throw new Error("기존 프로젝트 대시보드 화면 파일을 보존했습니다");
-    const previous = readSnapshot(data);
+    const currentLoader = lstatSync(loader, { throwIfNoEntry: false }) ? readFileSync(loader, "utf8") : null;
+    if (currentLoader !== null && !currentLoader.startsWith(loaderPrefix)) throw new Error("기존 프로젝트 대시보드의 자산 연결 파일을 보존했습니다");
+    const assetLink = `${loaderPrefix}${JSON.stringify(pathToFileURL(assetDirectory + "/").href)};\n`;
+    const previous = readSnapshot(data, recount && current !== null && currentLoader !== null);
     const snapshot = previous && previous.generated > candidate.generated ? previous : candidate;
     const oldTokens = new Map(previous?.projects.map(({ id, tokens }) => [id, tokens]));
     const newTokens = new Map(candidate.projects.map(({ id, tokens }) => [id, tokens]));
@@ -213,6 +232,7 @@ export function publishProjectDashboard(repo: Repo, recount: boolean): string {
       project.tokens = after && (!before || after.countedAt >= before.countedAt) ? after : before ?? null;
     }
     const json = JSON.stringify(snapshot).replaceAll("<", "\\u003c").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+    if (currentLoader !== assetLink) writeFileAtomic(loader, assetLink);
     if (current !== page) writeFileAtomic(entry, page);
     writeFileAtomic(data, `${snapshotPrefix}${json};\n`);
     return entry;

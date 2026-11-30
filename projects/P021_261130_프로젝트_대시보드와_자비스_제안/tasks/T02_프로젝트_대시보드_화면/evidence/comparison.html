@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SC01 화면 대조</title>
+<style>
+  body { margin: 20px; font: 15px system-ui, sans-serif; color: #111827; }
+  main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  figure { margin: 0; }
+  figcaption { margin-bottom: 8px; font-weight: 600; }
+  img { width: 100%; height: auto; border: 1px solid #e5e7eb; }
+  @media (max-width: 740px) { main { grid-template-columns: 1fr; } }
+</style>
+<h1>SC01 화면 대조</h1>
+<main>
+  <figure>
+    <figcaption>Canvas v8 · 1,440 × 1,000</figcaption>
+    <img src="../../../../../backlogs/BL261127_02_프로젝트_대시보드와_E2E_시나리오_뷰어/docs/canvas/renders/screen-0001.png" width="2880" height="2000" alt="Canvas v8 기본 상태의 프로젝트 대시보드">
+  </figure>
+  <figure>
+    <figcaption>구현 · 1,440 × 1,000</figcaption>
+    <img src="sc01.png" width="1440" height="1000" alt="로컬 프로젝트 자료를 읽어 그린 SC01">
+  </figure>
+  <figure>
+    <figcaption>Canvas v8 · 자료 오류</figcaption>
+    <img src="../../../../../backlogs/BL261127_02_프로젝트_대시보드와_E2E_시나리오_뷰어/docs/canvas/renders/screen-0003.png" width="2880" height="2000" alt="Canvas v8의 자료 오류 상태">
+  </figure>
+  <figure>
+    <figcaption>구현 · 자료 오류</figcaption>
+    <img src="sc01-자료-오류.png" width="1440" height="1000" alt="자료를 읽지 못했을 때의 재생성 안내">
+  </figure>
+</main>
+</html>

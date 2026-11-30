@@ -20,7 +20,7 @@ refresh는 기존 완성 대시보드만 갱신한다. 완전 부재는 init 안
 
 ## 프로젝트 대시보드
 
-`pace backlog refresh --project-dashboard`는 현재 Git 저장소의 프로젝트 자료를 다시 만들고 기본 브라우저에서 연다. main과 linked worktree는 Git 공용 디렉터리의 `pace/project-dashboard/`를 공유한다. 공용 진입 HTML의 원본은 `src/dashboard/project/page.html`이고, 생성된 `data.js`가 이 PC의 공용 자산 경로를 담는다. 화면과 자료는 체크아웃의 인덱스 및 작업 파일과 독립적이다.
+`pace backlog refresh --project-dashboard`는 현재 Git 저장소의 프로젝트 자료를 다시 만들고 기본 브라우저에서 연다. main과 linked worktree는 Git 공용 디렉터리의 `pace/project-dashboard/`를 공유한다. 공용 진입 HTML의 원본은 `src/dashboard/project/page.html`이다. `local.js`가 이 PC의 공용 자산 경로를 담고, `data.js`가 프로젝트 자료를 담는다. 화면과 자료는 체크아웃의 인덱스 및 작업 파일과 독립적이다.
 
 자동 갱신은 `project new·start·task·done`, `backlog new·brief`, 설치된 백로그의 `backlog refresh`가 성공 결과를 확정한 뒤 실행한다. 새 자료가 실패하면 경고하고 계기 명령의 결과를 돌려준다. `finish·merge` 이후에는 다음 갱신 명령 또는 수동 재생성으로 새 상태를 보인다. 화면 새로고침은 생성된 파일을 다시 읽는다.
 

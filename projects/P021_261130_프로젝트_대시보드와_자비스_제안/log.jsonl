@@ -13,3 +13,10 @@
 {"ts":"2026-11-29T23:52:51.615Z","p":"P021","t":"T01","type":"gate","by":"cli","msg":"done","ok":true,"data":{"done":1,"notices":2,"notice_contract":2}}
 {"ts":"2026-11-29T23:52:51.615Z","p":"P021","t":"T01","type":"task_done","by":"cli","msg":"done","ok":true}
 {"ts":"2026-11-29T23:53:24.155Z","p":"P021","t":"T01","type":"gate","by":"cli","msg":"check","ok":true,"data":{"check":1}}
+{"ts":"2026-11-29T23:53:44.137Z","p":"P021","t":"T02","type":"task_start","by":"cli","msg":"task","ok":true,"data":{}}
+{"ts":"2026-11-29T23:55:43.436Z","p":"P021","t":"T02","type":"review","by":"agent","msg":"pace-reviewer 사전 fail blocking 0 should_fix 2 (로컬 자료 누락·손상 복구, 사건 순서 쌍의 화면 대조 추가)","data":{"blocking":0,"should_fix":2,"tester":0,"reviewer":1,"pass":0,"fail":1}}
+{"ts":"2026-11-30T00:03:22.932Z","p":"P021","t":"T02","type":"review","by":"agent","msg":"pace-reviewer 사후 fail blocking 0 should_fix 4 (심한 자료 손상 복구, 간트 고정 축, 칸반 막힘·게이트, 화면 자산 오류)","data":{"blocking":0,"should_fix":4,"tester":0,"reviewer":1,"pass":0,"fail":1}}
+{"ts":"2026-11-30T00:05:09.081Z","p":"P021","t":"T02","type":"review","by":"agent","msg":"pace-tester 독립 실행 pass blocking 0 should_fix 0 (CLI 복구, 사건 순서, 시각, 로컬 화면, 기존 화면)","data":{"blocking":0,"should_fix":0,"tester":1,"reviewer":0,"pass":1,"fail":0}}
+{"ts":"2026-11-30T00:05:09.268Z","p":"P021","t":"T02","type":"note","by":"agent","msg":"Canvas와 Orca 화면을 비교했다. 데이터 오류와 공용 자산 오류의 복구가 달라 분리했고, 다음 화면 확인은 누락·0바이트·형식 오류를 실제 재생성까지 재현한다."}
+{"ts":"2026-11-30T00:05:09.482Z","p":"P021","t":"T02","type":"gate","by":"cli","msg":"done","ok":true,"data":{"done":1}}
+{"ts":"2026-11-30T00:05:09.482Z","p":"P021","t":"T02","type":"task_done","by":"cli","msg":"done","ok":true}

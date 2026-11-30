@@ -123,6 +123,13 @@ test("project dashboard CLI publishes outside Git, opens on demand, freezes toke
   assert.equal(second.status, 0, second.stderr);
   assert.equal(f.snapshot().projects[1]!.tokens?.tokens.find(({ tool }) => tool === "Codex")?.usage.output, 19);
 
+  for (const corrupt of ["", "window.PACE_PROJECT_DASHBOARD = {\"generated\":\"2026-02-01T00:00:00.000Z\",\"projects\":[null]};\n"]) {
+    write(join(f.cache, "data.js"), corrupt);
+    const repaired = manual();
+    assert.equal(repaired.status, 0, repaired.stderr);
+    assert.equal(f.snapshot().projects[1]!.id, "P002");
+  }
+
   const beforeFailure = state();
   const log = readFileSync(join(f.dir, "log.jsonl"), "utf8");
   const head = f.git(f.root, "rev-parse", "HEAD");

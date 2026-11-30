@@ -7,3 +7,39 @@
 
 
 .item{cursor:pointer}.item-title{display:block;width:100%;padding:0;border:0;border-radius:3px;background:transparent;text-align:left}.item-title:hover{border-color:transparent}.item-title:focus-visible,.copy-id:focus-visible,.project-link:focus-visible{outline:2px solid #315ce7;outline-offset:3px}.item .meta{display:flex;align-items:center;justify-content:space-between;gap:5px 10px;flex-wrap:wrap}.meta-left{display:flex;align-items:center;gap:6px;min-width:0}.backlog-id{white-space:nowrap;user-select:text}.copy-id{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;flex:none;padding:4px;border-color:transparent;background:transparent;border-radius:5px;color:#6b7b96}.copy-id:hover{background:#dfe8ff;color:#315ce7}.card-projects{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:5px;margin-left:auto}.project-link{display:inline-flex;align-items:center;gap:3px;padding:3px 6px;border-radius:5px;color:#315ce7;text-decoration:none;font-size:12px;white-space:nowrap}.project-link:hover{background:#dfe8ff;text-decoration:underline}.project-link span{font-size:11px}
+
+/* basic-kit 1.4.0 · SC01 밝은 모드 */
+:root[data-pace-dashboard=project] {
+  --kit-primary: #2563EB;
+  --kit-on-primary: #FFFFFF;
+  --kit-surface: #FFFFFF;
+  --kit-border: #E5E7EB;
+  --kit-text: #111827;
+  --kit-muted: #4B5563;
+  --kit-radius-md: 8px;
+  --kit-background: #F8FAFC;
+  --kit-secondary: #E2E8F0;
+  --kit-on-secondary: #0F172A;
+  --kit-warning: #D97706;
+  --kit-error: #DC2626;
+  --kit-on-error: #FFFFFF;
+  --kit-focus: #2563EB;
+  --kit-slate-100: #F1F5F9;
+  --kit-slate-500: #64748B;
+  --kit-slate-900: #0F172A;
+  --kit-size-xs: 12px;
+  --kit-size-sm: 14px;
+  --kit-size-base: 16px;
+  --kit-size-xl: 20px;
+  --kit-size-2xl: 24px;
+  --kit-weight-semibold: 600;
+  --kit-line-tight: 1.2;
+  --kit-line-normal: 1.5;
+  --kit-space-4: 4px;
+  --kit-space-8: 8px;
+  --kit-space-12: 12px;
+  --kit-space-16: 16px;
+  --kit-space-24: 24px;
+  --kit-thin: 1px;
+  --kit-medium: 2px;
+}
