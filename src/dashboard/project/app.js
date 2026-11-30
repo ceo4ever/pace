@@ -77,14 +77,13 @@
     byId("project-board").replaceChildren(...columns);
   }
 
-  const seconds = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 3 });
   const pointDate = new Intl.DateTimeFormat("ko-KR", {
     year: "2-digit", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3,
   });
   const clock = (ms) => Math.abs(ms) <= 8_640_000_000_000_000 ? date.format(ms) : "표시 범위 밖";
   const duration = (ms) => {
     const wholeMinutes = Math.floor(ms / 60_000);
-    return [wholeMinutes ? count.format(wholeMinutes) + "분" : "", seconds.format((ms % 60_000) / 1000) + "초"].filter(Boolean).join(" ");
+    return [wholeMinutes ? count.format(wholeMinutes) + "분" : "", Math.floor(ms % 60_000 / 1000) + "초"].filter(Boolean).join(" ");
   };
   const taskLabel = (task) => task ?? "태스크 없음";
   const callStatus = (calls) => !calls ? "호출 원장 자료는 다음 갱신 때 표시됩니다" : calls.state === "unreadable" ? "호출 원장을 읽을 수 없음" : "기록 없음";
@@ -97,7 +96,7 @@
     return millis ? text + "." + String(at.getMilliseconds()).padStart(3, "0") : text;
   };
   const cardDuration = (ms) => ms < 3_600_000 ? duration(ms)
-    : count.format(Math.floor(ms / 3_600_000)) + "시간 " + Math.floor(ms % 3_600_000 / 60_000) + "분 " + seconds.format((ms % 60_000) / 1000) + "초";
+    : count.format(Math.floor(ms / 3_600_000)) + "시간 " + Math.floor(ms % 3_600_000 / 60_000) + "분 " + Math.floor(ms % 60_000 / 1000) + "초";
   const timelineCards = new WeakMap();
   const timelineCard = node("div", undefined, "pd-gantt-card");
   // The same text is in the list under each chart, so the card is visual only.
