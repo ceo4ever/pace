@@ -13,7 +13,7 @@
 
 ## 단위 테스트
 
-독립 tester가 격리 사본의 타입 검사, 에이전트·검토 집계·팀·비밀·경로·변경 검사 221건을 통과했다. Windows 전용 1건은 건너뛰었다. 검토 수정 뒤 `node --test test/agent-review-cli.test.ts test/agent-review-log.test.ts test/agent-structured-review.test.ts`의 75건을 통과했다.
+독립 tester가 격리 사본의 타입 검사, 에이전트·검토 집계·팀·비밀·경로·변경 검사 221건을 통과했다. Windows 전용 1건은 건너뛰었다. 검토 수정 뒤 `node --test test/agent-review-cli.test.ts test/agent-review-log.test.ts test/agent-structured-review.test.ts`의 76건을 통과했다.
 
 ## E2E
 
@@ -21,7 +21,7 @@
 
 ## 리뷰
 
-구현 후 검토에서 옛 상위 한정 판정이 일반 재검토에 들어오는 회귀와 사전 검토의 손상 UTF-8 입력 허용을 고쳤다. 유효한 기준점이 있으면 미확인 기록을 열지 않는다. 기록을 열 때 일반 파일을 확인하며 기존 하드링크 `--out` 교체와 원본 보존을 재실행했다.
+구현 후 검토에서 옛 상위 한정 판정이 일반 재검토에 들어오는 회귀와 사전 검토의 손상 UTF-8 입력 허용을 고쳤다. 유효한 기준점이 있으면 미확인 기록을 열지 않는다. 기록을 열 때 일반 파일을 확인하며 기존 하드링크 `--out` 교체와 원본 보존을 재실행했다. 허브가 확인한 한 규칙으로 P017 T02의 owner 전체 판정 R5가 보안 지적을 전달하고, BL261127_02의 상위 한정 통과 R6은 일반 재검토의 범위를 좁히지 않는 것을 옛 원장 복제본에서 관측했다.
 
 ## 남긴 것
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeResult, type Executor } from "../src/agent/contract.ts";
 import { readLedger } from "../src/agent/review-log.ts";
@@ -25,12 +25,13 @@ function fixture() {
   writeFileSync(target, initial);
   writeFileSync(purpose, "상위 목적과 합의된 검토 범위를 확인한다.\n");
   const verify = async (response: string, extra: string[] = []) => {
-    let output = "", executed = 0;
+    let output = "", executed = 0, prompt = "";
     const agent: Executor = {
       agent: "claude", mode: "p",
       capabilities: { models: true, effort: true, systemPrompt: false, resume: false, writeAccess: true },
       async run(request) {
         executed++;
+        prompt = request.prompt;
         return normalizeResult(request, { text: evidenceReviewFixture(request.prompt, response), provider: "anthropic" },
           { durationMs: 10, enforcement: "fixture" });
       },
@@ -38,7 +39,7 @@ function fixture() {
     const status = await verifyCommand(["--target", target, "--author-agent", "codex", "--purpose-file", purpose, ...extra], {
       executors: () => [agent], write: (value) => { output += value; },
     });
-    return { status, body: JSON.parse(output), executed };
+    return { status, body: JSON.parse(output), executed, prompt };
   };
   return { root, paceHome, directory, target, evidence, purpose, prePath, records, verify };
 }
@@ -92,19 +93,25 @@ test("사전 verify는 NUL이나 손상된 UTF-8을 실행과 기록 전에 거�
   }
 });
 
-test("옛 상위 한정 확인은 일반 재검토의 기준으로 쓰지 않는다", async () => {
+test("BL261127_02의 옛 상위 한정 통과는 일반 재검토의 기준으로 쓰지 않는다", async () => {
   const h = fixture();
-  assert.equal((await h.verify(raw())).status, 0);
-  assert.equal((await h.verify(raw())).status, 0);
-  const rows = readLedger(h.target);
-  const last = rows.findLast((row) => row.type === "review");
-  assert.equal(last?.type, "review");
-  if (last?.type !== "review") throw new Error("두 번째 리뷰 행이 없다");
-  last.followup = { type: "upper", id: "fixture-upper" };
-  writeFileSync(join(h.directory, "REVIEW-LOG.jsonl"), rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
+  const archive = new URL("../backlogs/BL261127_02_프로젝트_대시보드와_E2E_시나리오_뷰어/", import.meta.url);
+  const backlog = join(h.root, "backlogs/BL261127_02_fixture");
+  cpSync(archive, backlog, { recursive: true });
+  const result = await h.verify(raw(), ["--target", join(backlog, "BACKLOG.md")]);
+  assert.equal(result.status, 0);
+  assert.equal(result.body.review.rereview_of, "review-records/R4.json");
+  assert.ok(!result.prompt.includes("직전 판정은 pass였다"));
+});
+
+test("P017 T02의 옛 owner 전체 판정은 보안 지적을 재검토에 전달한다", async () => {
+  const h = fixture();
+  const archive = new URL("../projects/P017_261128_구현_후_검증_tester·reviewer_역할_분리/tasks/T02_사후_reviewer_묶음_점검_판정/", import.meta.url);
+  cpSync(archive, h.directory, { recursive: true });
   const result = await h.verify(raw());
   assert.equal(result.status, 0);
-  assert.equal(result.body.review.rereview_of, "review-records/R1.json");
+  assert.equal(result.body.review.rereview_of, "review-records/R5.json");
+  assert.ok(result.prompt.includes("TASK.md:67"));
 });
 
 test("재검토는 링크가 된 이전 판정 기록을 읽거나 덮어쓰지 않는다", { skip: process.platform === "win32" }, async () => {

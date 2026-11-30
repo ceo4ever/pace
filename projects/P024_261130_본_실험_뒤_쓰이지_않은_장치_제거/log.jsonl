@@ -16,3 +16,8 @@
 {"ts":"2026-11-30T05:46:01.762Z","p":"P024","t":"T01","type":"task_done","by":"cli","msg":"done","ok":true}
 {"ts":"2026-11-30T05:46:04.636Z","p":"P024","t":"T01","type":"note","by":"agent","msg":"새 원장은 후속 상태를 만들지 않고, 옛 원장은 원래의 판정 근거를 읽는다. 사후 검토에서 판정 범위와 UTF-8 회귀를 잡았다. 다음 제거에서는 장치의 쓰기 경로와 옛 증거의 검증을 먼저 분리한다."}
 {"ts":"2026-11-30T05:46:30.033Z","p":"P024","t":"T02","type":"decision","by":"agent","msg":"워크트리 마감은 검사한 후보와 마감 산출물만 커밋한다. main 직접 프로젝트는 검사를 통과한 뒤 해당 프로젝트의 자료를 포함한다. 승인 병합 뒤 숨긴 추적 상태나 조회 실패가 있으면 워크트리와 브랜치를 남긴다.","src":"자체 판단"}
+{"ts":"2026-11-30T05:46:32.335Z","p":"P024","t":"T02","type":"gate","by":"cli","msg":"check","ok":true,"data":{"check":1,"notices":1,"notice_contract":1}}
+{"ts":"2026-11-30T05:47:53.929Z","p":"P024","t":"T01","type":"review","by":"agent","msg":"pace-reviewer recheck fail blocking 1 should_fix 0. 옛 후속 판정을 모두 빼니 P017 T02의 전체 owner 판정에 있던 보안 지적도 빠졌다. 전체 검토와 한정 확인의 계약 경계를 확인한 뒤 한 번에 고친다.","data":{"blocking":1,"should_fix":0,"tester":0,"reviewer":1,"pass":0,"fail":1}}
+{"ts":"2026-11-30T05:48:05.749Z","p":"P024","t":"T01","type":"question","by":"agent","msg":"같은 검토 기준점 지적이 돌아와 경계를 확인한다. 옛 owner·joint의 전체 재검토 판정은 유지하고, 같은 변경의 한정 확인(confirmation·upper·recovery)은 전부 제외하는 단일 판독 기준을 추천한다. 새 검토 예산·허가·후속 생성은 없다.","to":"coordinator"}
+{"ts":"2026-11-30T05:49:31.604Z","p":"P024","t":"T01","type":"answer","by":"agent","msg":"허브가 옛 일반·owner·joint 판정을 전체 검토 계보로 유지하고 confirmation·upper·recovery 한정 기록은 기준점에서 제외하는 단일 판독 규칙을 승인했다. 기존 P017 T02와 BL261127_02 기록에서 양방향 회귀만 확인한다.","src":"main 판단"}
+{"ts":"2026-11-30T05:49:51.277Z","p":"P024","t":"T01","type":"gate","by":"cli","msg":"check","ok":true,"data":{"check":1}}

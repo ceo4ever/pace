@@ -49,10 +49,15 @@ function clearPending(recordFile: string): void {
   try { rmdirSync(dirname(recordFile)); } catch { /* 다른 기록이 있으면 남긴다 */ }
 }
 
+function fullReview(entry: ReviewEntry): boolean {
+  const type = entry.followup?.type;
+  return type === undefined || type === "owner" || type === "joint";
+}
+
 export function evidenceRereviewBase(ledgerTarget: string, name: string, criteria: readonly string[], entries: readonly LedgerEntry[]): ReviewEntry | undefined {
   const voided = voidedRecords(entries);
   const row = entries.findLast((entry): entry is ReviewEntry => entry.type === "review" && entry.target === name &&
-    entry.verdict === "unknown" && !entry.stale && !entry.followup && !voided.has(`${entry.target}\0${entry.record}`) &&
+    entry.verdict === "unknown" && !entry.stale && fullReview(entry) && !voided.has(`${entry.target}\0${entry.record}`) &&
     entry.required_criteria !== undefined && entry.structured_stage !== undefined);
   if (!row?.structured_stage || !matchingCriteria(criteria, row.required_criteria)) return undefined;
   try {
@@ -204,7 +209,7 @@ function recoverScopeOrphans(scope: ReviewScope, now: () => Date): string[] {
   });
 }
 
-/** 후속 판정은 범위가 달랐으므로 일반 재검토 기준에는 쓰지 않는다. */
+/** 옛 한정 확인을 빼고 전체 검토 계보의 최신 판정을 찾는다. */
 function scopedReviewBase(scope: ReviewScope, entries: readonly LedgerEntry[]) {
   let base: { ledgerTarget: string; entry: ReviewEntry } | undefined;
   for (const ledgerTarget of scope.ledgerTargets) {
@@ -212,7 +217,7 @@ function scopedReviewBase(scope: ReviewScope, entries: readonly LedgerEntry[]) {
     const voided = voidedRecords(rows);
     for (const entry of rows) {
       if (entry.type !== "review" || entry.interrupted || entry.verdict === "unknown" ||
-          entry.followup || voided.has(`${entry.target}\0${entry.record}`) ||
+          !fullReview(entry) || voided.has(`${entry.target}\0${entry.record}`) ||
           recordedStage(scope, ledgerTarget, entry) !== scope.stage) continue;
       if (!base || base.entry.at <= entry.at) base = { ledgerTarget, entry };
     }
