@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { AgentError, normalizeResult, type AgentName, type AgentRequest, type Executor, type Mode } from "../src/agent/contract.ts";
 import { ChainConfigError, checkChain, fileCooldownStore, memoryCooldownStore, normalizeEffort, outcomeExitCode, parseChainConfig, resolveChain, runChain, type ChainDef, type ChainDeps, type ChainOutcome } from "../src/agent/chain.ts";
 import { classifyFailure, classifyText, parseResetAt } from "../src/agent/limits.ts";
-import { SnapshotError } from "../src/agent/snapshot.ts";
+import { changedParts, SnapshotError, takeSnapshot } from "../src/agent/snapshot.ts";
 import { reusableGitFixture, tempDir } from "./helpers.ts";
 
 const caps = { models: true, effort: true, systemPrompt: false, resume: false, writeAccess: true };
@@ -397,6 +397,29 @@ test("실제 ACP 실행기: 세션 생성 중 파일을 쓰고 읽기 전용 모
   assert.equal(out.reason, "read_only_violation");
   assert.equal(second.calls.length, 0);
   assert.ok(out.changes!.changed.includes("worktree"));
+});
+
+test("무시 경로 지문은 프로젝트 대시보드 생성물 변경을 빼고 다른 무시 경로 변경은 잡는다", () => {
+  const dir = repo();
+  mkdirSync(join(dir, "projects", "P001_260101_x"), { recursive: true });
+  writeFileSync(join(dir, "projects", "P001_260101_x", "PROJECT.md"), "# P001\n");
+  git(dir, "add", ".");
+  git(dir, "commit", "-qm", "projects");
+  const dashboard = join(dir, "projects", "dashboard");
+  mkdirSync(dashboard);
+  writeFileSync(join(dashboard, ".gitignore"), "*\n");
+  writeFileSync(join(dashboard, "data.js"), "처음");
+  mkdirSync(join(dir, "ignored"));
+  writeFileSync(join(dir, "ignored", "old.bin"), "o");
+  const before = takeSnapshot(dir);
+  writeFileSync(join(dashboard, "data.js"), "다른 worktree의 자동 갱신이 자료를 더 길게 바꿨다");
+  writeFileSync(join(dashboard, "local.js"), "새 파일");
+  const later = new Date(Date.now() + 60_000);
+  utimesSync(dashboard, later, later);
+  assert.deepEqual(takeSnapshot(dir), before);
+  writeFileSync(join(dir, "ignored", "old.bin"), "무시된 다른 파일을 더 길게 수정");
+  utimesSync(join(dir, "ignored"), later, later);
+  assert.deepEqual(changedParts(before, takeSnapshot(dir)), ["ignored"]);
 });
 
 test("하위 폴더를 cwd로 실행해도 무시 경로 지문이 저장소 루트 기준으로 계산된다", async () => {

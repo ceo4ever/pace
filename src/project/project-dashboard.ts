@@ -327,9 +327,11 @@ function ensureDashboardDirectory(base: string, directory: string, gitDirectory:
   throw new Error(`기존 프로젝트 대시보드의 무시 규칙을 확인할 수 없어 폴더를 보존했습니다: ${ignore}`);
 }
 
-export function publishProjectDashboard(repo: Repo, recount: boolean): string {
+/** main 체크아웃에 `projects/`가 없으면(백로그만 쓰는 저장소) 아무것도 만들지 않고 null */
+export function publishProjectDashboard(repo: Repo, recount: boolean): string | null {
   const gitDirectory = commonGitDirectory(repo.root);
   const base = dashboardMainRoot(gitDirectory);
+  if (!lstatSync(safeTeamPath(base, "projects", true), { throwIfNoEntry: false })) return null;
   const directory = safeTeamPath(base, dashboardDirectory, true);
   const tracked = dashboardGit(base, ["ls-files", "--cached", "-z", "--", `:(top,icase)${dashboardDirectory}`]);
   if (tracked.status !== 0) throw new Error("프로젝트 대시보드 경로의 Git 인덱스를 확인하지 못했습니다");

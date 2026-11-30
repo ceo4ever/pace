@@ -258,6 +258,36 @@ test("project dashboard auto refresh shares one Git-ignored main directory from 
   assert.equal(statSync(legacy).mtimeMs, prior.mtimeMs);
 });
 
+test("project dashboard is not created in a backlog-only repository without projects/", () => {
+  const home = tempDir(), root = tempDir();
+  const configEnv = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, "gitconfig") };
+  const git = (...args: string[]) => {
+    const result = spawnSync("git", ["-C", root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { encoding: "utf8", env: { ...sessionFreeEnv(), ...configEnv, HOME: home } });
+    assert.equal(result.status, 0, result.stderr);
+  };
+  git("init", "-q", "-b", "main");
+  const pace = (...args: string[]) => runPace(args, { cwd: root, home, env: configEnv });
+  const installed = pace("backlog", "init");
+  assert.equal(installed.status, 0, installed.stderr);
+  git("add", ".");
+  git("commit", "-qm", "backlog");
+
+  const auto = pace("backlog", "refresh");
+  assert.equal(auto.status, 0, auto.stderr);
+  assert.doesNotMatch(auto.stderr, /프로젝트 대시보드/);
+  const manual = pace("backlog", "refresh", "--project-dashboard");
+  assert.equal(manual.status, 0, manual.stderr);
+  assert.match(manual.stdout, /^프로젝트 없음/);
+  assert.doesNotMatch(manual.stdout, /프로젝트 대시보드: /);
+  assert.ok(!existsSync(join(root, "projects")));
+
+  write(join(root, "projects"), "not a directory\n");
+  const refused = pace("backlog", "refresh", "--project-dashboard");
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  assert.match(refused.stderr, /디렉터리/);
+  assert.equal(readFileSync(join(root, "projects"), "utf8"), "not a directory\n");
+});
+
 test("project dashboard refuses separate Git metadata without a primary path and bare repositories", () => {
   const f = fixture();
   const parent = tempDir(), primary = join(tempDir(), "primary"), metadata = join(parent, "metadata");
