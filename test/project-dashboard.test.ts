@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { recordAgentCall, unknownCallValue, type AgentCall } from "../src/project/agent-calls.ts";
@@ -36,13 +36,14 @@ function call(id: number, start: number, fields: Partial<AgentCall> = {}): Agent
 
 function fixture() {
   const home = tempDir(), root = tempDir(), worktree = join(tempDir(), "작업 사본");
-  const env: NodeJS.ProcessEnv = { ...sessionFreeEnv(), HOME: home, USERPROFILE: home };
+  const configEnv = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(home, "gitconfig") };
+  const env: NodeJS.ProcessEnv = { ...sessionFreeEnv(), ...configEnv, HOME: home, USERPROFILE: home };
   const git = (cwd: string, ...args: string[]) => {
     const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", env });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout;
   };
-  const pace = (cwd: string, ...args: string[]) => runPace(args, { cwd, home, env: { PATH: join(home, "bin") + (process.platform === "win32" ? ";" : ":") + env.PATH } });
+  const pace = (cwd: string, ...args: string[]) => runPace(args, { cwd, home, env: { ...configEnv, PATH: join(home, "bin") + (process.platform === "win32" ? ";" : ":") + env.PATH } });
   git(root, "init", "-q", "-b", "main");
   git(root, "config", "user.name", "Fixture");
   git(root, "config", "user.email", "fixture@example.test");
@@ -67,11 +68,11 @@ function fixture() {
   event(5, "gate", { t: "T01", msg: "check", ok: true, data: { check: 1 } });
   event(6, "task_done", { t: "T01", ok: true });
   event(7, "note", { t: "T01", by: "agent", msg: "<script>document.title='예제'</script>" });
-  const cache = join(root, ".git", "pace", "project-dashboard");
+  const cache = join(root, "projects", "dashboard");
   const raw = () => readFileSync(join(cache, "data.js"), "utf8");
   const snapshot = (): Snapshot => JSON.parse(raw().slice("window.PACE_PROJECT_DASHBOARD = ".length, -2));
   const addCall = (row: AgentCall, checkout = worktree) => recordAgentCall({ root: checkout, directory: active, task: row.task }, row);
-  return { home, root, worktree, pace, git, dir, contract, event, addCall, cache, raw, snapshot };
+  return { home, configEnv, root, worktree, pace, git, dir, contract, event, addCall, cache, raw, snapshot };
 }
 
 test("project dashboard reads the owning worktree and uses stats and the recorded task sequence", () => {
@@ -154,7 +155,7 @@ test("project dashboard uses one merged call ledger for measured periods, task c
   assert.deepEqual(damaged.metrics, recorded!.metrics);
 });
 
-test("project dashboard CLI publishes outside Git, opens on demand, freezes tokens and isolates publication failure", { skip: process.platform === "win32" }, () => {
+test("project dashboard CLI opens the shared main entry, freezes tokens and isolates publication failure", { skip: process.platform === "win32" }, () => {
   const f = fixture();
   const refresh = () => f.pace(f.root, "backlog", "refresh");
   const state = () => [f.git(f.root, "status", "--porcelain"), f.git(f.worktree, "status", "--porcelain")];
@@ -197,6 +198,10 @@ test("project dashboard CLI publishes outside Git, opens on demand, freezes toke
   const second = manual();
   assert.equal(second.status, 0, second.stderr);
   assert.equal(f.snapshot().projects[1]!.tokens?.tokens.find(({ tool }) => tool === "Codex")?.usage.output, 19);
+  const fromMain = f.pace(f.root, "backlog", "refresh", "--project-dashboard");
+  assert.equal(fromMain.status, 0, fromMain.stderr);
+  assert.equal(fromMain.stdout, second.stdout);
+  assert.equal(readFileSync(join(f.home, "opened"), "utf8").trim(), pathToFileURL(entry).href);
 
   for (const corrupt of ["", "window.PACE_PROJECT_DASHBOARD = {\"generated\":\"2026-02-01T00:00:00.000Z\",\"projects\":[null]};\n"]) {
     write(join(f.cache, "data.js"), corrupt);
@@ -221,6 +226,115 @@ test("project dashboard CLI publishes outside Git, opens on demand, freezes toke
   assert.deepEqual(state(), beforeFailure);
   assert.ok(existsSync(data));
   assert.equal(readFileSync(data + ".previous", "utf8"), original);
+});
+
+test("project dashboard auto refresh shares one Git-ignored main directory from two worktrees", () => {
+  const f = fixture();
+  const second = join(tempDir(), "second checkout");
+  f.git(f.root, "worktree", "add", "-qb", "second", second);
+  const legacy = join(f.root, ".git", "pace", "project-dashboard", "data.js");
+  write(legacy, "previous dashboard\n");
+  const prior = statSync(legacy);
+
+  let generated = "";
+  for (const cwd of [f.worktree, second, f.root]) {
+    const result = f.pace(cwd, "backlog", "refresh");
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /프로젝트 대시보드 갱신 실패/);
+    const snapshot = f.snapshot();
+    assert.ok(snapshot.generated > generated);
+    assert.deepEqual(snapshot.projects.map(({ id }) => id), ["P001", "P002"]);
+    generated = snapshot.generated;
+  }
+  for (const worktree of [f.worktree, second]) assert.ok(!existsSync(join(worktree, "projects", "dashboard")));
+  assert.equal(readFileSync(join(f.cache, ".gitignore"), "utf8"), "*\n");
+  assert.equal(f.git(f.root, "status", "--porcelain", "--untracked-files=all", "--", "projects/dashboard"), "");
+  assert.equal(f.git(f.root, "status", "--short", "--ignored", "--", "projects/dashboard").trim(), "!! projects/dashboard/");
+  f.git(f.root, "add", "-A");
+  assert.equal(f.git(f.root, "diff", "--cached", "--name-only", "--", "projects/dashboard"), "");
+  const backlogData = readFileSync(join(f.root, "backlogs", "dashboard", "data.js"), "utf8");
+  assert.doesNotMatch(backlogData, /projects\/dashboard\/index\.html/);
+  assert.equal(readFileSync(legacy, "utf8"), "previous dashboard\n");
+  assert.equal(statSync(legacy).mtimeMs, prior.mtimeMs);
+});
+
+test("project dashboard refuses separate Git metadata without a primary path and bare repositories", () => {
+  const f = fixture();
+  const parent = tempDir(), primary = join(tempDir(), "primary"), metadata = join(parent, "metadata");
+  mkdirSync(primary);
+  f.git(primary, "init", "-q", "-b", "main", "--separate-git-dir", metadata);
+  f.git(primary, "fetch", "-q", f.root, "main");
+  f.git(primary, "reset", "-q", "--hard", "FETCH_HEAD");
+  const bare = join(tempDir(), ".git");
+  f.git(f.root, "clone", "-q", "--bare", f.root, bare);
+
+  for (const initial of [primary, bare]) {
+    const worktree = join(tempDir(), "linked");
+    f.git(initial, "worktree", "add", "-qb", "linked", worktree);
+    const auto = f.pace(worktree, "backlog", "refresh");
+    assert.equal(auto.status, 0, auto.stderr);
+    assert.match(auto.stderr, /프로젝트 대시보드 갱신 실패: .*main 작업 트리/);
+    for (const cwd of [initial, worktree]) {
+      const manual = f.pace(cwd, "backlog", "refresh", "--project-dashboard");
+      assert.equal(manual.status, 1, manual.stdout + manual.stderr);
+      assert.match(manual.stderr, /main 작업 트리|work tree/);
+      assert.ok(!existsSync(join(cwd, "projects", "dashboard")));
+    }
+  }
+  for (const path of [parent, metadata, dirname(bare)]) assert.ok(!existsSync(join(path, "projects", "dashboard")));
+});
+
+test("project dashboard ignores every file even if the first ignore installation is interrupted", { skip: process.platform === "win32" }, () => {
+  for (const published of [false, true]) {
+    const f = fixture();
+    const preload = join(f.home, "kill-on-dashboard-directory.mjs");
+    write(preload, `
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const rename = fs.renameSync;
+fs.renameSync = function (from, to) {
+  if (!to.endsWith("/projects/dashboard")) return rename(from, to);
+  if (${published}) rename(from, to);
+  process.kill(process.pid, "SIGKILL");
+};
+syncBuiltinESMExports();
+`);
+    const killed = runPace(["backlog", "refresh"], { cwd: f.root, home: f.home,
+      env: { ...f.configEnv, NODE_OPTIONS: `--import=${pathToFileURL(preload)}` } });
+    assert.equal(killed.signal, "SIGKILL", killed.stderr);
+    assert.equal(existsSync(f.cache), published);
+    assert.equal(existsSync(join(f.cache, ".gitignore")), published);
+    assert.ok(!existsSync(join(f.cache, "index.html")));
+    assert.equal(f.git(f.root, "status", "--porcelain", "--untracked-files=all", "--", "projects/dashboard"), "");
+    f.git(f.root, "add", "-A");
+    assert.equal(f.git(f.root, "diff", "--cached", "--name-only", "--", "projects/dashboard"), "");
+    const retry = f.pace(f.worktree, "backlog", "refresh");
+    assert.equal(retry.status, 0, retry.stderr);
+    assert.doesNotMatch(retry.stderr, /프로젝트 대시보드 갱신 실패/);
+    assert.ok(existsSync(join(f.cache, "index.html")));
+  }
+});
+
+test("project dashboard preserves unrelated ignore rules and Git-tracked lock files", () => {
+  const f = fixture();
+  const rule = join(f.cache, ".gitignore");
+  write(rule, "*.tmp\n");
+  const refresh = () => f.pace(f.worktree, "backlog", "refresh");
+  const rejectedRule = refresh();
+  assert.equal(rejectedRule.status, 0, rejectedRule.stderr);
+  assert.match(rejectedRule.stderr, /무시 규칙을 확인할 수 없어 폴더를 보존/);
+  assert.equal(readFileSync(rule, "utf8"), "*.tmp\n");
+  assert.ok(!existsSync(join(f.cache, "index.html")));
+
+  write(rule, "*\n");
+  const lock = join(f.cache, ".write-lock");
+  write(lock, "pace-project-dashboard 2147483647\n");
+  f.git(f.root, "add", "-f", "--", "projects/dashboard/.write-lock");
+  const rejectedLock = refresh();
+  assert.equal(rejectedLock.status, 0, rejectedLock.stderr);
+  assert.match(rejectedLock.stderr, /기존 Git 경로를 보존/);
+  assert.equal(readFileSync(lock, "utf8"), "pace-project-dashboard 2147483647\n");
+  assert.ok(!existsSync(join(f.cache, "index.html")));
 });
 
 test("project dashboard retains the published snapshot if events change between display and stats reads", () => {
@@ -271,16 +385,18 @@ import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 const rename = fs.renameSync;
 fs.renameSync = function (from, to) {
-  if (to.endsWith("/pace/project-dashboard/data.js")) process.kill(process.pid, "SIGKILL");
+  if (to.endsWith("/projects/dashboard/data.js")) process.kill(process.pid, "SIGKILL");
   return rename(from, to);
 };
 syncBuiltinESMExports();
 `);
-  const killed = runPace(["backlog", "refresh"], { cwd: f.worktree, home: f.home, env: { NODE_OPTIONS: `--import=${pathToFileURL(hook)}` } });
+  const killed = runPace(["backlog", "refresh"], { cwd: f.worktree, home: f.home,
+    env: { ...f.configEnv, NODE_OPTIONS: `--import=${pathToFileURL(hook)}` } });
   assert.equal(killed.signal, "SIGKILL", killed.stderr);
   assert.equal(f.snapshot().generated, before);
   const lock = join(f.cache, ".write-lock");
   assert.match(readFileSync(lock, "utf8"), /^pace-project-dashboard \d+\n$/);
+  assert.equal(f.git(f.root, "status", "--porcelain", "--untracked-files=all", "--", "projects/dashboard"), "");
   const recovered = f.pace(f.root, "backlog", "refresh");
   assert.equal(recovered.status, 0, recovered.stderr);
   assert.doesNotMatch(recovered.stderr, /프로젝트 대시보드 갱신 실패/);
