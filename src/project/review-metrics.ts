@@ -1,9 +1,8 @@
 import { lstatSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inputHash, InputSnapshotError, type InputTrace } from "../core/input-snapshot.ts";
-import { FOLLOWUPS_FILE, parseReviewFollowups } from "../agent/review-followup.ts";
 import { matchingCriteria } from "../agent/review-criteria.ts";
-import { LEDGER_FILE, legacyBlockingCount, parseLedger, textHash, type LedgerEntry, type ReviewEntry } from "../agent/review-log.ts";
+import { LEDGER_FILE, legacyBlockingCount, parseLedger, textHash, voidedRecords, type LedgerEntry, type ReviewEntry } from "../agent/review-log.ts";
 import { assessStructuredReview, type StructuredAssessment } from "../agent/structured-review.ts";
 import { LEDGER_LIMIT, regularBytes, utf8 } from "./handoff-files.ts";
 import { reviewHash } from "./pre-review.ts";
@@ -15,7 +14,6 @@ type Unit = { id: string; kind: UnitKind; root: string; ledgers: string[] };
 type Datum = { phase: Phase; path: string; row: LedgerEntry; voided: boolean };
 type ReviewDatum = Datum & { row: ReviewEntry };
 type Measure = { total: number | null; reported: number; missing: number };
-type ImpactStats = { rounds: number; durationMs: Measure };
 type Outcome = { snapshot: string; findings?: NonNullable<StructuredAssessment["findings"]>; blocking: number | null };
 
 export interface LedgerReviewTotals {
@@ -29,13 +27,6 @@ export interface LedgerReviewTotals {
   blocking: number;
   unobservedBlockingRounds: number;
   resolutionProxy: { resolved: number; eligible: number; ratio: number | null; unobservedRounds: number };
-  downgraded: Record<string, number>;
-  rereviewsByImpact: Record<string, ImpactStats>;
-  jointAttempts: number;
-  escalations: number;
-  diagnoses: number;
-  upperReviews: number;
-  unobservedFollowupRounds: number;
 }
 
 interface ReviewUnitTotals extends LedgerReviewTotals {
@@ -128,7 +119,7 @@ function readUnit(root: string, unit: Unit, trace: InputTrace | undefined, issue
       const phases = new Set<Phase>();
       present.push({ path, phases });
       const rows = parseLedger(body, basename(path));
-      const invalidated = new Set(rows.flatMap((row) => row.type === "void" ? [`${row.target}\0${row.record}`] : []));
+      const invalidated = voidedRecords(rows);
       if (!rows.length) phases.add(phaseOf(unit, path, "TASK.md"));
       for (const row of rows) {
         const phase = phaseOf(unit, path, row.target);
@@ -140,31 +131,7 @@ function readUnit(root: string, unit: Unit, trace: InputTrace | undefined, issue
       issues.add(`검토 원장 판독 미확인 — ${relative(root, path)}`);
     }
   }
-  const actions = { joint: new Map<Phase, number>(), escalations: new Map<Phase, number>(), upperReviews: new Map<Phase, number>() };
-  const followup = join(unit.root, FOLLOWUPS_FILE);
-  let presentFollowup: string | undefined;
-  try {
-    const body = observedFile(followup, trace);
-    if (body !== undefined) presentFollowup = followup;
-    const rows = body === undefined ? [] : parseReviewFollowups(body, basename(followup));
-    const grants = new Map(rows.flatMap((row) => row.type === "joint" ? [[row.id, row.stage]] : []));
-    const seen = new Set<string>();
-    const add = (counts: Map<Phase, number>, phase: Phase) => counts.set(phase, (counts.get(phase) ?? 0) + 1);
-    for (const row of rows) {
-      if (seen.has(row.id)) continue;
-      seen.add(row.id);
-      if (row.type === "started") {
-        const phase = grants.get(row.grant);
-        if (phase) add(actions.joint, phase);
-      }
-      if (row.type === "root_review") add(actions.upperReviews, row.stage);
-      if (row.type === "waiver_request") add(actions.escalations, row.stage);
-    }
-  } catch (error) {
-    if (error instanceof InputSnapshotError) throw error;
-    issues.add(`검토 후속 원장 판독 미확인 — ${relative(root, followup)}`);
-  }
-  return { data, present, actions, presentFollowup };
+  return { data, present };
 }
 
 function isReview(item: Datum): item is ReviewDatum { return item.row.type === "review"; }
@@ -216,8 +183,6 @@ function measure(values: readonly (number | null | undefined)[]): Measure {
   return { total: reported.length && Number.isFinite(sum) ? sum : null, reported: reported.length, missing: values.length - reported.length };
 }
 
-function count(map: Record<string, number>, key: string, value = 1): void { map[key] = (map[key] ?? 0) + value; }
-
 function metricsOf(selected: ReturnType<typeof readUnit>, outcomes: Map<string, Outcome | undefined>, subset?: Phase): LedgerReviewTotals {
   const watch = subset ? selected.data.filter((item) => item.phase === subset) : selected.data;
   const reviews = [...new Map(watch.filter(isReview).map((item) => [callKey(item), item])).values()];
@@ -227,8 +192,6 @@ function metricsOf(selected: ReturnType<typeof readUnit>, outcomes: Map<string, 
   const reserved = calls.size;
   for (const item of reviews) calls.set(callKey(item), item.row);
   const expenses = [...calls.values()];
-  const downgraded: Record<string, number> = {};
-  const impacts = new Map<string, ReviewEntry[]>();
   const resolved = new Set<string>();
   const byPath = new Map(rounds.map((item) => [resultPath(item), item]));
   let blocking = 0, eligible = 0, unobservedBlockingRounds = 0, unobservedRounds = 0;
@@ -239,25 +202,16 @@ function metricsOf(selected: ReturnType<typeof readUnit>, outcomes: Map<string, 
     if (!findings) unobservedRounds++;
     for (const finding of findings ?? []) {
       if (finding.effective === "blocking") eligible++;
-      if (finding.severity === "blocking" && finding.effective !== "blocking" && finding.effective !== "unverified" && finding.reason) count(downgraded, finding.reason);
     }
     if (!item.row.rereview_of) continue;
     const previousPath = resolve(dirname(item.path), item.row.rereview_of);
     const previous = byPath.get(previousPath), before = outcomes.get(previousPath);
-    const categories = [...new Set(before?.findings?.map(({ impact }) => impact ?? "미확인"))];
-    for (const impact of categories.length ? categories : ["미확인"]) {
-      const axis = impacts.get(impact) ?? [];
-      axis.push(item.row);
-      impacts.set(impact, axis);
-    }
     if (item.row.verdict === "pass" && findings && previous && before?.findings && previous.phase === item.phase &&
         resolve(dirname(item.path), item.row.target) === resolve(dirname(previous.path), previous.row.target) &&
         item.row.hash !== previous.row.hash && outcome?.snapshot !== before.snapshot) {
       for (const finding of before.findings.filter((item) => item.effective === "blocking")) resolved.add(`${previousPath}\0${finding.id}`);
     }
   }
-  const across = (map: Map<Phase, number>) => subset ? map.get(subset) ?? 0 : [...map.values()].reduce((a, b) => a + b, 0);
-  const jointlyReviewed = reviews.filter((item) => item.row.followup?.type === "joint").length;
   return {
     ledgers: selected.present.filter((source) => !subset || source.phases.has(subset)).length, calls: calls.size, rounds: rounds.length,
     callSources: { reserved, unreserved: reviews.filter(({ row }) => !row.call_id).length,
@@ -266,18 +220,11 @@ function metricsOf(selected: ReturnType<typeof readUnit>, outcomes: Map<string, 
     durationMs: measure(expenses.map((row) => row?.duration_ms)),
     inputTokens: measure(expenses.map((row) => row?.usage?.input_tokens)), outputTokens: measure(expenses.map((row) => row?.usage?.output_tokens)),
     blocking, unobservedBlockingRounds, resolutionProxy: { resolved: resolved.size, eligible, ratio: eligible ? resolved.size / eligible : null, unobservedRounds },
-    downgraded, rereviewsByImpact: Object.fromEntries([...impacts].map(([impact, rows]) => [impact, { rounds: rows.length, durationMs: measure(rows.map((row) => row.duration_ms)) }])),
-    jointAttempts: Math.max(jointlyReviewed, across(selected.actions.joint)),
-    escalations: across(selected.actions.escalations),
-    diagnoses: watch.filter(({ row }) => row.type === "diagnosis").length,
-    upperReviews: across(selected.actions.upperReviews),
-    unobservedFollowupRounds: rounds.filter(({ row }) => !row.call_id && !row.structured_stage && !row.followup).length,
   };
 }
 
 function combine(parts: readonly LedgerReviewTotals[]): LedgerReviewTotals {
-  const sum = (field: "ledgers" | "calls" | "rounds" | "blocking" | "unobservedBlockingRounds" | "jointAttempts" | "escalations" |
-    "diagnoses" | "upperReviews" | "unobservedFollowupRounds") =>
+  const sum = (field: "ledgers" | "calls" | "rounds" | "blocking" | "unobservedBlockingRounds") =>
     parts.reduce((value, item) => value + item[field], 0);
   const measures = (values: Measure[]): Measure => {
     const total = measure(values.map((item) => item.total)).total;
@@ -286,36 +233,25 @@ function combine(parts: readonly LedgerReviewTotals[]): LedgerReviewTotals {
   const proxy = parts.map((item) => item.resolutionProxy);
   const callSources = { reserved: 0, unreserved: 0, unfinished: 0, interrupted: 0, voided: 0 };
   const eligible = proxy.reduce((sum, item) => sum + item.eligible, 0), resolved = proxy.reduce((sum, item) => sum + item.resolved, 0);
-  const downgraded: Record<string, number> = {}, axes = new Map<string, ImpactStats[]>();
   for (const part of parts) {
     for (const key of Object.keys(callSources) as (keyof typeof callSources)[]) callSources[key] += part.callSources[key];
-    for (const [reason, total] of Object.entries(part.downgraded)) count(downgraded, reason, total);
-    for (const [impact, stats] of Object.entries(part.rereviewsByImpact)) axes.set(impact, [...axes.get(impact) ?? [], stats]);
   }
   return {
     ledgers: sum("ledgers"), calls: sum("calls"), rounds: sum("rounds"), callSources, blocking: sum("blocking"), unobservedBlockingRounds: sum("unobservedBlockingRounds"),
-    jointAttempts: sum("jointAttempts"), escalations: sum("escalations"), diagnoses: sum("diagnoses"), upperReviews: sum("upperReviews"),
-    unobservedFollowupRounds: sum("unobservedFollowupRounds"), downgraded,
     durationMs: measures(parts.map((part) => part.durationMs)), inputTokens: measures(parts.map((part) => part.inputTokens)), outputTokens: measures(parts.map((part) => part.outputTokens)),
     resolutionProxy: { eligible, resolved, ratio: eligible ? resolved / eligible : null, unobservedRounds: proxy.reduce((sum, item) => sum + item.unobservedRounds, 0) },
-    rereviewsByImpact: Object.fromEntries([...axes].map(([impact, values]) => [impact, {
-      rounds: values.reduce((sum, item) => sum + item.rounds, 0), durationMs: measures(values.map((item) => item.durationMs)),
-    }])),
   };
 }
 
 const phasesList = ["pre", "post", "backlog", "project"] as const;
-const projectReviewSource = /^(?:(?:tasks\/T\d{2}_[^/]+\/)?(?:REVIEW-LOG\.jsonl|REVIEW-FOLLOWUPS\.jsonl)|(?:tasks\/T\d{2}_[^/]+\/evidence\/|evidence\/(?:S-?\d+_[^/]+\/)?)REVIEW-LOG\.jsonl)$/;
+const projectReviewSource = /^(?:(?:tasks\/T\d{2}_[^/]+\/)?REVIEW-LOG\.jsonl|(?:tasks\/T\d{2}_[^/]+\/evidence\/|evidence\/(?:S-?\d+_[^/]+\/)?)REVIEW-LOG\.jsonl)$/;
 export function collectReviewLedgerMetrics(root: string, project: string, trace?: InputTrace): ReviewLedgerMetrics {
   const issues = new Set<string>();
   const projectDir = join(root, "projects", project);
   const activeFiles: string[] = [];
   const units = sources(root, project, trace).map((unit): ReviewUnitTotals => {
     const selected = readUnit(root, unit, trace, issues);
-    if (unit.kind !== "backlog") {
-      activeFiles.push(...selected.present.map(({ path }) => path));
-      if (selected.presentFollowup) activeFiles.push(selected.presentFollowup);
-    }
+    if (unit.kind !== "backlog") activeFiles.push(...selected.present.map(({ path }) => path));
     const stamps = new Map(selected.data.flatMap(({ row, path }) => row.type === "format" ?
       [[`${join(dirname(path), row.record)}\0${row.target}`, row]] : []));
     const outcomes = new Map(selected.data.filter(isReview).filter(isRound).map((item) => [
@@ -323,7 +259,7 @@ export function collectReviewLedgerMetrics(root: string, project: string, trace?
     ]));
     const phases = Object.fromEntries(phasesList.flatMap((phase) => {
       const totals = metricsOf(selected, outcomes, phase);
-      return totals.ledgers || totals.calls || totals.escalations || totals.upperReviews || totals.jointAttempts ? [[phase, totals]] : [];
+      return totals.ledgers || totals.calls ? [[phase, totals]] : [];
     }));
     return { id: unit.id, kind: unit.kind, ...metricsOf(selected, outcomes), phases };
   });
@@ -339,12 +275,9 @@ export function collectReviewLedgerMetrics(root: string, project: string, trace?
 const labels = { pre: "사전", post: "구현 후", backlog: "백로그", project: "프로젝트 직속" };
 const amount = (item: Measure, unit = "") => item.total === null ? `미보고${item.missing ? ` ${item.missing}회` : ""}` :
   `${item.total}${unit}${item.missing ? ` · 미보고 ${item.missing}회` : ""}`;
-function observedFollowups(count: number, unobserved: number): string {
-  return unobserved ? count ? `${count} · 일부 미관측` : "미관측" : String(count);
-}
 function tableRow(label: string, item: LedgerReviewTotals): string {
   const pct = item.resolutionProxy.ratio === null ? "미확인" : `${item.resolutionProxy.resolved}/${item.resolutionProxy.eligible} (${(100 * item.resolutionProxy.ratio).toFixed(1)}%)`;
-  return `| ${label} | ${item.ledgers || "원장 없음"} | ${item.calls} | ${item.rounds} | ${amount(item.durationMs, " ms")} | ${amount(item.inputTokens)} | ${amount(item.outputTokens)} | ${item.blocking}${item.unobservedBlockingRounds ? ` · 미확인 ${item.unobservedBlockingRounds}회` : ""} | ${pct}${item.resolutionProxy.unobservedRounds ? ` · 미관측 ${item.resolutionProxy.unobservedRounds}회` : ""} | ${observedFollowups(item.jointAttempts, item.unobservedFollowupRounds)} | ${observedFollowups(item.escalations, item.unobservedFollowupRounds)} | ${item.diagnoses} / ${item.upperReviews} |`;
+  return `| ${label} | ${item.ledgers || "원장 없음"} | ${item.calls} | ${item.rounds} | ${amount(item.durationMs, " ms")} | ${amount(item.inputTokens)} | ${amount(item.outputTokens)} | ${item.blocking}${item.unobservedBlockingRounds ? ` · 미확인 ${item.unobservedBlockingRounds}회` : ""} | ${pct}${item.resolutionProxy.unobservedRounds ? ` · 미관측 ${item.resolutionProxy.unobservedRounds}회` : ""} |`;
 }
 
 export function formatReviewLedgerMetrics(stats: ReviewLedgerMetrics): string {
@@ -356,20 +289,13 @@ export function formatReviewLedgerMetrics(stats: ReviewLedgerMetrics): string {
       if (details) rows.push(tableRow(`${item.id} · ${labels[phase]}`, details));
     }
   }
-  const details = [stats, ...stats.units].flatMap((item) => {
-    const down = Object.entries(item.downgraded).map(([reason, value]) => `${reason} ${value}건`).join(" · ");
-    const rechecks = Object.entries(item.rereviewsByImpact).map(([impact, value]) => `${impact} ${value.rounds}회 · ${amount(value.durationMs, " ms")}`).join(" / ");
-    return down || rechecks ? [`| ${"id" in item ? item.id : "전체"} | ${down || "관측 없음"} | ${rechecks || "관측 없음"} |`] : [];
-  });
   return [
     "## 검토 원장 집계", "",
     "검토 호출·유효 판정의 원본은 REVIEW-LOG.jsonl이다. 기존 리뷰 사건·팀 수치와 합산하지 않는다.",
     "입력·출력은 원장 필드 그대로다. 캐시·추론은 기존 도구별 지표에서 확인한다.",
-    "owner 요청은 구조화된 승인 요청 사건의 관측이다. 옛 원장의 공동 기록과 owner 요청은 미관측일 수 있다.",
     "해소 비율은 변경된 같은 대상에서 기존 재현 지적을 잇는 독립 pass가 있는 비율이며 결함 확인의 대리 지표다.", "",
-    "| 대상 | 원장 | 호출 | 유효 판정 | 시간 | 입력 토큰 | 출력 토큰 | blocking | 기록상 해소 | 공동 | owner 요청 | 진단 / 상위 검토 |",
-    "|---|---|---|---|---|---|---|---|---|---|---|---|", ...rows, "",
-    ...(details.length ? ["한 재검토는 관련된 각 영향 범주에 한 번씩 들어간다.", "", "| 대상 | 강등 사유별 집계 | 직전 지적 영향별 재검토 |", "|---|---|---|", ...details, ""] : []),
+    "| 대상 | 원장 | 호출 | 유효 판정 | 시간 | 입력 토큰 | 출력 토큰 | blocking | 기록상 해소 |",
+    "|---|---|---|---|---|---|---|---|---|", ...rows, "",
     ...stats.issues.map((issue) => `- ${issue}`),
   ].join("\n");
 }

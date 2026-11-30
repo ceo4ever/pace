@@ -1,4 +1,4 @@
-import type { BudgetStage } from "./review-budget.ts";
+import type { ReviewStage } from "./review-scope.ts";
 import { parseVerdict, type Verdict } from "./review-log.ts";
 import { parsePermission, type PermissionInput } from "../project/review-permission.ts";
 
@@ -67,11 +67,11 @@ const bundleQuestion = {
 const bundleStates = ["defect", "none", "not_applicable"];
 
 /** 판독은 받지만 묻지 않는 하위 확인 — 사전 검토는 시험 검출력을 묻지 않는다(owner Q1). 옛 원문은 같은 범주·등급으로 다시 계산된다. */
-const unasked: Partial<Record<BudgetStage, readonly string[]>> = { pre: ["detection"] };
+const unasked: Partial<Record<ReviewStage, readonly string[]>> = { pre: ["detection"] };
 /** 사전 검토의 모든 프롬프트(첫 검토·재검토, 기준 유무)에 들어가는 인계 문장 */
 export const PRE_DETECTION_HANDOFF = "시험 검출력은 구현 뒤 tester가 실행으로 본다.";
 
-function stageQuestion(stage: BudgetStage, criteria: readonly string[] | undefined): { question: string; checks: Readonly<Record<string, string>> } {
+function stageQuestion(stage: ReviewStage, criteria: readonly string[] | undefined): { question: string; checks: Readonly<Record<string, string>> } {
   return stage === "post" && (criteria?.length === 0 || isBundleItems(criteria)) ? bundleQuestion : questions[stage];
 }
 
@@ -113,7 +113,7 @@ type Finding = FindingInput & {
 };
 
 export interface StructuredAssessment {
-  stage: BudgetStage;
+  stage: ReviewStage;
   verdict: Verdict;
   reported_verdict: Verdict;
   differs: boolean;
@@ -125,7 +125,7 @@ export interface StructuredAssessment {
   permission?: PermissionInput;
 }
 
-export function reviewQuestionPrompt(stage: BudgetStage, criteria?: readonly ReviewCriterion[], requirePermission = false): string[] {
+export function reviewQuestionPrompt(stage: ReviewStage, criteria?: readonly ReviewCriterion[]): string[] {
   const bundle = stage === "post" && isBundleItems(criteria?.map(({ id }) => id));
   const findingsOnly = stage === "post" && criteria?.length === 0;
   const { question, checks } = stageQuestion(stage, criteria?.map(({ id }) => id));
@@ -138,7 +138,6 @@ export function reviewQuestionPrompt(stage: BudgetStage, criteria?: readonly Rev
     findings: [{ ...sample, impact: findingsOnly ? "goal" : "criterion", criterion: criteria[0]?.id ?? null, safety_path: null }],
     criteria: (criteria.length ? [criteria[0]!] : []).map(({ id }) => bundle
       ? { id, state: "none", observation: "따라가 본 경로" } : { id, state: "present", observation: "관측 근거" }),
-    ...(requirePermission ? { permission: { mode: "probe", paths: ["test/probe.ts"], protected: [{ from: 1, to: 1 }] } } : {}),
   };
   return [
     question, ...allChecks, ...(stage === "pre" ? [PRE_DETECTION_HANDOFF] : []),
@@ -165,7 +164,7 @@ export function reviewQuestionPrompt(stage: BudgetStage, criteria?: readonly Rev
         "criteria에 다음 12개 점검 항목을 모두 포함한다. state는 defect(결함 — 같은 항목 ID를 criterion에 단 지적을 findings에 낸다), none(없음 — observation에 따라가 본 경로), not_applicable(해당 없음 — observation에 이유) 중 하나다.",
         "TASK 기준 충족은 tester가 실행으로 판정한다. 기준별 실행 증거를 요구하지 않고 diff를 읽어 점검 항목마다 답한다. 기준 재판정과 계획 타당성 지적은 category other로 낸다.",
         ...criteria.map(({ id, text }) => `- [점검 항목 ${id}] ${text}`),
-        "재검토와 수정 확인에서도 12항목 전체를 diff 전체에 대해 다시 답하고, 직전 blocking 각각의 해소 여부를 답한다.",
+        "재검토에서도 12항목 전체를 diff 전체에 대해 다시 답하고, 직전 blocking 각각의 해소 여부를 답한다.",
       ] : [
         "criteria에 다음 필수 기준을 모두 포함한다. state는 present, absent, unverified다. present의 observation에 확인한 자료와 관측을 쓴다.",
         observationByStage[stage],
@@ -174,11 +173,6 @@ export function reviewQuestionPrompt(stage: BudgetStage, criteria?: readonly Rev
         "재검토에서 이전 기준 상태를 확인하고, 바뀐 증거와 그 영향만 새로 관측한다. 그대로 적용되는 확인의 근거를 함께 반환한다.",
       ]),
     ]),
-    ...(requirePermission ? [
-      "사전 검토의 permission.mode에는 합의한 탐침(probe) 또는 구현(implementation)을 적는다. paths에는 허가한 저장소 상대 일반 파일 경로를 정확히 적는다.",
-      "probe의 빈 paths는 파일 변경을 허용하지 않는다. 구현 전체가 계약에 명시돼 있으면 implementation에 빈 paths를 사용할 수 있다.",
-      "permission.protected에는 pass의 근거로 사용한 TASK.md의 원래 줄 범위를 from/to로 적는다. 허용할 should_fix·note의 위치는 TASK.md:줄 또는 TASK.md:시작-끝으로 적는다.",
-    ] : []),
     "",
     "```pace-review",
     JSON.stringify(format),
@@ -205,7 +199,7 @@ function safetyPath(value: unknown): value is SafetyPath {
   return [path.input, path.reached, path.result].every((part) => typeof part === "string" && part.trim() !== "");
 }
 
-function assessFinding(stage: BudgetStage, input: FindingInput, criteria?: readonly string[]): Finding {
+function assessFinding(stage: ReviewStage, input: FindingInput, criteria?: readonly string[]): Finding {
   const { id, severity, category, confidence, recurrence } = input;
   const fields: Omit<Finding, "effective" | "reason" | "handoff"> = {
     id, severity, category, confidence,
@@ -254,7 +248,7 @@ function hasUniqueKeys(json: string): boolean {
 /** 묶음 답의 관측이 상태 이름만 되풀이하면 경로·이유가 아니다. 형식만 보고 경로의 타당성은 보지 않는다. */
 const stateWords = new Set(["없음", "해당 없음", "해당없음", "결함", "none", "not_applicable", "not applicable", "n/a", "defect", "-"]);
 
-function assessCriteria(stage: BudgetStage, value: unknown, expected: readonly string[], findings: readonly Finding[] = []): NonNullable<StructuredAssessment["evidence"]> {
+function assessCriteria(stage: ReviewStage, value: unknown, expected: readonly string[], findings: readonly Finding[] = []): NonNullable<StructuredAssessment["evidence"]> {
   const bundle = stage === "post" && isBundleItems(expected);
   const states = bundle ? bundleStates : ["present", "absent", "unverified"];
   const rows = new Map<string, CriterionEvidence>();
@@ -279,7 +273,8 @@ function assessCriteria(stage: BudgetStage, value: unknown, expected: readonly s
   return { criteria, issues: [...new Set(issues)] };
 }
 
-export function assessStructuredReview(stage: BudgetStage, text: string, criteria?: readonly string[], permissionLines?: number): StructuredAssessment {
+/** permissionLines is supplied only when validating an archived permission review. */
+export function assessStructuredReview(stage: ReviewStage, text: string, criteria?: readonly string[], permissionLines?: number): StructuredAssessment {
   const reported_verdict = parseVerdict(text);
   const invalid: StructuredAssessment = { stage, verdict: "unknown", reported_verdict, differs: reported_verdict !== "unknown",
     findings: null, ...(criteria === undefined ? {} : { evidence: assessCriteria(stage, undefined, criteria) }) };
@@ -315,7 +310,7 @@ export function hasStructuredReviewFence(text: string): boolean {
   return !text.matchAll(reviewFence).next().done;
 }
 
-export function isStructuredStage(value: unknown): value is BudgetStage {
+export function isStructuredStage(value: unknown): value is ReviewStage {
   return value === "pre" || value === "post" || value === "backlog";
 }
 

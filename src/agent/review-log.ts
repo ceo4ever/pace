@@ -1,22 +1,18 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, openSync, readFileSync, readdirSync, rmSync, writeSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { AgentResult } from "./contract.ts";
-import type { BudgetStage } from "./review-budget.ts";
+import type { ReviewStage } from "./review-scope.ts";
 import { validCriterionIds } from "./review-criteria.ts";
 import { parseGrantedPermission, parsePermissionBasis, type PermissionBasis, type ReviewPermission } from "../project/review-permission.ts";
 
-// 검토 원장 (P007 T01): 같은 대상의 독립 검토가 거듭 fail할 때 땜질 반복을 끊는다.
-//  - verify가 실행될 때마다 대상 폴더의 REVIEW-LOG.jsonl에 판정을 자동으로 남긴다(작성자 수작업 없음).
-//  - 재검토 기준점은 호출자가 아니라 원장이 정한다: 마지막 pass·decision·diagnosis 뒤 구간의 가장 최근 fail 검토.
-//  - 연속 fail 3회면 근본 진단(diagnose), 진단 뒤 fail이면 결정 주체 분류·기록(역사적 이름 ask_user) 전까지 막는다.
+// verify의 호출과 판정은 REVIEW-LOG.jsonl에 남긴다.
 // 원장에는 대상 원문·검토 원문·비밀·세션 ID를 넣지 않는다(원문은 review-records/의 기록 파일에).
 
 export const LEDGER_FILE = "REVIEW-LOG.jsonl";
 export const LOCK_FILE = "REVIEW-LOG.lock";
 export const RECOVERY_LOCK_FILE = "REVIEW-LOG.lock.recovery";
 export const RECORDS_DIR = "review-records";
-export const DIAGNOSE_AFTER = 3;
 
 export type Verdict = "pass" | "fail" | "unknown";
 export type Layer = "structure" | "planning" | "design" | "other";
@@ -44,14 +40,14 @@ export interface ReviewEntry {
   followup?: { type: "joint" | "confirmation" | "owner" | "recovery" | "upper"; id: string };
   cross_unavailable?: string[];
   cross?: boolean;
-  structured_stage?: BudgetStage;
+  structured_stage?: ReviewStage;
   required_criteria?: string[];
   permission_basis?: PermissionBasis;
   permission?: ReviewPermission;
   /** Fixed external input changed before the submitted result could grant approval. */
   stale?: true;
   after_diagnosis?: { id: string; contract: string };
-  /** 중단 복구. 옛 fail 표기는 기존 진단에서만 세고 예산 판정·재검토 기준점에서 제외한다. */
+  /** 중단 복구. 유효 판정과 재검토 기준점에서 제외한다. */
   interrupted?: true;
 }
 export interface ReviewCallEntry {
@@ -87,17 +83,6 @@ export interface DecisionEntry { type: "decision"; at: string; target: string; c
 /** 검토 도구 결함(프롬프트·옵션·열람 불가 등)으로 무효인 검토 — 횟수·기준점에서 뺀다. 대상은 그대로여도 다시 검토할 수 있게 한다 */
 export interface VoidEntry { type: "void"; at: string; target: string; record: string; summary: string; file: string }
 export type LedgerEntry = ReviewEntry | ReviewCallEntry | ReviewFormatEntry | DiagnosisEntry | DecisionEntry | VoidEntry;
-
-export type Stage = "normal" | "diagnose" | "ask_user";
-export interface StageInfo {
-  stage: Stage;
-  /** 이 대상의 마지막 결정 주체. 과거 기록의 미기재는 unknown, 결정 이력 없음은 null. 현재 승인 권한이 아니다. */
-  last_decision_by: DecisionBy | 'unknown' | null;
-  /** 마지막 pass·decision 뒤 연속 fail 수(unknown은 세지 않는다) */
-  consecutive_fails: number;
-  /** 재검토 기준점 — 마지막 pass·decision·diagnosis 뒤 구간의 가장 최근 fail 검토. 없으면 처음 검토 */
-  base: ReviewEntry | null;
-}
 
 export class LedgerError extends Error {}
 
@@ -213,24 +198,34 @@ export function appendLedger(target: string, entry: LedgerEntry): void {
   appendFileSync(ledgerPath(target), `${JSON.stringify(entry)}\n`);
 }
 
-/** 같은 대상(폴더 기준 이름)의 단계. 순수 함수 */
-export function reviewStage(entries: readonly LedgerEntry[], targetName: string, countInterrupted = true): StageInfo {
-  const voided = new Set(entries.filter((e): e is VoidEntry => e.type === "void" && e.target === targetName).map((e) => e.record));
-  const mine = entries.filter((e) => e.target === targetName && e.type !== "void" && !(e.type === "review" && voided.has(e.record)));
-  let start = 0; // 마지막 pass·decision 다음
-  mine.forEach((e, i) => { if ((e.type === "review" && e.verdict === "pass") || e.type === "decision") start = i + 1; });
-  const segment = mine.slice(start);
-  const failed = (e: LedgerEntry): e is ReviewEntry => e.type === "review" && e.verdict === "fail";
-  const diagnosedFailure = (e: LedgerEntry) => failed(e) && (countInterrupted || e.interrupted !== true);
-  const fails = segment.filter(diagnosedFailure).length;
-  const diagIndex = segment.map((e) => e.type).lastIndexOf("diagnosis");
-  const afterDiag = diagIndex < 0 ? segment : segment.slice(diagIndex + 1);
-  const base = afterDiag.findLast((e): e is ReviewEntry => failed(e) && e.interrupted !== true) ?? null;
-  let stage: Stage = "normal";
-  if (diagIndex < 0) { if (fails >= DIAGNOSE_AFTER) stage = "diagnose"; }
-  else if (afterDiag.some(diagnosedFailure)) stage = "ask_user";
-  const last = [...mine].reverse().find((e): e is DecisionEntry => e.type === 'decision');
-  return { stage, consecutive_fails: fails, base, last_decision_by: last ? last.by ?? 'unknown' : null };
+export function recordReviewCall(ledgerTarget: string, target: string, kind: string, at: Date): string {
+  const call_id = randomUUID();
+  try {
+    appendLedger(ledgerTarget, { type: "call", at: at.toISOString(), target, kind, call_id });
+  } catch (error) {
+    throw new LedgerError(`검토 호출을 원장에 쓰지 못했다: ${(error as Error).message}`);
+  }
+  return call_id;
+}
+
+export function voidedRecords(entries: readonly LedgerEntry[]): Set<string> {
+  return new Set(entries.flatMap((entry) => entry.type === "void" ? [`${entry.target}\0${entry.record}`] : []));
+}
+
+/** 마지막 pass 또는 옛 decision·diagnosis 뒤의 fail을 일반 산출물의 재검토 기준으로 쓴다. */
+export function reviewHistory(entries: readonly LedgerEntry[], target: string) {
+  const rejected = voidedRecords(entries);
+  let base: ReviewEntry | undefined;
+  let last_decision_by: DecisionBy | "unknown" | null = null;
+  for (const entry of entries) {
+    if (entry.target !== target) continue;
+    if (entry.type === "decision") last_decision_by = entry.by ?? "unknown";
+    if (entry.type === "decision" || entry.type === "diagnosis") base = undefined;
+    if (entry.type !== "review" || entry.interrupted || rejected.has(`${target}\0${entry.record}`)) continue;
+    if (entry.verdict === "pass") base = undefined;
+    if (entry.verdict === "fail") base = entry;
+  }
+  return { base, last_decision_by };
 }
 
 /** 같은 원장의 검토·기록을 직렬화한다(배타 생성). 잠겨 있으면 멈춘다 */
@@ -287,15 +282,5 @@ export function nextRecordName(target: string): string {
 }
 
 export function targetName(target: string): string { return basename(target); }
-
-export function escalationNext(stage: Stage, target: string, fails: number): string {
-  if (stage === "diagnose") {
-    return `같은 대상에서 연속 ${fails}회 fail — 지적별 수정을 멈추고 원인 층(structure/planning/design/other)을 진단한다. skills/pace-project-dev/references/decision-rights.md B에 따라 허브와 원인을 확인하고 근본 조치의 실제 영향을 A로 판정한다. A에 해당할 때만 조치 전 owner 결정을 요청한다. 그 밖의 조치는 PM이 결정해 재검증한 뒤 사후 요약한다. \`pace agent review-note --target ${target} --diagnosis --layer <층> --summary "<진단·조치>" [--file <진단 증거·승인 연결>]\`로 기록한다. 진단 뒤 첫 검토는 새 기준 전체 검토다.`;
-  }
-  if (stage === "ask_user") {
-    return `진단 뒤에도 fail — ask_user는 호환을 위한 결정 필요 단계 이름이다. skills/pace-project-dev/references/decision-rights.md B에 따라 허브와 해결하고 매 수정 전에 A로 결정 주체를 고른다. A 밖 조치는 PM이 결정 근거를 남긴 뒤 근본 조치 → 전체 재검증 → 사후 요약한다. A에 해당할 때만 수정 전 owner 결정을 요청하고 실행 전 원문과 대상을 대조한다. \`pace agent review-note --target ${target} --decision --by pm|user --choice "<선택>" --summary "<사유>" --file <PM 근거 또는 승인 근거>\`로 기록한다. 사전 검토의 PM 결정은 재검증 pass로 확인한다.`;
-  }
-  return "";
-}
 
 export { lineDiff } from "./line-diff.ts";

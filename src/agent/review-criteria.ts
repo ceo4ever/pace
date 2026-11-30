@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ReviewBudgetScope } from "./review-budget.ts";
+import type { ReviewScope } from "./review-scope.ts";
 import { taskFormat } from "../project/pre-review.ts";
 import { regularBytes, utf8 } from "../project/handoff-files.ts";
 import { AgentError } from "./contract.ts";
@@ -50,7 +50,7 @@ const backlogReadiness: ReviewCriterion[] = [
   { id: "B-4", text: "착수에 필요한 owner 결정이 끝났다" },
 ];
 
-export function reviewCriteria(scope: ReviewBudgetScope, artifact: string): ReviewCriterion[] {
+export function reviewCriteria(scope: ReviewScope, artifact: string): ReviewCriterion[] {
   // 사후 리뷰어는 결함을 보고한다. 계약 기준별 실행 관측은 테스터가 맡는다.
   if (scope.stage === "post") return [];
   let document = artifact;
@@ -81,7 +81,7 @@ export function postTargetIssue(text: string): string | null {
 }
 
 /** 사후 묶음 점검이 붙이는 태스크 계약. 링크·하드 링크·비UTF-8은 거부한다. */
-export function postTaskContract(scope: ReviewBudgetScope): string {
+export function postTaskContract(scope: ReviewScope): string {
   try { return utf8(regularBytes(scope.lockTarget, 16 * 1024 * 1024)); }
   catch { throw new AgentError("invalid_request", "태스크 계약(TASK.md)을 안전한 일반 UTF-8 파일로 읽을 수 없다"); }
 }

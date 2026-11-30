@@ -435,7 +435,7 @@ test("T03 S-3: 실제 p 시간 제한과 중단은 시간만 알려진 각각의
   assert.ok(f.rows().every(({ duration_ms, tokens }) => duration_ms.value !== null && tokens.input.value === null && tokens.output.value === null));
 });
 
-test("T03 S-4: 백로그 검토는 예산 소진을 알리고 실제 호출을 백로그에 기록한다", POSIX, () => {
+test("T03 S-4: 백로그 검토는 다섯 번 호출해도 모두 판정과 호출을 기록한다", POSIX, () => {
   const f = fixture();
   const target = join(f.backlog, "BR01_fixture.md");
   const assessment = {
@@ -452,15 +452,8 @@ test("T03 S-4: 백로그 검토는 예산 소진을 알리고 실제 호출을 �
     assert.equal(review.status, 0, review.stderr || review.stdout);
     const result = JSON.parse(review.stdout);
     assert.equal(result.review.verdict, "pass");
-    assert.deepEqual([result.budget.unit, result.budget.stage, result.budget.calls, result.budget.rounds],
-      ["backlog", "backlog", attempt, attempt]);
-    assert.equal(result.budget.exhausted, attempt < 2 ? null : attempt < 4 ? "rounds" : "calls");
-    if (attempt > 2) {
-      assert.match(result.warning, /검토 예산을 소진했다/);
-      assert.ok(result.followup.report);
-    } else {
-      assert.equal(result.warning, undefined);
-    }
+    assert.equal(result.warning, undefined);
+    assert.equal(result.followup, undefined);
     const entries = f.rows(f.backlog);
     assert.equal(entries.length, attempt);
     assert.deepEqual(entries.slice(0, -1), observed);
@@ -473,6 +466,11 @@ test("T03 S-4: 백로그 검토는 예산 소진을 알리고 실제 호출을 �
     assert.match(call.ref ?? "", /^review-records\/R\d+\.json$/);
     observed.push(call);
   }
+  const ledger = readFileSync(join(f.backlog, "REVIEW-LOG.jsonl"), "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+  assert.deepEqual(ledger.filter((entry) => entry.type === "review").map((entry) => entry.verdict), Array(5).fill("pass"));
+  assert.equal(ledger.filter((entry) => entry.type === "call").length, 5);
+  assert.equal(existsSync(join(f.backlog, "REVIEW-FOLLOWUPS.jsonl")), false);
+  assert.equal(existsSync(join(f.backlog, "REVIEW-ESCALATION-backlog.json")), false);
   assert.equal(new Set(observed.map(({ id }) => id)).size, observed.length);
   assert.equal(existsSync(f.file), false);
 });

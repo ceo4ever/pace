@@ -4,7 +4,8 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { reviewBudgetScope } from "../src/agent/review-budget.ts";
+import { readLedger } from "../src/agent/review-log.ts";
+import { reviewScope } from "../src/agent/review-scope.ts";
 import { reviewCriteria } from "../src/agent/review-criteria.ts";
 import { buildVerifyPrompt } from "../src/agent/verify.ts";
 import { parseAgentCall, type AgentCall } from "../src/project/agent-calls.ts";
@@ -244,10 +245,10 @@ test("P018 T02 S-2: verify는 시도마다 reviewer 정의 본문 + 도구 프�
     const diff = "diff --git a/src/example.ts b/src/example.ts\n--- a/src/example.ts\n+++ b/src/example.ts\n@@ -1 +1 @@\n-old\n+new\n";
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, diff);
-    const scopeOfTarget = reviewBudgetScope(realpathSync(target))!;
+    const scopeOfTarget = reviewScope(realpathSync(target))!;
     assert.equal(scopeOfTarget.stage, "post");
-    const expected = buildVerifyPrompt(PURPOSE, realpathSync(target), diff, "goal", undefined, "post", undefined,
-      reviewCriteria(scopeOfTarget, diff), false, undefined, readFileSync(join(f.task, "TASK.md"), "utf8"));
+    const expected = buildVerifyPrompt(PURPOSE, realpathSync(target), diff, "goal", undefined, "post",
+      reviewCriteria(scopeOfTarget, diff), readFileSync(join(f.task, "TASK.md"), "utf8"));
     assert.match(expected, /## 묻는 것\n이 변경을 내보내도 되는가\?\n- boundary: /, "기대값이 구현 후 질문 묶음을 담는다");
     const reply = "```pace-review\n" + JSON.stringify({ version: 2, findings: [], criteria: [] }) + "\n```\npass\n";
     const host = "OpenAI Codex\n--------\nmodel: codex-high-fixture\nprovider: openai\nsandbox: read-only\nreasoning effort: high\n--------\nuser\nfixture\n\ncodex\n" + reply + "tokens used\n18\n";
@@ -262,7 +263,7 @@ test("P018 T02 S-2: verify는 시도마다 reviewer 정의 본문 + 도구 프�
     const contract = readFileSync(join(f.task, "TASK.md"), "utf8");
     assertPostReviewPrompt(f.seen()[0]!.stdin, contract, diff);
     if (member) {
-      // The earlier pass and first failure consume the round budget. The third request repeats the failed candidate.
+      // Repeat a failed candidate beyond the previous call and verdict limits.
       const failure = "```pace-review\n" + JSON.stringify({ version: 2, criteria: [], findings: [{
         id: "F1", severity: "blocking", category: "state", location: "src/example.ts:1",
         scenario: "기존 항목이 사라진다", reproduction: "저장 명령에서 기존 항목을 다시 읽는다",
@@ -275,16 +276,29 @@ test("P018 T02 S-2: verify는 시도마다 reviewer 정의 본문 + 도구 프�
       assert.equal(firstFailure.status, 0, firstFailure.stderr || firstFailure.stdout);
       const previous = JSON.parse(firstFailure.stdout);
       assert.equal(previous.review.verdict, "fail");
-      const retry = f.run(args);
-      assert.equal(retry.status, 0, retry.stderr || retry.stdout);
-      const result = JSON.parse(retry.stdout);
-      assert.deepEqual([result.ran, result.review.verdict, result.review.hash, result.review.rereview_of, result.budget.rounds],
-        [true, "fail", previous.review.hash, previous.review.record, 3]);
-      assert.match(result.warning, /예산을 소진했다.*대상이 바뀌지 않았다/);
-      assert.equal(f.seen().length, 3);
-      assertPostReviewPrompt(f.seen()[2]!.stdin, contract, diff);
-      assert.match(f.seen()[2]!.stdin, /## 직전 검토 원문/);
-      assert.ok(f.rows().some((entry) => entry.id === result.agent_call_id && entry.status === "completed"));
+      let prior = previous;
+      for (let i = 0; i < 4; i++) {
+        const retry = f.run(args);
+        assert.equal(retry.status, 0, retry.stderr || retry.stdout);
+        const result = JSON.parse(retry.stdout);
+        assert.deepEqual([result.ran, result.review.verdict, result.review.hash, result.review.rereview_of],
+          [true, "fail", previous.review.hash, prior.review.record]);
+        assert.match(result.warning, /대상이 바뀌지 않았다/);
+        assert.equal(result.budget, undefined);
+        assert.equal(result.followup, undefined);
+        assert.ok(f.rows().some((entry) => entry.id === result.agent_call_id && entry.status === "completed"));
+        prior = result;
+      }
+      assert.equal(f.seen().length, 6);
+      assertPostReviewPrompt(f.seen()[5]!.stdin, contract, diff);
+      assert.match(f.seen()[5]!.stdin, /## 직전 검토 원문/);
+      const rows = readLedger(target);
+      assert.deepEqual(rows.filter((row) => row.type === "review").map((row) => row.verdict),
+        ["pass", "fail", "fail", "fail", "fail", "fail"]);
+      assert.equal(rows.filter((row) => row.type === "call").length, 6);
+      for (const file of ["REVIEW-FOLLOWUPS.jsonl", "REVIEW-ESCALATION-post.json", "PRE-REVIEW.json", "REVIEW-APPLIED.json"]) {
+        assert.equal(existsSync(join(f.task, file)), false);
+      }
 
       const task = join(f.task, "TASK.md");
       const preReply = reply.replace('"criteria":[]', '"criteria":[{"id":"C-1","state":"present","observation":"TASK의 완료 상태와 관측 방법을 확인했다"}],"permission":{"mode":"implementation","paths":[],"protected":[{"from":1,"to":1}]}');
@@ -292,6 +306,11 @@ test("P018 T02 S-2: verify는 시도마다 reviewer 정의 본문 + 도구 프�
       const pre = f.run(verifyArgs(task, "--call-agent", "pace-reviewer"));
       assert.equal(pre.status, 0, pre.stderr || pre.stdout);
       assert.equal(JSON.parse(pre.stdout).review.verdict, "pass");
+      for (const row of readLedger(task)) {
+        assert.equal(Object.hasOwn(row, "permission"), false);
+        assert.equal(Object.hasOwn(row, "permission_basis"), false);
+      }
+      assert.doesNotMatch(f.seen().at(-1)!.stdin, /permission\.mode/);
       assert.match(f.seen().at(-1)!.stdin, /구현 전 TASK 사전 검토/);
       assert.match(f.seen().at(-1)!.stdin, /같은 부류의 지적.*실제로 닿는 경로와 피해/);
     }

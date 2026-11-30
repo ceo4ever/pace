@@ -57,7 +57,6 @@
       ],
       "tests": [
         "test/team.test.ts",
-        "test/team-verify.test.ts",
         "test/source-protection.test.ts",
         "test/team-metrics.test.ts",
         "test/project-role.test.ts",

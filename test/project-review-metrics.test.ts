@@ -81,17 +81,8 @@ test("검토 원장 stats의 소스·옛 호출·중단·무효·미완료와 �
   review(after, 3, { target: "impl.diff", verdict: "pass" });
   add(after, { type: "diagnosis", target: "impl.diff", layer: "structure", summary: "적용한 진단 근거" });
   add(after, { type: "decision", target: "impl.diff", choice: "보완", summary: "별도 결정 사건", file: "decision.md", by: "pm" });
-  file(join(f.task, "REVIEW-FOLLOWUPS.jsonl"), [
-    { type: "joint", id: "joint-permission", at, stage: "post", target: "evidence/impl.diff", hash: reviewHash("impl"), evidence: "joint.md",
-      evidence_hash: textHash("joint"), summary: "공동 검토를 연다", choice: "확인", rounds: 1 },
-    { type: "started", id: "joint-start", at, grant: "joint-permission" },
-    { type: "root_review", id: "upper-1", at, stage: "post", target: "evidence/impl.diff", hash: reviewHash("impl"), contract: reviewHash("task"),
-      evidence: "upper.md", evidence_hash: textHash("upper"), summary: "상위 원인 확인", trigger: "root", slot: 1, reviewer: "second",
-      provider: "anthropic", context: "new-context", cross: true },
-    { type: "waiver_request", id: "owner-request", at, stage: "post", target: "evidence/impl.diff", hash: reviewHash("impl"),
-      evidence: "owner.md", evidence_hash: textHash("owner"), summary: "필수 검사 생략 제안", choice: "보류", proposed: "skip",
-      choices: ["보류", "추가 검증"], assessments: [{ finding: "F1", decision: "A-3", reason: "기준 미충족" }] },
-  ].map((row) => JSON.stringify(row)).join("\n") + "\n");
+  const archivedFollowup = "보관된 후속 원장의 내용\n";
+  file(join(f.task, "REVIEW-FOLLOWUPS.jsonl"), archivedFollowup);
   review(f.backlog, 1, { target: "BACKLOG.md", verdict: "pass" });
   review(f.project, 1, { target: "PROJECT.md", verdict: "pass" });
   review(join(after, "cases", "nested"), 1, { target: "fixture.md", verdict: "pass" });
@@ -105,8 +96,6 @@ test("검토 원장 stats의 소스·옛 호출·중단·무효·미완료와 �
   const { reviewLedger: observed } = all;
   assert.deepEqual([observed.calls, observed.rounds, observed.ledgers], [8, 5, 4]);
   assert.deepEqual(observed.callSources, { reserved: 3, unreserved: 5, unfinished: 1, interrupted: 1, voided: 1 });
-  assert.deepEqual([observed.jointAttempts, observed.escalations, observed.diagnoses, observed.upperReviews], [1, 1, 1, 1]);
-  assert.ok(observed.unobservedFollowupRounds > 0);
   assert.deepEqual(Object.fromEntries(Object.entries(observed.phases).map(([key, value]) => {
     const v = value as { calls: number; rounds: number };
     return [key, [v.calls, v.rounds]];
@@ -117,7 +106,8 @@ test("검토 원장 stats의 소스·옛 호출·중단·무효·미완료와 �
   assert.equal(observed.units.find((u: { id: string }) => u.id === "BL261126_01").calls, 1);
   const printed = f.cli();
   assert.match(printed.stdout, /검토 원장 집계[\s\S]*미보고 7회/);
-  assert.match(printed.stdout, /1 · 일부 미관측/);
+  assert.doesNotMatch(printed.stdout, /공동|owner 요청|진단 \/ 상위 검토|강등 사유|직전 지적 영향/);
+  assert.equal(readFileSync(join(f.task, "REVIEW-FOLLOWUPS.jsonl"), "utf8"), archivedFollowup);
   assert.match(printed.stdout, /사건 수:[^\n]*리뷰 1/);
   const generated = f.cli("--write");
   assert.equal(generated.status, 0, generated.stderr);
@@ -139,7 +129,7 @@ test("기존 stats 값과 출력은 검토 원장이 추가돼도 그대로다",
   assert.equal(priorText(after), priorText(before));
 });
 
-test("검토 원장 품질은 원문 지문·같은 대상·변경된 수정의 해소 대리 지표와 영향 비용을 구별한다", () => {
+test("검토 원장 품질은 원문 지문·같은 대상·변경된 수정의 해소 대리 지표를 계산한다", () => {
   const f = fixture();
   const after = join(f.task, "evidence");
   const section = { structured_stage: "post", required_criteria: ["T-1"] } as const;
@@ -163,9 +153,6 @@ test("검토 원장 품질은 원문 지문·같은 대상·변경된 수정의 
   const observed = collectReviewLedgerMetrics(f.root, f.name, trace);
   assert.deepEqual([observed.calls, observed.rounds, observed.blocking, observed.unobservedBlockingRounds], [6, 6, 2, 1]);
   assert.deepEqual(observed.resolutionProxy, { eligible: 2, resolved: 1, ratio: 0.5, unobservedRounds: 1 });
-  assert.deepEqual(observed.downgraded, { minor_impact: 1, missing_evidence: 1 });
-  assert.deepEqual(observed.rereviewsByImpact.goal, { rounds: 3, durationMs: { total: 25, reported: 1, missing: 2 } });
-  assert.deepEqual(observed.rereviewsByImpact.minor, { rounds: 1, durationMs: { total: 25, reported: 1, missing: 0 } });
   assert.ok(trace.files.has(join(after, ledger)) && trace.files.has(path));
   assert.match(formatReviewLedgerMetrics(observed), /결함 확인의 대리 지표[\s\S]*1\/2 \(50\.0%\)/);
 });
@@ -198,22 +185,19 @@ test("원장 없음과 손상된 원장을 0회 확인으로 보고하지 않는
   assert.match(formatReviewLedgerMetrics(partial), /원장 판독 미확인/);
 });
 
-test("P017 T02 S-6: T01 옛 사후 기록의 예산·stats는 변경 전 값과 같다", async () => {
+test("P017 T02 S-6: T01 옛 사후 기록의 호출·판정·시간·토큰·blocking 집계는 변경 전 값과 같다", async () => {
   // 기대값은 변경 전 커밋(070f105) 소스로 같은 사본을 계산한 결과다(T02 evidence/s6-baseline-head.json).
   const { cpSync } = await import("node:fs");
-  const { readReviewBudget, reviewBudgetScope } = await import("../src/agent/review-budget.ts");
   const projects = join(packageRoot, "projects");
   const project = readdirSync(projects).find((name) => name.startsWith("P017_"))!;
   const tasks = join(projects, project, "tasks");
   const t01 = join(tasks, readdirSync(tasks).find((name) => name.startsWith("T01_"))!);
   const t02 = join(tasks, readdirSync(tasks).find((name) => name.startsWith("T02_"))!);
   const expected = JSON.parse(readFileSync(join(t02, "evidence/s6-baseline-head.json"), "utf8"));
-  const status = readReviewBudget(reviewBudgetScope(join(t01, "evidence/post-review-diff.md"))!).status;
-  assert.deepEqual([status.stage, status.rounds, status.calls, status.exhausted],
-    [expected.budget.stage, expected.budget.rounds, expected.budget.calls, expected.budget.exhausted]);
-  assert.deepEqual([status.rounds, status.calls, status.exhausted], [2, 2, "rounds"]);
   const copy = tempDir("pace-s6-");
   cpSync(t01, join(copy, "projects/P900_copy/tasks/T01_copy"), { recursive: true });
   cpSync(join(projects, project, "PROJECT.md"), join(copy, "projects/P900_copy/PROJECT.md"));
-  assert.equal(formatReviewLedgerMetrics(collectReviewLedgerMetrics(copy, "P900_copy")), expected.stats);
+  const rows = (text: string) => text.split("\n").filter((line) => /^\| (전체|P900 직속|T01|사전|구현 후) /.test(line))
+    .map((line) => line.split("|")).filter((cells) => cells.length >= 11).map((cells) => cells.slice(1, 10));
+  assert.deepEqual(rows(formatReviewLedgerMetrics(collectReviewLedgerMetrics(copy, "P900_copy"))), rows(expected.stats));
 });

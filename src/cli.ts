@@ -8,8 +8,6 @@ import { readWorkerSettings, resolveWorkerSettings, setWorkerSettings } from "./
 import { setWorkerTier, teamTierTable } from "./core/worker-tiers.ts";
 import { createTeamMember, loadTeam, loadTeamMember, teamRoot } from "./team/store.ts";
 import { syncTeam, withRoleMemory } from "./team/sync.ts";
-import { verifyTeam, verifyTable } from "./team/verify.ts";
-import { hasSecret } from "./project/secrets.ts";
 import { BacklogError, newBacklog, newBrief } from "./project/backlog.ts";
 import { newRun } from "./scout/run.ts";
 import { renderRun, schemaPath } from "./scout/report.ts";
@@ -27,8 +25,7 @@ import { automaticCallTarget, callCancellation, memberRequest, namedCallTarget, 
 import { agentCallHookCommand, rememberNativeCallScope } from "./agent/call-hook.ts";
 import { allExecutors, findExecutor } from "./agent/registry.ts";
 import { ChainConfigError, checkChain, defaultChainFile, fileCooldownStore, loadChainConfig, outcomeExitCode, resolveChain, runChain } from "./agent/chain.ts";
-import { reviewNoteCommand, verifyCommand } from "./agent/verify-cli.ts";
-import { REVIEW_PRE_USAGE, reviewPreCommand } from "./agent/review-pre.ts";
+import { verifyCommand } from "./agent/verify-cli.ts";
 import { daemonCommand, DaemonUsageError } from "./daemon/cli.ts";
 import { defaultDataHome, refreshAutostart, type AutostartEnv } from "./daemon/autostart.ts";
 import { runAgentSetup, SetupUsageError } from "./agent/setup.ts";
@@ -165,13 +162,10 @@ const HELP = `pace — LLM CLI 세션에 올라오는 개인 비서 에이전트
   pace daemon run|start|status|stop [--force]|logs [-n N]|release <경로>|install [--yes] [--start] [--agents --login --install-adapters]|uninstall [--yes]   기기 상시 실행(메신저·Gateway 요청을 워크트리에서 체인으로 실행) — 쓰기는 승인, 재시작 뒤 자동 재실행 없음. install은 --yes 없이는 계획만 출력
   pace daemon workspace add [<경로>] [--name <이름>] [--yes] | workspace list   읽기 전용 워크스페이스 추가·Telegram 토픽 결속·등록 연결 확인
   pace mcp --workspace <경로> --access read-only|write   PACE 도구 서버(stdio MCP) — ACP 세션에 주입된다. 워크스페이스·접근 권한은 기동 때 고정, 읽기 전용이면 변경 도구를 서버가 거부
-  pace agent verify --author-agent claude|codex --target <파일> (--purpose <글>|--purpose-file <파일>) [--kind goal|task] [--allow-same-provider] [--out <기록>]   읽기 전용 독립 검토. 소진은 종료 16 및 허브 판정 자료
-  pace agent review-note --target <파일> (--diagnosis | --decision --by pm|user | --void | --joint | --request-waiver skip|weaken) --summary <글> [--file <근거>]   반복 실패와 검토 소진 후속 조치 기록
-  ${REVIEW_PRE_USAGE}
+  pace agent verify --author-agent claude|codex --target <파일> (--purpose <글>|--purpose-file <파일>) [--kind goal|task] [--allow-same-provider] [--out <기록>]   읽기 전용 독립 검토와 판정 기록
   pace project new "<이름>" [--from <BL 폴더 또는 앞부분>]   프로젝트 폴더·PROJECT.md (main)
   pace worker show | set <도구> <model|effort|tier.<등급>.<model|effort>> <값> | reset <도구> <항목>
   pace team new <이름> --role lead|maker|reviewer|coordinator | list | sync [--check [--json]]
-  pace team verify <이름> 또는 --all [--agent claude|codex]      역할 적재·고정 질문 점검
   pace project start <P###> [--model <모델>] [--effort <값|default>] [--agent <도구>] [--no-launch|--launch]   정의 커밋 + worktree(../<저장소>.wt/P###) (main). Orca 안이면 작업자 세션을 띄우고 이 세션이 코디네이터
   pace project task <P###> "<이름>"              태스크 폴더·TASK.md·태스크 표 행 (worktree)
   pace project check <P###> <T##>                TASK-CLOSE 검사 — 절차·형식은 알림, 경로 안전 거부는 실패 (worktree)
@@ -1011,10 +1005,8 @@ async function agentCommand(args: string[]): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "call-hook" || sub === "call-id") return agentCallHookCommand(sub, rest);
   if (sub === "verify") return agentVerify(rest);
-  if (sub === "review-note") return agentReviewNote(rest);
-  if (sub === "review-pre") return reviewPreCommand(rest, { write: (t) => process.stdout.write(t) });
   if (sub === "setup") return agentSetup(rest);
-  if (sub !== "run") throw new UsageError(sub ? `알 수 없는 명령: agent ${sub}` : "pace agent run|setup|verify|review-note|review-pre …");
+  if (sub !== "run") throw new UsageError(sub ? `알 수 없는 명령: agent ${sub}` : "pace agent run|setup|verify …");
   const { values } = parseArgs({
     args: rest,
     options: {
@@ -1068,18 +1060,11 @@ async function agentCommand(args: string[]): Promise<number> {
 async function teamCommand(args: string[]): Promise<number> {
   try {
     const [command] = args;
-    if (command && !command.startsWith("-") && !["new", "list", "sync", "verify"].includes(command)) {
+    if (command && !command.startsWith("-") && !["new", "list", "sync"].includes(command)) {
       throw new UsageError(`알 수 없는 명령: team ${command}`);
     }
-    const { values, positionals } = parseArgs({ args, options: { role: { type: "string" }, check: { type: "boolean" }, json: { type: "boolean" }, all: { type: "boolean" }, agent: { type: "string" } }, allowPositionals: true, strict: true });
+    const { values, positionals } = parseArgs({ args, options: { role: { type: "string" }, check: { type: "boolean" }, json: { type: "boolean" } }, allowPositionals: true, strict: true });
     const [sub, name] = positionals;
-    if (sub === "verify") {
-      if ((positionals.length !== 1 && positionals.length !== 2) || (!!name === !!values.all) || values.role !== undefined || values.check || values.json || (values.agent !== undefined && values.agent !== "claude" && values.agent !== "codex")) throw new UsageError("pace team verify <이름> 또는 --all [--agent claude|codex]");
-      const result = await verifyTeam(teamRoot(process.cwd()), { name, all: values.all, agent: values.agent });
-      process.stdout.write(`${verifyTable(result.report)}\n${result.report.native_tamper}\nReport: ${result.path}\n`);
-      return result.code;
-    }
-    if (values.all || values.agent !== undefined) throw new UsageError("--all·--agent는 team verify에서만 사용한다");
     if (!((sub === "new" && positionals.length === 2 && values.role && !values.check && !values.json) ||
           (sub === "list" && positionals.length === 1 && values.role === undefined && !values.check && !values.json) ||
           (sub === "sync" && positionals.length === 1 && values.role === undefined && (!values.json || values.check)))) throw new UsageError("pace team new <이름> --role lead|maker|reviewer|coordinator | list | sync [--check [--json]]");
@@ -1104,9 +1089,8 @@ async function teamCommand(args: string[]): Promise<number> {
     }
     return 0;
   } catch (error) {
-    const rawMessage = error instanceof Error ? error.message : String(error);
-    const message = args[0] === "verify" && hasSecret(rawMessage) ? "verify 입력 안전 검사 실패" : rawMessage;
-    if (args[0] !== "verify" && args.includes("--json")) process.stdout.write(JSON.stringify({ ok: false, error: message }) + "\n");
+    const message = error instanceof Error ? error.message : String(error);
+    if (args.includes("--json")) process.stdout.write(JSON.stringify({ ok: false, error: message }) + "\n");
     else process.stderr.write(`team: ${message}\n`);
     return 2;
   }
@@ -1174,13 +1158,9 @@ async function agentChainRun(values: { chain?: string; "chain-file"?: string; "p
   }
 }
 
-/** 교차 검증: 작성자와 다른 제공자의 에이전트가 산출물을 읽기 전용으로 검토. 미실행이면 종료 10과 질문 문구, 반복 실패 단계면 종료 16(P007). */
+/** 교차 검증: 작성자와 다른 제공자의 에이전트가 산출물을 읽기 전용으로 검토. 미실행이면 종료 10과 질문 문구를 돌려준다. */
 function agentVerify(args: string[]): Promise<number> {
   return verifyCommand(args, { executors: allExecutors, write: (t) => process.stdout.write(t) });
-}
-
-function agentReviewNote(args: string[]): Promise<number> {
-  return reviewNoteCommand(args, { executors: allExecutors, write: (t) => process.stdout.write(t) });
 }
 
 function backlogRoot(current: string): string | null {

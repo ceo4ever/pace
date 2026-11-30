@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentError, normalizeResult, type Executor } from "../src/agent/contract.ts";
-import { reviewNoteCommand, verifyCommand } from "../src/agent/verify-cli.ts";
-import { acquireLock, lineDiff, parseVerdict, readLedger, reviewStage, textHash, type LedgerEntry, type ReviewEntry } from "../src/agent/review-log.ts";
-import { readReviewBudget, reserveReviewCall, reviewBudgetScope } from "../src/agent/review-budget.ts";
+import { verifyCommand } from "../src/agent/verify-cli.ts";
+import { acquireLock, appendLedger, lineDiff, parseVerdict, readLedger, textHash, type LedgerEntry, type ReviewEntry } from "../src/agent/review-log.ts";
 import { reviewHash } from "../src/project/pre-review.ts";
 import { runPace, scopedReviewFixture, tempDir } from "./helpers.ts";
 
@@ -33,9 +32,8 @@ function harness() {
     const code = await verifyCommand(["--author-agent", "claude", "--kind", "task", "--target", target, "--purpose", "목적", ...extra], deps);
     return { code, json: JSON.parse(out.join("")) };
   };
-  const note = async (args: string[]) => { out.length = 0; const code = await reviewNoteCommand(["--target", target, ...args], deps); return { code, json: JSON.parse(out.join("")) }; };
   const ledger = (): LedgerEntry[] => (existsSync(join(dir, "REVIEW-LOG.jsonl")) ? readFileSync(join(dir, "REVIEW-LOG.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
-  return { dir, target, prompts, verify, note, ledger, set, offline: () => { available = false; } };
+  return { dir, target, prompts, verify, ledger, set, offline: () => { available = false; } };
 }
 
 const FIRST = /이전 지적과 그 대응 문서는 받거나 읽지 않는다/;
@@ -59,17 +57,18 @@ test("general review recommends a troubleshooter only on the second valid failur
   h.set("second change");
   const third = await h.verify("F3 [blocking] example\nfail");
   assert.equal(third.json.troubleshooterSignals, undefined);
-  assert.equal(third.json.escalation.stage, "diagnose");
+  assert.equal(third.code, 0);
+  assert.equal(third.json.escalation, undefined);
   const offline = harness();
   offline.set("offline");
   offline.offline();
   assert.equal((await offline.verify("unavailable")).json.troubleshooterSignals, undefined);
 });
 
-function budgetHarness() {
-  const dir = tempDir("pace-review-budget-");
-  const task = join(dir, "projects/P013_budget/tasks/T01_budget");
-  const backlog = join(dir, "backlogs/BL261126_01_budget");
+function scopedHarness() {
+  const dir = tempDir("pace-scoped-review-");
+  const task = join(dir, "projects/P013_review/tasks/T01_review");
+  const backlog = join(dir, "backlogs/BL261126_01_review");
   mkdirSync(join(task, "evidence"), { recursive: true });
   mkdirSync(backlog, { recursive: true });
   writeFileSync(join(task, "TASK.md"), "합성 검토 조건과 관측 기준\n");
@@ -94,8 +93,8 @@ function budgetHarness() {
   return { task, backlog, prompts, review };
 }
 
-test("verify reports the repeated file area before spending the second valid review round", async () => {
-  const h = budgetHarness();
+test("verify reports the repeated file area after an inconclusive review", async () => {
+  const h = scopedHarness();
   writeFileSync(join(h.task, "TASK.md"), "## 기준\n\n| # | 완료 기준 |\n|---|---|\n| T-1 | 입력 검증 |\n| T-2 | 기록 보존 |\n");
   const target = join(h.task, "evidence/implementation.patch");
   const raw = (id: string, line: number, complete: boolean) => [
@@ -120,10 +119,8 @@ test("verify reports the repeated file area before spending the second valid rev
   writeFileSync(target, patch("second edit"));
   const after = await h.review(target, raw("F7", 16, true));
   assert.equal(after.json.review.verdict, "fail");
-  assert.equal(after.json.budget.rounds, 1);
-  assert.equal(after.json.budget.exhausted, null);
   assert.deepEqual(after.json.troubleshooterSignals, ["recurring_area", "superficial_fix"].map((kind) => ({
-    kind, unit: { kind: "task", ref: "T01_budget/post" }, file: "src/codec.ts",
+    kind, unit: { kind: "task", ref: "T01_review/post" }, file: "src/codec.ts",
     evidence: [before.json.review.record, after.json.review.record],
   })));
   const records = readLedger(target).filter((entry) => entry.type === "review");
@@ -136,167 +133,8 @@ test("verify reports the repeated file area before spending the second valid rev
   assert.equal(damaged.json.troubleshooterSignals, undefined);
 });
 
-test("P013 T01: 같은 태스크의 두 원장이 구현 후 예산을 공유하고 사전 예산과 분리한다", async () => {
-  const h = budgetHarness();
-  const first = join(h.task, "change.patch");
-  const second = join(h.task, "evidence/TASK.md");
-  writeFileSync(first, diffOf("시작 상태"));
-  writeFileSync(second, diffOf("고친 상태"));
-  assert.equal((await h.review(first, "F1 [blocking] 고칠 부분\nfail")).code, 0);
-  const resolved = await h.review(second, "pass", "goal", "anthropic");
-  assert.equal(resolved.code, 0);
-  assert.match(h.prompts.at(-1)!, POST_REREVIEW);
-  assert.match(h.prompts.at(-1)!, /## 직전 검토 원문\nF1 \[blocking\]/);
-  assert.match(h.prompts.at(-1)!, /- \+시작 상태\n\+ \+고친 상태/);
-  writeFileSync(second, diffOf("바뀐 상태"));
-  const blocked = await h.review(second, "never");
-  assert.equal(blocked.code, 0);
-  assert.match(blocked.json.warning, /검토 예산을 소진했다/);
-  assert.equal(blocked.json.ran, true);
-  assert.equal(blocked.json.budget.stage, "post");
-  assert.equal(blocked.json.budget.rounds, 2);
-  assert.equal(blocked.json.budget.calls, 3);
-  assert.equal(h.prompts.length, 3);
-  assert.equal((await h.review(second, "never", "task")).code, 2, "구현 diff를 사전 검토로 열 수 없다");
-  const renamed = join(h.task, "evidence/implementation-diff.md");
-  writeFileSync(renamed, readFileSync(second));
-  assert.equal((await h.review(renamed, "never", "task")).code, 2, "Markdown 사본도 구현 후 대상이다");
-  assert.match((await h.review(renamed, "never", "goal")).json.warning, /검토 예산을 소진했다/);
-  assert.equal(h.prompts.length, 4);
-
-  const plan = join(h.task, "TASK.md");
-  writeFileSync(plan, "계획 1\n");
-  assert.equal((await h.review(plan, "pass", "task")).code, 0);
-  const recorded = readLedger(plan).findLast((entry): entry is ReviewEntry => entry.type === "review")!;
-  assert.equal(recorded.duration_ms, 17);
-  assert.deepEqual(recorded.usage, { input_tokens: null, output_tokens: 23 });
-  writeFileSync(plan, "계획 2\n");
-  assert.equal((await h.review(plan, "pass", "task")).code, 0);
-  assert.match(h.prompts.at(-1)!, REREVIEW, "pass 뒤 같은 단계도 범위 재검토다");
-  writeFileSync(plan, "계획 3\n");
-  const exhausted = await h.review(plan, "never", "goal");
-  assert.equal(exhausted.code, 0);
-  assert.match(exhausted.json.warning, /검토 예산을 소진했다/);
-  assert.equal(exhausted.json.budget.stage, "pre");
-  assert.equal(h.prompts.length, 7);
-});
-
-test("P013 T01: 백로그 파일과 종류를 바꾸어도 한 예산에서 끝난다", async () => {
-  const h = budgetHarness();
-  const plan = join(h.backlog, "BACKLOG.md"), brief = join(h.backlog, "BR02_example.md");
-  writeFileSync(plan, "계획\n");
-  writeFileSync(brief, "재료\n");
-  assert.equal((await h.review(plan, "F1 [blocking] 근거\nfail")).code, 0);
-  assert.equal((await h.review(brief, "pass", "task")).code, 0);
-  assert.match(h.prompts.at(-1)!, REREVIEW);
-  const exhausted = await h.review(brief, "never", "goal");
-  assert.equal(exhausted.code, 0);
-  assert.match(exhausted.json.warning, /검토 예산을 소진했다/);
-  assert.equal(exhausted.json.budget.unit, "backlog");
-  assert.equal(exhausted.json.budget.stage, "backlog");
-  assert.equal(h.prompts.length, 3);
-});
-
-test("P013 T01: 옛 원장의 판정 두 건은 pm 결정과 pass 뒤에도 소급해 센다", async () => {
-  const h = budgetHarness();
-  const plan = join(h.task, "TASK.md");
-  writeFileSync(plan, "새 계획\n");
-  const legacy = (n: number, verdict: "pass" | "fail"): ReviewEntry => ({
-    type: "review", at: "2026-01-01", kind: "task", target: "TASK.md", hash: "old",
-    verdict, verifier: "codex", provider: "openai", rereview_of: null, record: `review-records/R${n}.json`, result_hash: "1".repeat(64),
-  });
-  const decision: LedgerEntry = { type: "decision", at: "2026-01-01", target: "TASK.md", by: "pm", choice: "재검토", summary: "기존 기록", file: "why.md" };
-  writeFileSync(join(h.task, "REVIEW-LOG.jsonl"), [legacy(1, "fail"), decision, legacy(2, "fail")].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
-  assert.equal(readLedger(plan).length, 3);
-  const blocked = await h.review(plan, "never", "task");
-  assert.equal(blocked.code, 2);
-  assert.match(blocked.json.error.message, /기록 파일이 없다/);
-  assert.equal(readReviewBudget(reviewBudgetScope(plan)!).status.rounds, 2);
-  assert.equal(h.prompts.length, 0);
-  writeFileSync(join(h.task, "REVIEW-LOG.jsonl"), [legacy(1, "pass"), decision, legacy(2, "fail")].map((entry) => JSON.stringify(entry)).join("\n") + "\n");
-  assert.equal((await h.review(plan, "never", "task")).code, 2, "기존 기준점 파일의 누락은 여전히 거부한다");
-  assert.equal(readReviewBudget(reviewBudgetScope(plan)!).status.rounds, 2);
-  assert.equal(h.prompts.length, 0);
-});
-
-test("P013 T01: 옛 evidence/TASK.md의 goal·task 판정과 복구는 사전 예산을 쓰지 않는다", async () => {
-  const h = budgetHarness();
-  const plan = join(h.task, "TASK.md");
-  const result = join(h.task, "evidence/TASK.md");
-  writeFileSync(plan, "사전 계획\n");
-  writeFileSync(result, diffOf("구현 검토 기록"));
-  const entries = [1, 2].map((n): ReviewEntry => ({
-    type: "review", at: "2026-01-01", kind: n === 1 ? "goal" : "task", target: "TASK.md", hash: "old",
-    verdict: "fail", verifier: "codex", provider: "openai", rereview_of: null,
-    record: `review-records/R${n}.json`, result_hash: "1".repeat(64),
-  }));
-  writeFileSync(join(h.task, "evidence/REVIEW-LOG.jsonl"), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
-  mkdirSync(join(h.task, "evidence/review-records"));
-  writeFileSync(join(h.task, "evidence/review-records/R3.json"), JSON.stringify({ pending: true, review: { target: "TASK.md", hash: "old" } }));
-  // 비-diff 거부는 중단 복구·소진 판정보다 먼저다 — 원장을 바꾸지 않고 tester 경로를 안내한다
-  const notes = join(h.task, "evidence/notes.md");
-  writeFileSync(notes, "# 결과 문서\n");
-  const tester = /tester 경로\(`pace agent run`으로 tester 배정\)/;
-  const early = await h.review(notes, "never", "goal");
-  assert.equal(early.code, 2);
-  assert.match(early.json.error.message, tester);
-  assert.equal(readLedger(result).length, 2, "고아 기록을 복구하지 않는다");
-  const pre = await h.review(plan, "pass", "task");
-  assert.equal(pre.code, 0, "같은 파일명이라도 루트 TASK.md의 첫 사전 판정은 실행한다");
-  assert.deepEqual([pre.json.budget.calls, pre.json.budget.rounds], [1, 1]);
-  const recovered = readLedger(result).at(-1) as ReviewEntry;
-  assert.equal(recovered.kind, "goal");
-  assert.equal(recovered.interrupted, true);
-  const post = await h.review(result, "never", "goal");
-  assert.equal(post.code, 2);
-  assert.match(post.json.error.message, /기록 파일이 없다/);
-  assert.equal(readReviewBudget(reviewBudgetScope(result)!).status.rounds, 2);
-  const late = await h.review(notes, "never", "goal");
-  assert.equal(late.code, 2, "소진 뒤에도 비-diff는 형식 거부다");
-  assert.match(late.json.error.message, tester);
-  assert.equal(h.prompts.length, 1);
-});
-
-test("P013 T01: 무효·중단·unknown은 판정 없이 공유 예약 수만 쓴다", async () => {
-  const h = budgetHarness();
-  const patch = join(h.task, "change.patch"), second = join(h.task, "evidence/change.patch");
-  writeFileSync(patch, diffOf("첫 대상"));
-  writeFileSync(second, diffOf("다른 대상"));
-  assert.equal((await h.review(patch, "F1 [blocking] 잘못된 도구 출력\nfail")).code, 0);
-  const reason = join(h.task, "reason.md");
-  writeFileSync(reason, "무효의 원인과 재현\n");
-  assert.equal(await reviewNoteCommand(["--target", patch, "--void", "--record", "review-records/R1.json", "--summary", "도구 출력 무효", "--file", reason], {
-    executors: () => [], write: () => {},
-  }), 0);
-  const scope = reviewBudgetScope(second)!;
-  const release = acquireLock(scope.lockTarget);
-  try {
-    const reservation = reserveReviewCall(scope, new Date());
-    assert.ok(reservation.callId);
-    const records = join(h.task, "evidence/review-records");
-    mkdirSync(records);
-    writeFileSync(join(records, "R1.json"), JSON.stringify({ pending: true, review: {
-      target: "change.patch", kind: "goal", hash: "before", call_id: reservation.callId,
-    } }));
-    assert.ok(reserveReviewCall(scope, new Date()).callId, "판정 없이 끝난 외부 넘김도 호출 수에 남는다");
-  } finally {
-    release();
-  }
-  const attempt = await h.review(patch, "판정 단어 없음");
-  assert.equal(attempt.code, 0);
-  assert.equal(attempt.json.review.verdict, "unknown");
-  assert.match(attempt.json.recovered[0], /실행 중 중단/);
-  assert.deepEqual([attempt.json.budget.exhausted, attempt.json.budget.rounds, attempt.json.budget.calls], ["calls", 0, 4]);
-  const exhausted = await h.review(second, "never");
-  assert.deepEqual([exhausted.code, exhausted.json.ran, exhausted.json.review.verdict], [0, true, "unknown"]);
-  assert.match(exhausted.json.warning, /검토 예산을 소진했다/);
-  assert.equal(exhausted.json.budget.calls, 5);
-  assert.ok(readLedger(second).some((entry) => entry.type === "review" && entry.record === exhausted.json.review.record));
-  assert.equal(h.prompts.length, 3);
-});
-
-test("P013 T01: 마지막 판정 자리는 두 원장에서 동시에 실행되지 않는다", async () => {
-  const h = budgetHarness();
+test("같은 태스크의 두 원장에 대한 검토를 직렬화한다", async () => {
+  const h = scopedHarness();
   const first = join(h.task, "change.patch"), second = join(h.task, "evidence/change.patch");
   writeFileSync(first, diffOf("첫 대상"));
   writeFileSync(second, diffOf("다른 대상"));
@@ -315,12 +153,12 @@ test("P013 T01: 마지막 판정 자리는 두 원장에서 동시에 실행되�
     resume.resolve();
   }
   assert.equal((await inFlight).code, 0);
-  assert.match((await h.review(first, "never")).json.warning, /검토 예산을 소진했다/);
+  assert.equal((await h.review(first, "pass")).code, 0);
   assert.equal(h.prompts.length, 3);
 });
 
 test("P013 T01: 교차 검토 미실행과 실행된 B1 폴백은 각 호출·판정에 반영한다", async () => {
-  const h = budgetHarness();
+  const h = scopedHarness();
   const plan = join(h.task, "TASK.md"); writeFileSync(plan, "계획\n");
   const args = ["--author-agent", "codex", "--target", plan, "--purpose", "목적"];
   const out: string[] = [];
@@ -337,28 +175,28 @@ test("P013 T01: 교차 검토 미실행과 실행된 B1 폴백은 각 호출·�
   const result = JSON.parse(out[1]!);
   assert.equal(result.cross, false);
   assert.equal(result.review.verdict, "pass");
-  assert.deepEqual([result.budget.calls, result.budget.rounds], [2, 1]);
+  assert.deepEqual(readLedger(plan).map(({ type }) => type), ["call", "call", "format", "review"]);
   assert.deepEqual(result.result.usage, { input_tokens: 0, output_tokens: null });
 });
 
-test("P013 T01: 사전 검토의 구조 누락이 첫 전체 판정을 소비하지 않는다", async () => {
-  const h = budgetHarness();
+test("P013 T01: 사전 검토의 v2 구조 누락은 호출 전에 알린다", async () => {
+  const h = scopedHarness();
   const plan = join(h.task, "TASK.md");
   writeFileSync(plan, "- TASK 형식: v2\n## 목적\n안전한 처리\n");
   const structural = await h.review(plan, "never");
   assert.equal(structural.code, 2);
   assert.match(structural.json.error.message, /증명 범위/);
   assert.equal(h.prompts.length, 0);
+  assert.deepEqual(readLedger(plan), []);
   writeFileSync(plan, "- TASK 형식: v2\n## 증명 범위\n- 판정 주체: 자동 테스트\n- 구현 후 reviewer: 필요 — 시험 고정본\n## 목적\n안전한 처리\n## 기준\n| T-1 | 안전 출력 확인 |\n");
   const first = await h.review(plan, "pass");
   assert.equal(first.code, 0);
   assert.equal(first.json.review.rereview_of, null);
-  assert.deepEqual([first.json.budget.calls, first.json.budget.rounds], [2, 1]);
   assert.match(h.prompts[0]!, FIRST);
 });
 
-test("P013 T01: 옛 구조 전용 판정은 근거가 확인되면 호출로만 보존한다", async () => {
-  const h = budgetHarness();
+test("P013 T01: 옛 구조 전용 판정은 이후 전체 검토의 기준점이 되지 않는다", async () => {
+  const h = scopedHarness();
   const plan = join(h.task, "TASK.md");
   const snapshot = "- TASK 형식: v2\n## 목적\n안전한 처리\n";
   const text = "F1 [blocking] 증명 범위 누락\nfail";
@@ -374,7 +212,6 @@ test("P013 T01: 옛 구조 전용 판정은 근거가 확인되면 호출로만 
   const full = await h.review(plan, "F1 [blocking] 안전 누락\nfail", "task");
   assert.equal(full.code, 0);
   assert.equal(full.json.review.rereview_of, null);
-  assert.deepEqual([full.json.budget.calls, full.json.budget.rounds], [2, 1]);
   writeFileSync(plan, readFileSync(plan, "utf8") + "안전 기준 보완\n");
   const narrow = await h.review(plan, "pass", "task");
   assert.equal(narrow.code, 0);
@@ -389,62 +226,25 @@ test("P013 T01: 옛 구조 전용 판정은 근거가 확인되면 호출로만 
   const postFull = await h.review(post, "pass", "goal");
   assert.equal(postFull.code, 0);
   assert.equal(postFull.json.review.rereview_of, null, "옛 구조 전용 판정은 구현 후 전체 판정 자리도 소비하지 않는다");
-  assert.deepEqual([postFull.json.budget.calls, postFull.json.budget.rounds], [2, 1]);
 });
 
-test('결정 주체 pm/user 필수·근거·옛 결정 unknown과 단계 호환', async () => {
-  for (const by of ['pm', 'user', 'legacy']) {
+test("옛 결정은 주체와 기록을 보존하고 새 검토를 막지 않는다", async () => {
+  for (const by of ["pm", "user", undefined] as const) {
     const h = harness();
-    for (let i = 1; i <= 3; i++) { h.set(`v${i}\n`); await h.verify('F1 [blocking] gap\nfail'); }
-    const diagnosis = await h.note(['--diagnosis', '--layer', 'design', '--summary', '갭']);
-    assert.equal(diagnosis.code, 0);
-    const opened = await h.verify('F1 [blocking] 남은 갭\nfail');
-    assert.equal(opened.code, 0);
-    assert.equal(opened.json.escalation.stage, 'ask_user');
-    assert.match(opened.json.escalation.next, /decision-rights\.md B.*A로 결정 주체/);
-    assert.match(opened.json.escalation.next, /A에 해당할 때만 수정 전 owner 결정.*원문과 대상/);
-    assert.match(opened.json.escalation.next, /A 밖 조치는 PM.*전체 재검증/);
-    const evidence = join(h.dir, 'choice.md'); writeFileSync(evidence, '분류 이유와 조치 / 합성 사용자 원문');
-    const args = ['--decision', '--choice', '고치고 재검토', '--summary', '사유', '--file', evidence];
-    const before = readFileSync(join(h.dir, 'REVIEW-LOG.jsonl'), 'utf8');
-    for (const actor of [[], ['--by', 'admin'], ['--by', 'unknown']]) {
-      assert.equal((await h.note([...args, ...actor])).code, 2);
-      assert.equal(readFileSync(join(h.dir, 'REVIEW-LOG.jsonl'), 'utf8'), before);
-    }
-    for (const actor of ['pm', 'user']) {
-      for (const bad of ['', '  \n']) {
-        writeFileSync(evidence, bad);
-        assert.equal((await h.note([...args, '--by', actor])).code, 2);
-      }
-      assert.equal((await h.note([...args.slice(0, -2), '--file', h.target, '--by', actor])).code, 2);
-    }
-    writeFileSync(evidence, '분류 이유와 조치 / 합성 승인 원문');
-    if (by === 'legacy') {
-      const old = { type: 'decision', at: '', target: 'TASK.md', choice: '옛 선택', summary: '옛 기록', file: evidence };
-      writeFileSync(join(h.dir, 'REVIEW-LOG.jsonl'), before + JSON.stringify(old) + '\n');
-      assert.equal(reviewStage(readLedger(h.target), 'TASK.md').last_decision_by, 'unknown');
-      assert.equal(readLedger(h.target).at(-1)?.type, 'decision');
-    } else {
-      const noted = await h.note([...args, '--by', by]);
-      assert.equal(noted.code, 0);
-      assert.equal(noted.json.entry.by, by);
-    }
-    const info = reviewStage(readLedger(h.target), 'TASK.md');
-    assert.equal(info.stage, 'normal'); assert.equal(info.consecutive_fails, 0); assert.equal(info.base, null);
-    const full = await h.verify('pass');
+    h.set("v1");
+    await h.verify("첫 검토\nfail");
+    appendLedger(h.target, { type: "decision", at: "", target: "TASK.md", choice: "수정", summary: "옛 기록",
+      file: "decision.md", by });
+    const full = await h.verify("pass");
+    assert.equal(full.code, 0);
+    assert.equal(full.json.last_decision_by, by ?? "unknown");
     assert.equal(full.json.review.rereview_of, null);
-    assert.equal(full.json.last_decision_by, by === 'legacy' ? 'unknown' : by);
     assert.doesNotMatch(h.prompts.at(-1)!, REREVIEW);
-    const raw = readFileSync(join(h.dir, 'REVIEW-LOG.jsonl'), 'utf8');
-    const lines = raw.trim().split('\n').map(line => JSON.parse(line));
-    const decision = lines.find((e) => e.type === 'decision');
-    decision.by = 'admin';
-    writeFileSync(join(h.dir, 'REVIEW-LOG.jsonl'), lines.map(e => JSON.stringify(e)).join('\n') + '\n');
+    const path = join(h.dir, "REVIEW-LOG.jsonl");
+    const rows = h.ledger().map((row) => row.type === "decision" ? { ...row, by: "admin" } : row);
+    writeFileSync(path, rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
     assert.throws(() => readLedger(h.target), /손상/);
   }
-  const h = harness(); h.set('v1');
-  assert.equal((await h.note(['--diagnosis', '--by', 'pm', '--layer', 'design', '--summary', 'x'])).code, 2);
-  assert.equal((await h.note(['--void', '--by', 'user', '--summary', 'x'])).code, 2);
 });
 
 test('v2 구조 누락을 채운 뒤에는 억제됐던 목적·안전까지 전체 검토한다', async () => {
@@ -545,53 +345,6 @@ test("S-4 판정 파싱: 마지막 비어 있지 않은 줄 pass·fail, 그 밖�
   assert.equal(r.json.warning, undefined);
 });
 
-test("S-5 3회 fail → 진단 → 진단 뒤 fail → 사용자 결정 → 재개 전체 전이", async () => {
-  const h = harness();
-  h.set("v1\n"); assert.equal((await h.verify("a\nfail")).json.escalation, undefined);
-  h.set("v2\n"); await h.verify("b\nfail");
-  h.set("v3\n");
-  const third = await h.verify("c\nfail");
-  assert.equal(third.code, 0);
-  assert.equal(third.json.escalation.stage, "diagnose");
-  assert.equal(third.json.escalation.consecutive_fails, 3);
-  let calls = h.prompts.length;
-  h.set("v4\n");
-  const blocked = await h.verify("d\nfail");
-  assert.equal(blocked.code, 16); assert.equal(blocked.json.escalation.stage, "diagnose");
-  assert.match(blocked.json.escalation.next, /decision-rights\.md B.*허브와 원인.*A에 해당할 때만 조치 전 owner 결정/);
-  assert.match(blocked.json.escalation.next, /review-note.*--diagnosis.*전체 검토/);
-  assert.equal(h.prompts.length, calls, "차단 때 실행기 호출 0");
-  assert.equal(h.ledger().length, 3);
-
-  assert.equal((await h.note(["--diagnosis", "--layer", "design", "--summary", "문서 동기화"])).code, 0);
-  const afterDiag = await h.verify("e\nfail");
-  assert.equal(afterDiag.code, 0);
-  assert.doesNotMatch(h.prompts.at(-1)!, REREVIEW, "진단 뒤 첫 검토는 전체");
-  assert.doesNotMatch(h.prompts.at(-1)!, /## 직전 검토 원문/);
-  assert.equal(afterDiag.json.escalation.stage, "ask_user");
-  calls = h.prompts.length;
-  h.set("v5\n");
-  const blocked2 = await h.verify("f\nfail");
-  assert.equal(blocked2.code, 16); assert.equal(blocked2.json.escalation.stage, "ask_user");
-  assert.equal(h.prompts.length, calls);
-
-  const decision = join(h.dir, "decision.md"); writeFileSync(decision, "캡틴: 예외 승인으로 진행");
-  assert.equal((await h.note(["--decision", "--by", "user", "--choice", "예외 승인", "--summary", "세부 갈래만 남음", "--file", decision])).code, 0);
-  const resumed = await h.verify("g\npass");
-  assert.equal(resumed.code, 0);
-  assert.doesNotMatch(h.prompts.at(-1)!, REREVIEW, "결정 뒤 첫 검토도 전체");
-  assert.equal(resumed.json.escalation, undefined);
-  assert.deepEqual(h.ledger().map((e) => e.type), ["review", "review", "review", "diagnosis", "review", "decision", "review"]);
-});
-
-test("S-6 단계 계산: pass가 연속을 초기화하고 unknown은 연속을 유지한다", () => {
-  const r = (verdict: "pass" | "fail" | "unknown", n: number): ReviewEntry => ({ type: "review", at: "", kind: "task", target: "T.md", hash: "h", verdict, verifier: "codex", provider: "openai", rereview_of: null, record: `review-records/R${n}.json`, result_hash: "0".repeat(64) });
-  assert.equal(reviewStage([r("fail", 1), r("fail", 2), r("pass", 3), r("fail", 4), r("fail", 5)], "T.md").stage, "normal");
-  const s = reviewStage([r("fail", 1), r("unknown", 2), r("fail", 3), r("unknown", 4), r("fail", 5)], "T.md");
-  assert.equal(s.stage, "diagnose"); assert.equal(s.consecutive_fails, 3); assert.equal(s.base?.record, "review-records/R5.json");
-  assert.equal(reviewStage([r("fail", 1), r("fail", 2), r("fail", 3)], "OTHER.md").stage, "normal", "대상별로 센다");
-});
-
 test("S-7 손상 원장·잠금이 있으면 실행하지 않고, 원장 기록 실패는 종료 2로 알린다", async () => {
   const h = harness();
   h.set("v1\n");
@@ -638,29 +391,6 @@ test("S-7 손상 원장·잠금이 있으면 실행하지 않고, 원장 기록 
   }
 });
 
-test("S-8 review-note는 단계 안에서만, 결정은 비어 있지 않은 근거 파일이 있어야 기록한다", async () => {
-  const h = harness();
-  h.set("v1\n");
-  assert.equal((await h.note(["--diagnosis", "--layer", "design", "--summary", "x"])).code, 2, "normal에서 진단 거부");
-  await h.verify("a\nfail"); h.set("v2\n"); await h.verify("b\nfail"); h.set("v3\n"); await h.verify("c\nfail");
-  const empty = join(h.dir, "empty.md"); writeFileSync(empty, "");
-  const real = join(h.dir, "decision.md"); writeFileSync(real, "캡틴 결정 원문");
-  assert.equal((await h.note(["--decision", "--by", "user", "--choice", "x", "--summary", "y", "--file", real])).code, 2, "diagnose에서 결정 거부(근거가 정상이어도)");
-  assert.equal((await h.note(["--diagnosis", "--layer", "nope", "--summary", "x"])).code, 2, "층 이름 검사");
-  assert.equal(h.ledger().length, 3, "거부 때 원장 불변");
-  assert.equal((await h.note(["--diagnosis", "--layer", "structure", "--summary", "검토 방식"])).code, 0);
-  await h.verify("d\nfail");
-  assert.equal((await h.note(["--decision", "--by", "user", "--choice", "x", "--summary", "y", "--file", empty])).code, 2, "빈 결정 원문 거부");
-  assert.equal((await h.note(["--decision", "--by", "user", "--choice", "x", "--summary", "y"])).code, 2, "결정 원문 필수");
-  const blank = join(h.dir, "blank.md"); writeFileSync(blank, "  \n");
-  assert.equal((await h.note(["--decision", "--by", "user", "--choice", "x", "--summary", "y", "--file", blank])).code, 2, "공백뿐인 원문 거부");
-  assert.equal((await h.note(["--decision", "--by", "user", "--choice", "x", "--summary", "y", "--file", h.dir])).code, 2, "폴더 거부");
-  assert.equal((await h.note(["--decision", "--by", "user", "--choice", "x", "--summary", "y", "--file", h.target])).code, 2, "검토 대상 자체 거부");
-  assert.equal((await h.note(["--diagnosis", "--layer", "design", "--summary", "x"])).code, 2, "ask_user에서 진단 거부");
-  assert.equal(h.ledger().length, 5);
-  assert.equal((await h.note(["--decision", "--by", "user", "--choice", "x", "--summary", "y", "--file", real])).code, 0);
-});
-
 test("S-9 --out이 대상·원장 경로면 실행하지 않는다", async () => {
   const h = harness();
   h.set("v1\n");
@@ -696,7 +426,8 @@ test("S-9e 링크 별칭으로 열어도 같은 원장을 쓴다", async () => {
   const alias = join(other, "ALIAS.md"); symlinkSync(h.target, alias);
   {
     const r = await verifyCommand(["--author-agent", "claude", "--target", alias, "--purpose", "목적"], { executors: () => [], write: () => {} });
-    assert.equal(r, 16, "별칭으로도 diagnose 단계에서 막힌다");
+    assert.equal(r, 10, "별칭으로도 동일한 원장으로 재검토를 시도한다");
+    assert.equal(h.ledger().length, 3);
   }
   assert.ok(!existsSync(join(other, "REVIEW-LOG.jsonl")));
 });
@@ -748,19 +479,6 @@ test("S-9f 쓰기 오류는 종료 2, --out 사본은 원장 확정 뒤에만, �
   assert.equal(noLock.code, 2); assert.match(noLock.json.error.message, /잠금을 만들 수 없다/);
 });
 
-test("S-9g review-note: 원장 쓰기 오류는 종료 2, 진단 근거가 비면 거부", async () => {
-  const h = harness();
-  h.set("v1\n"); await h.verify("a\nfail"); h.set("v2\n"); await h.verify("b\nfail"); h.set("v3\n"); await h.verify("c\nfail");
-  const empty = join(h.dir, "empty.md"); writeFileSync(empty, " \n");
-  assert.equal((await h.note(["--diagnosis", "--layer", "design", "--summary", "x", "--file", empty])).code, 2, "빈 진단 근거 거부");
-  if (process.platform === "win32") return;
-  chmodSync(join(h.dir, "REVIEW-LOG.jsonl"), 0o444);
-  const r = await h.note(["--diagnosis", "--layer", "design", "--summary", "x"]);
-  chmodSync(join(h.dir, "REVIEW-LOG.jsonl"), 0o644);
-  assert.equal(r.code, 2); assert.match(r.json.error.message, /원장 기록에 실패/);
-  assert.equal(h.ledger().length, 3);
-});
-
 test("S-9h 실행기 오류·미실행 --out 쓰기 오류·너무 큰 변경", async () => {
   const h = harness();
   h.set("v1\n");
@@ -790,7 +508,7 @@ test("S-9h 실행기 오류·미실행 --out 쓰기 오류·너무 큰 변경", 
   assert.match(g.prompts[1]!, /\+ b2099\n  꼬리/);
 });
 
-test("S-9i 일반 대상의 중단 복구는 기존 진단에 남고 재검토 기준점에서 빠진다", async () => {
+test("S-9i 일반 대상의 중단 복구는 원장에 남고 재검토 기준점에서 빠진다", async () => {
   const h = harness();
   h.set("v1\n"); await h.verify("A1\nfail");
   h.set("v2\n"); await h.verify("A2\nfail");
@@ -798,11 +516,12 @@ test("S-9i 일반 대상의 중단 복구는 기존 진단에 남고 재검토 �
   writeFileSync(join(h.dir, "review-records/R3.json"), JSON.stringify({ pending: true, review: { target: "TASK.md", hash: "x" } }));
   h.set("v3\n");
   const r = await h.verify("never");
-  assert.equal(r.code, 16, "예산 단위 밖의 일반 대상은 기존 진단 단계를 유지한다");
+  assert.equal(r.code, 0);
   assert.match(r.json.recovered[0], /R3\.json\(TASK\.md\): 실행 중 중단/);
   const l = h.ledger() as ReviewEntry[];
-  assert.equal(l.length, 3); assert.equal(l[2]!.interrupted, true); assert.equal(l[2]!.verdict, "fail");
-  assert.equal(h.prompts.length, 2);
+  assert.equal(l.length, 4); assert.equal(l[2]!.interrupted, true); assert.equal(l[2]!.verdict, "fail");
+  assert.equal(h.prompts.length, 3);
+  assert.equal(r.json.review.rereview_of, "review-records/R2.json");
   // 판정 있는 기록의 복구와, 중단 항목이 기준점에서 빠지는지
   const k = harness();
   k.set("v1\n"); await k.verify("K1\nfail");
@@ -821,15 +540,15 @@ test("S-9i 일반 대상의 중단 복구는 기존 진단에 남고 재검토 �
 });
 
 test("S-9k 자동 복구는 기록을 검증한다: 위조 판정은 fail(중단)으로, 맞는 pass·unknown은 그 판정과 rereview_of로, 번호 순으로", async () => {
-  // 위조: diagnose 단계에서 pass로 바꾼 고아 기록을 넣어도 차단이 풀리지 않는다
+  // 원문의 판정과 맞지 않는 고아 pass는 유효한 판정으로 복구하지 않는다
   const h = harness();
   h.set("v1\n"); await h.verify("a\nfail"); h.set("v2\n"); await h.verify("b\nfail"); h.set("v3\n"); await h.verify("c\nfail");
   writeFileSync(join(h.dir, "review-records/R4.json"), JSON.stringify({ result: { text: "…\nfail" }, review: { verdict: "pass", hash: "", snapshot: "" } }));
-  h.offline();
   const forged = await h.verify("x\nfail");
-  assert.equal(forged.code, 16, "차단 유지");
+  assert.equal(forged.code, 0);
+  assert.equal(forged.json.review.rereview_of, "review-records/R3.json");
   assert.match(forged.json.recovered[0], /서로 맞지 않는다/);
-  assert.equal((h.ledger().at(-1) as ReviewEntry).interrupted, true);
+  assert.equal((h.ledger().at(-2) as ReviewEntry).interrupted, true);
   // 맞는 기록은 그 판정(pass·unknown)과 rereview_of로, 여러 개면 번호 순
   const k = harness();
   k.set("v1\n"); await k.verify("K1\nfail");
@@ -928,45 +647,18 @@ test("S-9j 판정 단어 변형·대소문자만 다른 --out", async () => {
   assert.equal(h.prompts.length, 0);
 });
 
-test("S-9m 도구 결함으로 무효인 검토(void)는 횟수·기준점에서 빠지고, 대상이 그대로여도 다시 검토할 수 있다", async () => {
+test("옛 무효 기록은 해당 대상의 판정을 재검토 기준점에서 제외한다", async () => {
   const h = harness();
-  h.set("v1\n"); await h.verify("A1 열람 불가\nfail");
-  // 도구만 고친 뒤 이전 fail을 무효 처리하고 전체 검토로 연다.
-  const why = join(h.dir, "tool-fix.md"); writeFileSync(why, "verify 프롬프트가 열람을 막던 결함을 고쳤다");
-  assert.equal((await h.note(["--void", "--record", "review-records/R9.json", "--summary", "없음", "--file", why])).code, 2, "원장에 없는 검토");
-  assert.equal((await h.note(["--void", "--record", "review-records/R1.json", "--summary", "도구 결함", "--file", join(h.dir, "nope.md")])).code, 2, "근거 필수");
-  assert.equal((await h.note(["--void", "--record", "review-records/R1.json", "--summary", "도구 결함", "--file", why])).code, 0);
-  assert.equal((await h.note(["--void", "--record", "review-records/R1.json", "--summary", "도구 결함", "--file", why])).code, 2, "중복 무효");
-  const again = await h.verify("B1\nfail");
-  assert.equal(again.code, 0, "대상이 그대로여도 전체 검토로 다시 연다");
-  assert.equal(again.json.review.rereview_of, null);
-  // 무효 검토는 세지 않는다: 이후 fail 2회로는 진단 단계가 아니다
-  h.set("v2\n"); const r = await h.verify("B2\nfail");
-  assert.equal(r.json.escalation, undefined);
-  assert.equal(r.json.review.rereview_of, "review-records/R2.json", "기준점은 무효가 아닌 가장 최근 fail");
-  // 열린 단계(diagnose·ask_user)에서는 무효 처리로 빠져나갈 수 없다
-  h.set("v3\n"); const third = await h.verify("B3\nfail");
-  assert.equal(third.json.escalation.stage, "diagnose");
-  assert.equal((await h.note(["--void", "--record", "review-records/R4.json", "--summary", "도구 결함", "--file", why])).code, 2, "diagnose 단계 무효 거부");
-  assert.equal((await h.note(["--diagnosis", "--layer", "design", "--summary", "x"])).code, 0);
-  h.set("v4\n"); const afterDiag = await h.verify("B4\nfail");
-  assert.equal(afterDiag.json.escalation.stage, "ask_user");
-  assert.equal((await h.note(["--void", "--record", "review-records/R5.json", "--summary", "도구 결함", "--file", why])).code, 2, "ask_user 단계 무효 거부");
-});
-
-test("S-9n 무효 처리는 이 대상의 실행된 fail 검토만", async () => {
-  const h = harness();
-  const why = join(h.dir, "why.md"); writeFileSync(why, "근거");
-  h.set("v1\n"); await h.verify("ok\npass");
-  assert.equal((await h.note(["--void", "--record", "review-records/R1.json", "--summary", "x", "--file", why])).code, 2, "pass는 무효 처리하지 않는다");
-  // 같은 폴더의 다른 대상 검토 record
-  const other = join(h.dir, "OTHER.md"); writeFileSync(other, "o\n");
-  await verifyCommand(["--author-agent", "claude", "--target", other, "--purpose", "목적"], { executors: () => [{ agent: "codex", mode: "p", capabilities: { models: true, effort: true, systemPrompt: false, resume: false, writeAccess: true }, async run(request) { return normalizeResult(request, { text: "x\nfail", provider: "openai", model: "gpt-6" }, { durationMs: 1, enforcement: "fake" }); } }], write: () => {} });
-  assert.equal((await h.note(["--void", "--record", "review-records/R2.json", "--summary", "x", "--file", why])).code, 2, "다른 대상의 검토는 무효 처리하지 않는다");
-  // 중단 복구 항목
-  writeFileSync(join(h.dir, "review-records/R3.json"), JSON.stringify({ pending: true, review: { target: "TASK.md", hash: "q" } }));
-  h.set("v2\n"); h.offline(); await h.verify("x\nfail");
-  assert.equal((await h.note(["--void", "--record", "review-records/R3.json", "--summary", "x", "--file", why])).code, 2, "중단 복구는 무효 처리하지 않는다");
+  h.set("v1\n");
+  const first = await h.verify("a\nfail");
+  const record = first.json.review.record;
+  appendLedger(h.target, { type: "void", at: "", target: "OTHER.md", record, summary: "다른 대상", file: "void.md" });
+  const second = await h.verify("b\nfail");
+  assert.equal(second.json.review.rereview_of, record);
+  appendLedger(h.target, { type: "void", at: "", target: "TASK.md", record: second.json.review.record, summary: "도구 오류", file: "void.md" });
+  const third = await h.verify("c\npass");
+  assert.equal(third.json.review.rereview_of, record);
+  assert.equal(h.ledger().filter((row) => row.type === "void").length, 2);
 });
 
 test("S-9o 중단 복구는 기록의 대상에 귀속한다(같은 폴더의 다른 대상)", async () => {
@@ -987,20 +679,9 @@ test("S-9o 중단 복구는 기록의 대상에 귀속한다(같은 폴더의 �
   writeFileSync(join(k.dir, "REVIEW-LOG.jsonl"), ""); // impl-diff의 pass 기록이 원장에서 끊긴 상황
   k.set("v1\n"); await k.verify("A\nfail"); k.set("v2\n"); await k.verify("B\nfail");
   k.set("v3\n"); const third = await k.verify("C\nfail");
-  assert.equal(third.json.escalation.stage, "diagnose", "다른 대상의 pass가 이 대상의 연속 fail을 끊지 않는다");
+  assert.equal(third.json.review.rereview_of, "review-records/R3.json", "다른 대상의 pass가 이 대상의 재검토 기준점을 끊지 않는다");
   const kl = k.ledger() as ReviewEntry[];
   assert.deepEqual([kl[0]!.target, kl[0]!.verdict], ["impl-diff.patch", "pass"]);
-});
-
-test("S-9c 실제 진입점: fail 3줄 원장이면 실행기 탐색 전에 종료 16", () => {
-  const home = tempDir();
-  const bin = join(home, "empty"); mkdirSync(bin);
-  const target = join(home, "TASK.md"); writeFileSync(target, "v\n");
-  const line = (n: number) => JSON.stringify({ type: "review", at: "", kind: "task", target: "TASK.md", hash: "h", verdict: "fail", verifier: "codex", provider: "openai", rereview_of: null, record: `review-records/R${n}.json`, result_hash: "0".repeat(64) });
-  writeFileSync(join(home, "REVIEW-LOG.jsonl"), [1, 2, 3].map(line).join("\n") + "\n");
-  const r = runPace(["agent", "verify", "--author-agent", "claude", "--target", target, "--purpose", "목적"], { home, env: { PATH: bin } });
-  assert.equal(r.status, 16);
-  assert.equal(JSON.parse(r.stdout).escalation.stage, "diagnose");
 });
 
 test("lineDiff는 바뀐 줄과 앞뒤 1줄 맥락만 낸다", () => {
@@ -1010,34 +691,12 @@ test("lineDiff는 바뀐 줄과 앞뒤 1줄 맥락만 낸다", () => {
 });
 
 
-test("P017 T01 S-5: legacyStructureOnly 판정은 reviewer 줄과 무관하게 그대로다", () => {
-  const seed = (snapshot: string) => {
-    const h = budgetHarness();
-    const text = "F1 [blocking] 계획 누락\nfail";
-    const record = "review-records/R1.json";
-    const entry: ReviewEntry = {
-      type: "review", at: "2026-01-01", kind: "task", target: "TASK.md", hash: reviewHash(snapshot),
-      verdict: "fail", verifier: "codex", provider: "openai", rereview_of: null, record, result_hash: textHash(text),
-    };
-    mkdirSync(join(h.task, "review-records"));
-    writeFileSync(join(h.task, record), JSON.stringify({ review: { snapshot }, result: { text } }));
-    writeFileSync(join(h.task, "REVIEW-LOG.jsonl"), JSON.stringify(entry) + "\n");
-    const status = readReviewBudget(reviewBudgetScope(join(h.task, "TASK.md"))!).status;
-    return [status.rounds, status.calls];
-  };
-  // 증명 범위는 온전하고 reviewer 줄만 없는 옛 v2 fail — 구조 전용이 아니므로 판정 회차로 센다.
-  assert.deepEqual(seed("- TASK 형식: v2\n## 증명 범위\n- 판정 주체: 자동 테스트\n## 목적\n안전한 처리\n"), [1, 1]);
-  // 증명 범위가 없는 옛 v2 fail — 여전히 구조 전용이라 호출로만 센다.
-  assert.deepEqual(seed("- TASK 형식: v2\n## 목적\n안전한 처리\n"), [0, 1]);
-});
-
 test("P017 T02 S-5: verify는 비-diff·헝크 없는 diff는 거부하고 같은 해시 fail은 알린다", async () => {
-  const h = budgetHarness();
+  const h = scopedHarness();
   const target = join(h.task, "evidence/impl.patch");
   const snapshot = () => {
-    const scope = reviewBudgetScope(target)!;
     const records = join(h.task, "evidence/review-records");
-    return JSON.stringify({ status: readReviewBudget(scope).status, ledger: readLedger(target),
+    return JSON.stringify({ ledger: readLedger(target),
       records: existsSync(records) ? readdirSync(records).sort() : [], prompts: h.prompts.length });
   };
   const rejected = async (text: string, pattern: RegExp) => {
