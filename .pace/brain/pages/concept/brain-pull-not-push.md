@@ -6,7 +6,7 @@ tags: [brain, search, lint]
 sources: [code:src/project/brain.ts, code:skills/pace-brain/SKILL.md, 대화:2026-10-22, code:src/cli.ts]
 related: [session-boot-via-hooks, memory-two-scopes]
 created: 2026-10-22
-updated: 2026-11-29
+updated: 2026-11-30
 status: active
 ---
 
@@ -50,3 +50,7 @@ P004 T04의 근거 변경을 대조했다. cli.ts 변경은 test changed 도움�
 ## 팀 명령 추가 뒤 검색 경계 대조 (2026-11-24)
 
 cli.ts의 팀 분기를 정비한 뒤에도 brain search는 searchBrain/formatSearch만 호출하고 log는 명시 brain log에서만 기록한다. 현재 cli.ts brain 분기와 brain.ts의 검색·색인·lint 경로를 직접 대조했다. 팀 역할 부트는 필요한 역할 정의를 전달하는 별도 장치이며 위키 전체를 부트에 넣는 정책으로 바뀌지 않았다.
+
+## 0.1.7 근거 대조 (2026-11-30)
+
+src/cli.ts의 변경은 P020의 쓰이지 않는 명령 일곱 개 제거(`team handoff`·`team lock`·`team unlock`·`team status`·`agent review-hand`·`agent review-record`·`project compare-team`), 역할 메모리 `pace memory --role`, 메모리 재분류, 병합 실행자 `--by`, P021의 `pace backlog refresh --project-dashboard`와 프로젝트 대시보드 갱신이다. brain 분기(search·add·update·lint·index·log·ingest-scan)는 바뀌지 않았고 검색은 여전히 읽기 전용이며 부트는 브레인을 넣지 않는다. 역할 메모리는 역할 호출에 그 역할의 기억만 전달하는 별도 장치로, 위키를 부트에 넣는 정책이 아니다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

@@ -6,7 +6,7 @@ tags: [install, pitfalls, macos, windows]
 sources: [code:scripts/install.sh, code:scripts/install.ps1, code:src/setup/onboard.ts, 실측:2026-10-22, code:src/project/harness.ts, test:test/project-harness.test.ts, code:src/project/brain.ts, test:test/brain.test.ts, code:src/setup/install.ts, test:test/install-windows-wrapper.test.ts, test/intent-preview.test.ts, doc:projects/P004_261118_Windows_테스트_시간_단축/tasks/T02_git_준비_재사용/TASK-CLOSE.md, doc:projects/P004_261118_Windows_테스트_시간_단축/tasks/T02_git_준비_재사용/evidence/existing-test-body-audit.json, code:scripts/install-release.mjs, code:scripts/get.ps1, test:test/install-script.test.ts, doc:docs/SETUP.md]
 related: [llm-cannot-speak-first]
 created: 2026-10-22
-updated: 2026-11-29
+updated: 2026-11-30
 status: active
 ---
 
@@ -76,3 +76,7 @@ P013에서 새 태스크 경고의 CRLF 정규화와 사전 검토 해시의 호
 ## 0.1.6 근거 대조 (2026-11-29)
 
 test/project-harness.test.ts의 변경은 P017의 TASK 구현 후 reviewer 줄 fixture와 그 줄의 check·done 시험 추가다. CRLF 설치본·기존 5칸 시험은 남아 있고 설치·실행 함정의 주장에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.
+
+## 0.1.7 근거 대조 (2026-11-30)
+
+src/project/harness.ts와 test/project-harness.test.ts의 변경은 P020 T04·T05와 교차 검토 보완이다. 첫 전체 검사는 main을 반영한 결합 후보에서 돌고, check·done의 절차·형식 지적은 알림으로 바뀌었다. 병합에는 실행자 `--by`를 남긴다. 팀 소통 원장의 열린 위임 검사는 P020 T07에서 제거됐고, 원문 보호(handoff privacy) 검사만 남았다. 위 2026-11-24 절의 "finish에 팀/소통 검사" 중 소통 원장 부분은 그 시점의 기록이다. sectionStart/appendRow의 LF·CRLF 처리는 그대로이고, CRLF 설치본과 기존 5칸 표의 회귀 시험도 남아 있다. src/setup/install.ts에는 Codex 호출 기록 훅(SubagentStart·SubagentStop·Stop·SessionEnd의 `agent call-hook --host codex`)의 등록과 제거가 추가됐다. 출력을 버리고 실패해도 종료 0이라 세션 시작을 막지 않는다. Codex 훅 신뢰 승인과 Orca 별도 홈의 함정이 새 훅 명령에도 적용될 수 있다는 것은 추정이며 실측하지 않았다 — 재설치 뒤 확인할 대상이다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

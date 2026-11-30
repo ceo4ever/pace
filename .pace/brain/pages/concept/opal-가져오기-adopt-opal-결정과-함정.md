@@ -6,7 +6,7 @@ tags: []
 sources: [code:src/project/adopt-opal.ts, test:test/adopt-opal.test.ts, test:test/adopt-opal-e2e.test.ts, test:test/adopt-opal-recover.test.ts, doc:README.md]
 related: [작업-하네스-흐름]
 created: 2026-11-16
-updated: 2026-11-29
+updated: 2026-11-30
 status: active
 ---
 
@@ -19,6 +19,7 @@ status: active
 - 훅은 알려진 OPAL v1 원문과 정확히 같을 때만 교체(백업 `commit-msg.opal-backup`, 기존 백업은 덮어쓰지 않음). 수정된 훅은 보존하되 OPAL 제거 뒤 게이트가 빠진다고 경고한다.
 - 대시보드 진입점은 OPAL 시절 `page.html`을 PACE v1 템플릿(설치본 file URL을 직접 담던 형태, `renderLegacyEntry`)에서 파생해 비교하고 — 교체는 v2 진입점과 이 PC의 local.js·.gitignore로(P003)(URL의 설치 경로만 허용, 같은 기반 경로의 세 리소스만), 정규화 표지를 위조한 입력은 거부한다.
 - `.opal` 옆에 PACE 메모리 명령이 먼저 만든 `.pace/memory`만 있으면 **회수**한다(2026-11-17 실사용: 다른 PC에서 OPAL 프로젝트에 `pace memory`를 써서 생김). `.opal/memory`에 먼저 합친 뒤 평소대로 옮긴다: 없는 파일은 옮기고, 같은 내용·`INDEX.md`는 버리고(목차는 파일 목록에서 다시 만듦), `status.md`는 마지막 커밋 시각이 더 최신인 쪽(같으면 `.pace`). 메모리 밖 항목·`.md`가 아닌 항목·커밋 안 한 변경·추적 안 되는 파일·숨김 표지·같은 이름의 다른 내용이면 어느 쪽이 정본인지 사람이 정하도록 멈춘다. 실패하면 영향 파일 바이트를 저장해 둔 것으로 양쪽을 되돌리고 인덱스도 `git reset`한다.
+- 옮긴 메모리 중 이슈·아이디어 원문(`issue`·`idea` 종류)은 같은 적용에서 `git mv`로 `backlogs/memory/`에 옮기고 목차를 다시 만든다(P020 T06의 메모리 원문 분리와 같은 위치). 대상 파일의 경로·바이트 해시는 미리보기 지문에 들어간다. 원문에 비밀로 보이는 값이 있거나, 현재 메모리 명령이 읽을 수 없는 이름이거나, git이 추적하지 않거나, `backlogs/memory`에 같은 이름(대소문자·정규화 무시)이 있으면 적용 전에 멈춘다. 실패하면 이동을 되돌리고 목차 바이트를 복원한다.
 - 참조 보고는 `파일:줄`만 낸다 — 비밀 탐지가 모든 표현을 잡지 못해 본문을 출력하면 비밀이 샌다.
 
 ## 함정
@@ -60,3 +61,7 @@ README의 릴리즈 버전 표기와 설치 안내 변경을 대조했다. OPAL 
 ## 0.1.6 근거 대조 (2026-11-29)
 
 0.1.5 근거 대조 이후 README.md·docs/README.md diff는 버전 표기 0.1.6과 0.1.6 변경 기록 한 줄 추가다. OPAL 가져오기의 미리보기, 적용, 훅 교체, 복구 안내에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.
+
+## 0.1.7 근거 대조 (2026-11-30)
+
+src/project/adopt-opal.ts와 두 e2e·회수 시험의 변경은 P020 T06이다. 가져오기가 이슈·아이디어 원문을 `backlogs/memory/`로 함께 옮기게 되어 결정 절에 한 항목을 더했다(비밀·이름 충돌·미추적 원문은 적용 전 멈춤, 지문 포함, 실패 시 복원). `.opal` → `.pace` git mv, AGENT 표지 변환, 훅 원문 일치 교체, 대시보드 진입점 판별, `.pace/memory` 회수 규칙은 그대로다. README.md diff는 버전 표기 0.1.7, 작업 하네스·저장소 팀 소개 간소화, 사용 예의 merge를 허브의 미리보기로 바꾼 것, 제거된 `team lock`·`team handoff` 안내를 `pace project log` 안내로 바꾼 것이며 OPAL 가져오기 안내에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

@@ -6,7 +6,7 @@ tags: []
 sources: [대화:2026-10-24, code:src/project/harness.ts]
 related: [brain-pull-not-push, 작업-하네스-흐름]
 created: 2026-10-24
-updated: 2026-11-29
+updated: 2026-11-30
 status: active
 ---
 
@@ -45,3 +45,7 @@ P009의 role start·소통 privacy·팀 회고 필수 판정은 new의 brainCand
 P013 finish는 Git의 태스크 후보에서 사전 검토 허가를 확인한 뒤 프로젝트 정본·브레인 행을 대조한다. 브레인 후보와 페이지 lint는 각각 프로젝트 마감 요건이다.
 
 P019 뒤 finish의 브레인 행·갱신 후보는 알림으로 나온다(막지 않음). 브레인 lint와 PROJECT-CLOSE 브레인 행을 PM이 채우는 책임은 그대로다. 근거: src/project/harness.ts의 finish notices.
+
+## 0.1.7 근거 대조 (2026-11-30)
+
+P020 T04·T05와 교차 검토 보완에서 src/project/harness.ts가 크게 바뀌었다. 첫 전체 검사는 main을 반영한 결합 작업본에서 돌고, 반영 뒤에는 기계 검사만 돈다. 생성 목차(메모리·브레인 index, 대시보드 자료)는 Git 합치기에서 다시 만든다. 병합에는 실행자 `--by`를 남긴다. 브레인 관문은 그대로다. new는 brainCandidates/withBrainMaterials로 후보를 재료에 넣는다. finish는 brainUpdateCandidates로 갱신 후보를 notes에 남기고, checkBrainRow 결과와 브레인 lint 오류를 notices(알림)로 낸다. 위 결정·함정·P019 뒤 알림 주장은 유지된다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

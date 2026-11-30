@@ -6,7 +6,7 @@ tags: [hooks, platform, claude, codex, cursor, antigravity, gemini]
 sources: [실측:2026-10-22, url:https://learn.chatgpt.com/docs/hooks, url:https://geminicli.com/docs/hooks/reference/, url:https://forum.cursor.com/t/how-do-i-configure-a-global-rules-file-that-gets-picked-up-by-agent-mode/157335, code:src/setup/install.ts, url:https://cursor.com/docs/hooks, url:https://antigravity.google/docs/hooks, url:https://antigravity.google/docs/rules/]
 related: [session-boot-via-hooks, llm-cannot-speak-first]
 created: 2026-10-22
-updated: 2026-11-27
+updated: 2026-11-30
 status: active
 ---
 
@@ -34,3 +34,7 @@ status: active
 
 - Windows의 Claude Code는 훅 명령을 `/usr/bin/bash`(Git Bash)로 실행한다. 백슬래시 경로 `C:\Users\…\.pace\bin\pace.cmd boot …`는 이스케이프로 `C:Users….pacebinpace.cmd`가 되어 `command not found`(비차단 오류)로 부트가 빠진다. 근거: 루카스 Windows 세션 화면 출력(2026-11-05).
 - 대응: Windows 훅·대체 규칙은 `node "C:/…/.pace/app/bin/pace.ts" boot --host <도구>` — 슬래시 경로, `.cmd` 실행에 기대지 않음. 재설치는 옛 백슬래시·pace.cmd 훅을 알아보고 교체한다. 근거: `src/setup/install.ts`(`bootBin`·`isBootCommand`), `test/install.test.ts`. 재설치 후 실제 부트 확인은 이슈 `windows-설치-스크립트-미실행-검증`.
+
+## 0.1.7 근거 대조 (2026-11-30)
+
+0.1.6 이후 src/setup/install.ts는 Codex의 시작 훅 외에 호출 기록 훅을 더 등록한다. `hooks.json`에 SubagentStart·SubagentStop·Stop·SessionEnd마다 `pace agent call-hook --host codex`를 출력 없이 실행하는 명령(`# pace-managed-agent-call-v1` 표지)을 넣는다. Windows는 PowerShell 형식으로, 실패해도 `exit 0`이다. 재설치·제거 때 같은 명령을 교체·삭제한다. 위 시작 훅 실측 표의 Codex 대응(SessionStart 훅 + developer_instructions 대체 규칙)과 다른 도구의 행은 그대로다. 호출 기록 훅은 세션 시작을 바꾸지 않는다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

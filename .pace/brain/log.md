@@ -208,3 +208,22 @@
 ## [2026-11-30] update | 프로젝트 지표 해석과 세션 기록 함정 (.pace/brain/pages/synthesis/프로젝트-지표-해석과-세션-기록-함정.md)
 ## [2026-11-30] update | 백로그 대시보드 자동 갱신과 Git 경계 (.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md)
 ## [2026-11-30] lint | P021 대시보드 변경 근거 대조. main에도 있던 경고는 별도 범위이며 대시보드와 Git 경계 페이지의 새 결정을 반영했다.
+## [2026-11-30] update | 변경 기반 검사와 실행 선언 신뢰 경계 (.pace/brain/pages/concept/변경-기반-검사와-실행-선언-신뢰-경계.md)
+## [2026-11-30] update | 정의서 크기·분리 기준과 다운사이즈 검증 (.pace/brain/pages/concept/정의서-크기-분리-기준과-다운사이즈-검증.md)
+## [2026-11-30] update | 저장소 팀 설계와 갱신 흐름 (.pace/brain/pages/flow/저장소-팀-설계와-갱신-흐름.md)
+## [2026-11-30] update | 참여 소통 원장의 증명 경계 (.pace/brain/pages/concept/참여-소통-원장의-증명-경계.md)
+## [2026-11-30] update | 작업 하네스 실측 함정 (.pace/brain/pages/concept/작업-하네스-실측-함정.md)
+## [2026-11-30] update | 검토 반복 실패 하네스 (.pace/brain/pages/concept/검토-반복-실패-하네스.md)
+## [2026-11-30] update | 브레인은 프로젝트 관문에서 챙긴다 (.pace/brain/pages/concept/brain-at-project-gates.md)
+## [2026-11-30] update | 브레인은 필요한 것만 찾아 쓴다 (.pace/brain/pages/concept/brain-pull-not-push.md)
+## [2026-11-30] update | Canvas 스킬 묶음 설치 경계 (.pace/brain/pages/concept/canvas-추출-도구-봉인과-설치-경계.md)
+## [2026-11-30] update | 설치·실행 함정 모음 (.pace/brain/pages/concept/install-and-launch-pitfalls.md)
+## [2026-11-30] update | LLM은 먼저 말할 수 없다 — 화면 인사와 pace onboard (.pace/brain/pages/concept/llm-cannot-speak-first.md)
+## [2026-11-30] update | OPAL 가져오기 adopt opal 결정과 함정 (.pace/brain/pages/concept/opal-가져오기-adopt-opal-결정과-함정.md)
+## [2026-11-30] update | pace-intent 의도 파악 기획 구조와 함정 (.pace/brain/pages/synthesis/pace-intent-의도-파악-기획-구조와-함정.md)
+## [2026-11-30] update | 도구별 세션 시작 훅 동작 (실측) (.pace/brain/pages/synthesis/platform-hook-behavior.md)
+## [2026-11-30] update | 프로필 = 독립 에이전트, 역할은 AI 비서 고정 (.pace/brain/pages/concept/profile-is-independent-agent.md)
+## [2026-11-30] update | 상황별 부트 — 위치를 판별해 사실을 넘긴다 (.pace/brain/pages/concept/situational-boot-greeting.md)
+## [2026-11-30] lint | 0.1.7 릴리즈 전 근거 대조 — stale-source 50건(16쪽): P020 장치 제거·검토 요청 간소화·메모리 이전·결정 권한 축소에 맞춰 11쪽 본문 수정, 5쪽은 주장 유지 확인, 모든 쪽에 0.1.7 근거 대조 절
+## [2026-11-30] lint | 정정: 직전 기록의 수정 수는 10쪽(본문 수정)·6쪽(주장 유지 확인)이다
+## [2026-11-30] update | 설치·실행 함정 모음 (.pace/brain/pages/concept/install-and-launch-pitfalls.md)

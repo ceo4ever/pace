@@ -6,7 +6,7 @@ tags: [profile, identity, design-history]
 sources: [code:src/profile/profile.ts, code:templates/RULES.md, code:src/profile/onboarding.ts, url:https://hermes-agent.nousresearch.com/docs/user-guide/profiles, doc:skills/pace-project-dev/references/decision-rights.md]
 related: [memory-two-scopes]
 created: 2026-10-22
-updated: 2026-11-28
+updated: 2026-11-30
 status: active
 ---
 
@@ -25,8 +25,12 @@ status: active
 
 2026-11-08 공용 RULES에 업무 독립 사고 원칙을 추가했다. 업무별 표는 역할/권한 확인으로 유지하고 개인 선호는 계속 프로필 rule에 둔다. 처음 1,200자였던 단위 분량 가드는 승인된 추가 원칙에 맞춰 1,700자로 조정했다. SOUL·USER·RULES 비축약과 8,000자 부트 가드는 보존했다. 프로젝트 문서가 업무 형식을 강요하는 대신 목표·전략·결정·결과의 추적과 명령용 최소 구조를 구별하게 했고, 이는 프로필 정체성/안전 경계를 바꾸지 않는다.
 
-P011에서 공용 RULES에 프로젝트 하네스의 결정 권한 정본을 연결했다. 하네스의 결정·기존 위임 경계에는 이 정본을 적용한다. 일반 업무의 프로필 선호와 프로필 정체성·격리는 기존 구성을 따른다. 승인 입력 앞에서는 현재 대상과 owner 원문을 대조한다.
+P011에서 공용 RULES에 프로젝트 하네스의 결정 권한 정본을 연결했다. P020 이후 RULES는 "프로필 `rule`이 우선한다"를 유지하면서, PACE 프로젝트에서는 허브가 판단과 이유를 기록하고 owner 결정 범위만 `decision-rights.md`의 다섯 경우(새 비용·계정·권한·비밀, 릴리즈·배포·외부 전송·저장소 밖 삭제, 목적 변경·중단, 알려진 보안·데이터 손실 위험을 안은 병합이나 보안 검사 생략, 사람만 할 수 있는 일)로 따르게 한다. 개발 파트너·프로젝트 매니저 행의 '먼저 확인'도 프로젝트 밖에만 적용하고 프로젝트 안은 저장소 규칙을 따른다. 일반 업무의 프로필 선호와 프로필 정체성·격리는 기존 구성을 따른다. 승인 입력 앞에서는 현재 대상과 owner 원문을 대조한다.
 
 ## 근거 변경 대조 (2026-11-28)
 
 하네스 결정 권한 정본이 프로필 확인 규칙에 우선한다는 현재 RULES·A의 위임 범위를 대조했다. 프로필 정체성·격리와 일반 업무 선호에 관한 위 설명은 유지된다. [근거: skills/pace-project-dev/references/decision-rights.md]
+
+## 0.1.7 근거 대조 (2026-11-30)
+
+P020 T01·T06에서 templates/RULES.md는 메모리 종류 줄(`issue`·`idea`는 같은 명령으로 `backlogs/memory/`에 쓴다), 사고 원칙 문장, 일의 성격별 방식 머리말과 개발 파트너·프로젝트 매니저 행을 바꿨다. "하네스 결정에는 프로필 rule·확인 규칙보다 decision-rights.md가 우선한다"는 줄이 빠지고, PACE 프로젝트에서는 허브가 판단과 이유를 기록하며 owner 결정 범위는 decision-rights.md를 따른다는 줄로 바뀌었다. skills/pace-project-dev/references/decision-rights.md는 A-1~A-5 표·B1·S1·C 표를 지우고 owner 결정 다섯 경우, 실행 전 승인 원문 대조, 워크트리의 푸시·배포·삭제·외부 전송 금지와 허브 인계로 줄었다. 프로필 독립·RULES 공통·역할 고정·온보딩 결정은 그대로 맞다. P011 문단을 현재 RULES와 결정 권한 정본에 맞게 고쳤고, 2026-11-28 대조 절의 '정본이 프로필 확인 규칙에 우선한다'는 서술은 당시 기록이며 현재는 위 문단이 정본이다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.

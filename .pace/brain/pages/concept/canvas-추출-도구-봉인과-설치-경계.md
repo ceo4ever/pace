@@ -6,7 +6,7 @@ tags: []
 sources: [code:src/setup/install.ts, code:scripts/secret-scan.ts, doc:docs/SETUP.md, test:test/canvas-skills.test.ts]
 related: [pace-intent-의도-파악-기획-구조와-함정]
 created: 2026-11-09
-updated: 2026-11-27
+updated: 2026-11-30
 status: active
 ---
 
@@ -28,3 +28,7 @@ manifest는 파일 확인용이지 외부 신뢰 보증이 아니다. 설치기�
 ## P015 근거 대조 (2026-11-27)
 
 P015 원격 소스 준비가 tar.gz로 바뀐 뒤에도 Canvas 묶음은 기존 설치 엔진에서 설치 전에 봉인 해시를 검사한다. 공개 v0.1.5 아카이브의 격리 설치에서 그 엔진으로 이어지는 경로를 확인했다.
+
+## 0.1.7 근거 대조 (2026-11-30)
+
+0.1.6 이후 src/setup/install.ts의 변경은 P020 T05의 Codex 호출 기록 훅이다. Codex `hooks.json`에 SubagentStart·SubagentStop·Stop·SessionEnd의 `agent call-hook --host codex` 훅을 등록하고, 제거할 때도 함께 지운다. Canvas 묶음의 설치 경로, manifest 해시 대조, 입구 SKILL.md와 `.pace-managed` 표지, 비밀 검사 제외 조건은 바뀌지 않았다. 위 주장은 유지된다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.
