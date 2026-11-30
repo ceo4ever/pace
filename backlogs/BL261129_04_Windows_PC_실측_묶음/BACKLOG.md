@@ -31,6 +31,8 @@ Windows PC가 있어야만 확인할 수 있는 일을 한곳에 모아, 그 PC�
 | 메모리 이름 Windows 장치명 예약 | Windows에서 con·nul·aux·com1 등 장치 이름 slug를 예약어로 막는다 | 미확인 |
 | Git 독립 릴리즈 설치 Windows 실측 | Windows PowerShell 5.1에서 원격 신규·업데이트와 캐시 보존을 검증한다 | 미확인 |
 | 호스트 실사용 검증 | GUI 호스트와 Windows에서 프로젝트 역할 수신·부트를 실사용으로 확인한다 | 미확인 |
+| Canvas 미리보기 소유 Chrome 관찰 간헐 실패 | Windows 전체 검사에서 `test/intent-preview.test.ts`의 실제 렌더 시험이 'owned Chrome not observed'로 간헐 실패하는지 재현하고 감시자 관찰 방식의 원인을 확인한다([원문](../BL261124_01_검사_동시_실행_안정화와_선택_검사_지도/evidence/flaky-tests-from-memory-2026-11-29.md#canvas-미리보기-소유-chrome-관찰-간헐-실패)) | 미확인 |
+| ACP 테스트 간헐 실패 | Windows 전체 검사에서 `test/agent-acp.test.ts`의 agent_failed 간헐 실패를 재현해 원인을 확인한다([원문](../BL261124_01_검사_동시_실행_안정화와_선택_검사_지도/evidence/flaky-tests-from-memory-2026-11-29.md#acp-테스트-간헐-실패)) | 미확인 |
 
 ## 진행 현황
 
@@ -43,3 +45,4 @@ Windows PC가 있어야만 확인할 수 있는 일을 한곳에 모아, 그 PC�
 | 작성일시 | 내용 |
 |---|---|
 | 2026-11-29 18:20 | 생성(허브). owner 결정 2026-11-29: 프로젝트 메모리에 쌓인 Windows 전용 14건을 확인 목록 하나로 묶고 메모리에서 뺀다. |
+| 2026-11-30 13:59 | 확인 목록에 Windows에서만 관측된 간헐 실패 2건(`intent-preview` 소유 Chrome 관찰, `agent-acp` agent_failed)을 더했다(백로그 기획자, 허브 위임). BL261130_01 정의 2와 BR02가 macOS에서 판정할 수 없어 이쪽으로 넘긴 것이다. 원문은 BL261124_01 간헐 실패 재료에 있다. |
