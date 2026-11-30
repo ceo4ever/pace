@@ -228,3 +228,4 @@
 ## [2026-11-30] lint | 정정: 직전 기록의 수정 수는 10쪽(본문 수정)·6쪽(주장 유지 확인)이다
 ## [2026-11-30] update | 설치·실행 함정 모음 (.pace/brain/pages/concept/install-and-launch-pitfalls.md)
 ## [2026-11-30] update | 백로그 대시보드 자동 갱신과 Git 경계 (.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md)
+## [2026-11-30] update | 백로그 대시보드 자동 갱신과 Git 경계 (.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md)

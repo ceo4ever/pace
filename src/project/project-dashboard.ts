@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, type Stats } from "node:fs";
-import { join } from "node:path";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { writeFileAtomic } from "../core/fsutil.ts";
 import { commonGitDirectory } from "../core/git-directory.ts";
 import { inputHash, InputSnapshot, InputSnapshotError } from "../core/input-snapshot.ts";
-import { packageRoot } from "../core/paths.ts";
+import { assertSafeGitPath, packageRoot } from "../core/paths.ts";
 import type { TeamMember } from "../team/model.ts";
 import { loadTeamMember, safeTeamPath } from "../team/store.ts";
 import { summarizeAgentCalls, type AgentCallLedger, type AgentCallTotals } from "./agent-calls.ts";
@@ -18,7 +18,8 @@ import { collectDashboard, type Dashboard } from "./metrics-report.ts";
 const entryMarker = "<!-- pace:project-dashboard -->";
 const snapshotPrefix = "window.PACE_PROJECT_DASHBOARD = ";
 const loaderPrefix = "window.PACE_PROJECT_ASSETS = ";
-const dashboardDirectory = "pace/project-dashboard";
+const dashboardDirectory = "projects/dashboard";
+const dashboardIgnore = "*\n";
 const assetDirectory = join(packageRoot, "src", "dashboard", "project");
 
 type Metrics = Pick<Dashboard, "project" | "tasks" | "eventCounts" | "reviews" | "reviewLedger" | "gateNotices"> & {
@@ -276,11 +277,69 @@ function withDashboardLock<T>(directory: string, action: () => T): T {
   finally { release(path, identity); }
 }
 
-export function publishProjectDashboard(repo: Repo, recount: boolean): string {
-  const base = commonGitDirectory(repo.root);
+function dashboardGit(root: string, args: string[]) {
+  const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" };
+  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"]) delete (env as NodeJS.ProcessEnv)[key];
+  return spawnSync("git", ["-c", "core.fsmonitor=false", "-C", root, ...args], {
+    env, encoding: "utf8", timeout: 5000, windowsHide: true,
+  });
+}
+
+function dashboardMainRoot(gitDirectory: string): string {
+  const unavailable = () => new Error("이 저장소의 main 작업 트리를 확인할 수 없습니다");
+  const configured = dashboardGit(gitDirectory, ["--git-dir=.", "config", "--path", "--get", "core.worktree"]);
+  const path = configured.stdout?.replace(/\n$/, "");
+  const parent = dirname(gitDirectory);
+  const root = configured.status === 0 && path ? resolve(gitDirectory, path)
+    : configured.status === 1 && join(parent, ".git") === gitDirectory ? parent : null;
+  if (!root) throw unavailable();
+  assertSafeGitPath(root);
+  const verified = dashboardGit(root, ["rev-parse", "--is-inside-work-tree", "--show-prefix", "--absolute-git-dir"]);
+  const prefix = "true\n\n"; // A working tree with an empty prefix is at its root.
+  if (verified.status !== 0 || !verified.stdout.startsWith(prefix) ||
+      realpathSync.native(verified.stdout.slice(prefix.length, -1)) !== gitDirectory) throw unavailable();
+  return realpathSync.native(root);
+}
+
+function ensureDashboardDirectory(base: string, directory: string, gitDirectory: string): void {
+  if (!lstatSync(directory, { throwIfNoEntry: false })) {
+    mkdirSync(dirname(directory), { recursive: true });
+    // Publish the directory and its complete ignore rule together. A concurrent
+    // Git traversal must never see the directory before it can read the rule.
+    const staging = mkdtempSync(join(gitDirectory, "pace-dashboard-ignore-"));
+    try {
+      writeFileSync(join(staging, ".gitignore"), dashboardIgnore, { mode: 0o600 });
+      try { renameSync(staging, directory); }
+      catch (error) {
+        // A concurrent publisher can have installed the nonempty directory first.
+        if (!lstatSync(directory, { throwIfNoEntry: false })) throw error;
+      }
+    } finally { rmSync(staging, { recursive: true, force: true }); }
+  }
+  const ignore = safeTeamPath(base, `${dashboardDirectory}/.gitignore`);
+  const stat = lstatSync(ignore, { throwIfNoEntry: false });
+  if (stat?.isFile() && stat.size === dashboardIgnore.length) {
+    const fd = openSync(ignore, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
+    try {
+      if (sameFile(stat, fstatSync(fd)) && readFileSync(fd, "utf8") === dashboardIgnore) return;
+    } finally { closeSync(fd); }
+  }
+  throw new Error(`기존 프로젝트 대시보드의 무시 규칙을 확인할 수 없어 폴더를 보존했습니다: ${ignore}`);
+}
+
+/** main 체크아웃에 `projects/`가 없으면(백로그만 쓰는 저장소) 아무것도 만들지 않고 null */
+export function publishProjectDashboard(repo: Repo, recount: boolean): string | null {
+  const gitDirectory = commonGitDirectory(repo.root);
+  const base = dashboardMainRoot(gitDirectory);
+  if (!lstatSync(safeTeamPath(base, "projects", true), { throwIfNoEntry: false })) return null;
   const directory = safeTeamPath(base, dashboardDirectory, true);
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const candidate = collectProjectDashboard(repo, new Date().toISOString(), recount);
+  const tracked = dashboardGit(base, ["ls-files", "--cached", "-z", "--", `:(top,icase)${dashboardDirectory}`]);
+  if (tracked.status !== 0) throw new Error("프로젝트 대시보드 경로의 Git 인덱스를 확인하지 못했습니다");
+  if (tracked.stdout || [dirname(directory), directory].some((path) => lstatSync(join(path, ".git"), { throwIfNoEntry: false }))) {
+    throw new Error(`기존 Git 경로를 보존했습니다: ${directory}`);
+  }
+  ensureDashboardDirectory(base, directory, gitDirectory);
+  const candidate = collectProjectDashboard({ ...repo, mainRoot: base }, new Date().toISOString(), recount);
   return withDashboardLock(directory, () => {
     const entry = safeTeamPath(base, `${dashboardDirectory}/index.html`);
     const data = safeTeamPath(base, `${dashboardDirectory}/data.js`);

@@ -1,4 +1,4 @@
-# P023 비밀 검사 diff와 검토 기록 오탐 수정 — 마감
+# P025 비밀 검사 diff와 검토 기록 오탐 수정 — 마감
 
 - 프로젝트 [PROJECT.md](PROJECT.md) · 2026-11-30
 
@@ -10,7 +10,7 @@
 | P-2 | 통과 · H 형식 미검증 | `review.snapshot`의 diff와 `result.text`에 인용된 diff가 같은 판정을 받았다. `review-records` 형식을 검증했다. `H-*.json` 이름의 시험 입력은 실제 H 고정본 형식과 달랐고, 고정본 생성 경로는 P020에서 제거됐다. |
 | P-3 | 통과 | 문자열 리터럴, 압축 값, 토큰 패턴, 비코드 헝크, 헝크 밖의 줄, 다른 JSON 필드, 잘못된 JSON과 중복 키의 앞쪽 값이 차단됐다. |
 | P-4 | 통과 | 커밋 훅, 검토 호출, 검토 신호의 입력을 아래에서 대조했다. |
-| P-5 | Windows 기준 대조 완료 · 전체 검사 결과는 마감 영수증 | Windows에서 Node 24.12.0, `PACE_SKIP_BROWSER_E2E=1`, 프로세스별 PowerShell `Bypass`, 임시 `PACE_HOME`으로 main `6c60dcd`와 후보 `6be29e4`를 비교했다. 최초 전체 검사 실패는 191건과 215건이었다. 후보에서만 관측된 Git 자식 프로세스 기동 오류(`0xC0000142`)를 단독 재실행으로 분리한 뒤, 기존 Windows 캡처의 공통 실패 190건과 P023 고유 실패 0건을 확인했다. 로컬 근거는 `pace-p023-cmp`의 `m.log`, `p.log`, `standalone-*.log`다. 정규 마감은 main이 포함된 후보를 WSL Ubuntu의 격리 저장소에서 실행하며, 보안 검사와 전체 검사 결과는 `pace project finish P023`의 출력과 `TEAM-FINISH.json`에 기록한다. |
+| P-5 | Windows 기준 대조 완료 · 전체 검사 결과는 마감 영수증 | Windows에서 Node 24.12.0, `PACE_SKIP_BROWSER_E2E=1`, 프로세스별 PowerShell `Bypass`, 임시 `PACE_HOME`으로 main `6c60dcd`와 후보 `6be29e4`를 비교했다. 최초 전체 검사 실패는 191건과 215건이었다. 후보에서만 관측된 Git 자식 프로세스 기동 오류(`0xC0000142`)를 단독 재실행으로 분리한 뒤, 기존 Windows 캡처의 공통 실패 190건과 P025 고유 실패 0건을 확인했다. 로컬 근거는 `pace-p023-cmp`의 `m.log`, `p.log`, `standalone-*.log`다. 정규 마감은 main이 포함된 후보를 WSL Ubuntu의 격리 저장소에서 실행하며, 보안 검사와 전체 검사 결과는 `pace project finish P025`의 출력과 `TEAM-FINISH.json`에 기록한다. |
 | P-6 | 통과 | fin-link P052의 `postreview-r3.diff`와 `evidence/review-records/R1.json`을 읽기 전용으로 검사했다. 두 파일 모두 기존 엄격 판정에서는 검출됐고 새 파일 판정과 `findSecrets`에서 통과했다. |
 
 ### 진입점 대조

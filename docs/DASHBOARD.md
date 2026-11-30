@@ -20,7 +20,11 @@ refresh는 기존 완성 대시보드만 갱신한다. 완전 부재는 init 안
 
 ## 프로젝트 대시보드
 
-`pace backlog refresh --project-dashboard`는 현재 Git 저장소의 프로젝트 자료를 다시 만들고 기본 브라우저에서 연다. main과 linked worktree는 Git 공용 디렉터리의 `pace/project-dashboard/`를 공유한다. 공용 진입 HTML의 원본은 `src/dashboard/project/page.html`이다. `local.js`가 이 PC의 공용 자산 경로를 담고, `data.js`가 프로젝트 자료를 담는다. 화면과 자료는 체크아웃의 인덱스 및 작업 파일과 독립적이다.
+`pace backlog refresh --project-dashboard`는 현재 Git 저장소의 프로젝트 자료를 다시 만들고 main 체크아웃의 `projects/dashboard/index.html`을 기본 브라우저에서 연다. main과 모든 linked worktree의 갱신은 이 폴더 한 곳에 쓴다. 최초 게시에서는 `*` 한 줄이 있는 `.gitignore`를 원자적으로 배치한 뒤 화면, 자료, 잠금 파일을 만든다. 이 폴더의 파일은 `.gitignore`까지 모두 생성물이며 Git에서 무시된다. 공용 진입 HTML의 원본은 `src/dashboard/project/page.html`이다. `local.js`가 이 PC의 공용 자산 경로를 담고, `data.js`가 프로젝트 자료를 담는다.
+
+main 체크아웃에 `projects/` 폴더가 없는 저장소(백로그만 쓰는 저장소)에서는 프로젝트 대시보드를 만들지 않는다. 자동 갱신은 조용히 건너뛰고, 수동 재생성은 "프로젝트 없음"을 알리고 종료 0으로 끝난다.
+
+bare 저장소나 `core.worktree` 없이 Git 메타데이터를 분리한 저장소처럼 main 작업 트리를 확정할 수 없거나 파일시스템이 첫 폴더의 원자적 이동을 지원하지 않으면, 자동 갱신은 경고하고 수동 재생성은 오류를 낸다.
 
 자동 갱신은 `project new·start·task·done`, `backlog new·brief`, 설치된 백로그의 `backlog refresh`가 성공 결과를 확정한 뒤 실행한다. 새 자료가 실패하면 경고하고 계기 명령의 결과를 돌려준다. `finish·merge` 이후에는 다음 갱신 명령 또는 수동 재생성으로 새 상태를 보인다. 화면 새로고침은 생성된 파일을 다시 읽는다.
 

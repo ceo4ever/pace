@@ -8,8 +8,9 @@ import { join } from "node:path";
 // 실제 인덱스·작업 트리는 건드리지 않는다(임시 인덱스에 담아 트리를 만든다. 참조 없는 객체가 남을 수 있으나 git gc 대상).
 // 관측 범위: Git이 추적·미추적으로 보는 작업 트리 내용, 인덱스, .pace, 무시 경로의 지문(경로·크기·mtime, 폴더는 collapsed 단위).
 // 관측 범위 밖: 무시 폴더 안쪽 깊은 변경, 작업 폴더 밖, 셸 자손의 밖 쓰기 — 탐지하지 못한다.
+// 프로젝트 대시보드 생성물(루트의 projects/dashboard/)은 다른 worktree의 자동 갱신이 언제든 바꾸므로 무시 경로 지문에서 뺀다.
 
-export const OBSERVATION_SCOPE = "관찰 범위: 작업 트리(추적·미추적) 내용·인덱스·HEAD·.pace 내용·Git 무시 경로 지문(경로·크기·mtime, 폴더는 collapsed 단위). 무시 폴더 안쪽 깊은 변경·작업 폴더 밖·셸 자손의 밖 쓰기는 탐지하지 못한다 — 변경 없음은 '관찰한 범위에서 미검출'이다";
+export const OBSERVATION_SCOPE = "관찰 범위: 작업 트리(추적·미추적) 내용·인덱스·HEAD·.pace 내용·Git 무시 경로 지문(경로·크기·mtime, 폴더는 collapsed 단위, 프로젝트 대시보드 생성물 projects/dashboard/ 제외). 무시 폴더 안쪽 깊은 변경·작업 폴더 밖·셸 자손의 밖 쓰기는 탐지하지 못한다 — 변경 없음은 '관찰한 범위에서 미검출'이다";
 
 export interface Snapshot {
   head: string;
@@ -24,6 +25,7 @@ export class SnapshotError extends Error {}
 const MAX_BUFFER = 256 * 1024 * 1024;
 const MAX_PACE_BYTES = 64 * 1024 * 1024;
 const MAX_IGNORED_ENTRIES = 5000;
+const DASHBOARD_PREFIX = "projects/dashboard/";
 
 interface Options {
   timeoutMs?: number;
@@ -62,7 +64,8 @@ function hashPaceDir(dir: string): string {
 
 /** 저장소 루트 기준으로 조회·경로 해석을 통일한다 — 하위 폴더에서 실행해도 같은 파일을 본다 */
 function ignoredFingerprint(root: string, env: NodeJS.ProcessEnv, timeoutMs: number): string {
-  const listed = git(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], env, timeoutMs).split("\0").filter((s) => s !== "");
+  const listed = git(root, ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], env, timeoutMs).split("\0")
+    .filter((s) => s !== "" && !s.startsWith(DASHBOARD_PREFIX));
   if (listed.length > MAX_IGNORED_ENTRIES) throw new SnapshotError(`무시 경로 항목이 ${MAX_IGNORED_ENTRIES}개를 넘어 지문을 만들 수 없다`);
   const hash = createHash("sha256");
   for (const item of listed.sort()) {

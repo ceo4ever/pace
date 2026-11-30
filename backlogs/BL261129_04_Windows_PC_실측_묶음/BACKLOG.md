@@ -19,6 +19,8 @@ Windows PC가 있어야만 확인할 수 있는 일을 한곳에 모아, 그 PC�
 |---|---|---|
 | Windows 실제 ACP 세션 환경 검증 | Windows 실제 Claude ACP 세션에서 Git Bash 위치 환경과 요청 흐름을 검증한다. 전제: 어댑터 설치(`pace agent setup --install-adapters`, 현재 미설치), 로그인된 claude, 실제 외부 대화 | 부분 확인(2026-11-30): 어댑터 0.81.1 설치, `default` 체인(claude/acp) 생성. `pace agent run --agent claude --mode acp` 실제 대화 9회 중 7회 성공(initialize→session/new→set_mode→prompt, 읽기 전용에서 셸 도구 거절 확인), 설치 직후 첫 2회는 `ACP 오류 -32603: Internal error`로 실패했고 같은 명령 재실행은 성공 — 원인 미확인(BL261130_01이 적은 `agent-acp` agent_failed 간헐 실패와 같은 증상). Git Bash 위치: `CLAUDE_CODE_GIT_BASH_PATH` 없이 세션은 열리지만, 읽기 전용이 셸 도구를 막아 자식의 Bash 실행에 필요한지는 미확인 |
 | 호스트 실사용 검증 | GUI 호스트(Cursor·Antigravity)와 Windows Claude·Codex 새 세션에서 첫 응답이 프로필·프로젝트 역할을 받았는지 본다. 함께 본다: (가) Orca 작업자가 CRLF 작업본(이 PC는 `core.autocrlf=true`)의 역할 원본을 정규화 지문으로 검증해 통과하는지(원시 SHA와 정규화 SHA가 다르다), (나) codex 작업자 터미널에서 `orca --version`이 되는지 | 미확인 |
+| Canvas 미리보기 소유 Chrome 관찰 간헐 실패 | Windows 전체 검사에서 `test/intent-preview.test.ts`의 실제 렌더 시험이 'owned Chrome not observed'로 간헐 실패하는지 재현하고 감시자 관찰 방식의 원인을 확인한다([원문](../BL261124_01_검사_동시_실행_안정화와_선택_검사_지도/evidence/flaky-tests-from-memory-2026-11-29.md#canvas-미리보기-소유-chrome-관찰-간헐-실패)) | 미확인 |
+| ACP 테스트 간헐 실패 | Windows 전체 검사에서 `test/agent-acp.test.ts`의 agent_failed 간헐 실패를 재현해 원인을 확인한다([원문](../BL261124_01_검사_동시_실행_안정화와_선택_검사_지도/evidence/flaky-tests-from-memory-2026-11-29.md#acp-테스트-간헐-실패)). 함께 본다: 위 "Windows 실제 ACP 세션 환경 검증"에서 설치 직후 첫 2회가 `ACP 오류 -32603`으로 실패한 것이 같은 원인인지 | 미확인 |
 
 ## 진행 현황
 
@@ -41,3 +43,5 @@ Windows PC가 있어야만 확인할 수 있는 일을 한곳에 모아, 그 PC�
 | 2026-11-30 13:30 | 분리: 감시 채널 인증 실패 테스트(5행)를 BL261130_03(Windows 감시자 시험 정비)에 1행의 발견과 묶었다. 대상은 daemon이 아니라 `src/agent/windows-job.ts`라 daemon 제거와 무관하게 남는다. |
 | 2026-11-30 13:30 | 분리: 메모리 이름 장치명 예약(12행)은 실측을 마쳤다. 재현됨(`con` 등의 메모리가 만들어지고 `git add`가 실패한다). 메모리 issue `메모리-slug-장치명-예약`으로 옮겼다. 코드 작업은 어느 PC에서나 할 수 있다. |
 | 2026-11-30 13:30 | 병합: 스킬 교체 EPERM(6행)은 같은 함수(`copySkill`)를 다루는 메모리 `설치-스킬-경로-경계-강화`에 합쳤다. 대시보드 잠금 복구(2행)는 같은 코드(`src/project/dashboard.ts:31-55`)를 다루는 메모리 `백로그-대시보드-잠금이-추적-파일-삭제-가능`에 합쳤다(이 PC NTFS 하드링크는 정상). 역할 지문 CRLF(10행)와 Orca 작업자 PATH(11행)는 호스트 실사용 행에 확인 항목으로 붙였다. |
+| 2026-11-30 13:59 | 확인 목록에 Windows에서만 관측된 간헐 실패 2건(`intent-preview` 소유 Chrome 관찰, `agent-acp` agent_failed)을 더했다(백로그 기획자, 허브 위임). BL261130_01 정의 2와 BR02가 macOS에서 판정할 수 없어 이쪽으로 넘긴 것이다. 원문은 BL261124_01 간헐 실패 재료에 있다. |
+| 2026-11-30 17:09 | 원격(Windows PC 세션 13:30 정리)과 로컬(13:59 간헐 실패 2건 추가)을 합쳤다(owner·허브 결정, 백로그 기획자). 대체 관계가 아니다. 13:30 정리의 "2건으로 줄였다"는 처음 14행에 대한 것이고, 13:59에 더한 2행은 BL261130_01 정의 2·BR02가 macOS에서 판정할 수 없어 넘긴 것이라 그대로 둔다. 확인 목록은 4행이다. ACP 간헐 실패 행은 ACP 세션 행의 `-32603` 관측과 같은 증상일 수 있어 서로 참조만 했다. 하나로 합칠지는 허브가 정한다. 13:30 줄의 BL261130_02는 Windows 실행 파일 이름 해석이다(로컬 장치 제거 백로그는 BL261130_04로 옮김). |
