@@ -759,7 +759,7 @@ test("R62 검사 명령이 없는 팀 finish는 병합 미리보기에 전체 �
 test("R68 옛 팀 시작 행은 보존되고 현재 후보는 마감 영수증으로 검증된다", () => {
   const { f, worktree, run, dir, reviewed } = mergeFixture();
   const role = { name: "maker", source: "option" as const, definition: ".pace/team/maker.md", hash: "a".repeat(64), method: "prompt" as const, model: "synthetic", settingsStatus: "planned" as const, toolsPermissionApplied: false as const, runtimeObserved: false as const };
-  assert.equal(recordEvent(dir, { ts: new Date().toISOString(), p: "P002", type: "start", by: "cli", msg: "start", ok: true, role, data: { teamMetricsVersion: 1 } }), true);
+  assert.equal(recordEvent(dir, { ts: new Date().toISOString(), p: "P001", type: "start", by: "cli", msg: "start", ok: true, role, data: { teamMetricsVersion: 1 } }), true);
   reviewed("synthetic-historical-event", join(dir, "log.jsonl"));
   const stats = run("project", "stats", "P001", "--json");
   assert.equal(stats.status, 0, stats.stderr);
@@ -771,7 +771,8 @@ test("R68 옛 팀 시작 행은 보존되고 현재 후보는 마감 영수증�
   assert.equal(seal.checkStatus, "passed");
   const preview = f.run("project", "merge", "P001");
   assert.equal(preview.status, 0, preview.stdout + preview.stderr);
-  assert.equal(f.git("-C", worktree, "show", `HEAD:projects/${dir.split("/").at(-1)}/log.jsonl`).stdout.includes('"p":"P002"'), true);
+  const history = f.git("-C", worktree, "show", `HEAD:projects/${basename(dir)}/log.jsonl`).stdout;
+  assert.equal(history.includes('"teamMetricsVersion":1'), true);
 });
 
 test("T04: 결합 후보에서 전체 검사 한 번, 다음 main에서는 기계 검사만 실행한다", () => {

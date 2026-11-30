@@ -198,7 +198,9 @@ function stageDashboard(root: string): boolean {
 }
 
 function stagedEntry(root: string, path: string): string {
-  return gitPath(root, ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", path]);
+  const index = gitSpawn(root, ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", path]);
+  if (index.status !== 0) throw new HarnessError(`인덱스를 읽지 못했다: ${path} — ${spawnFailure(index)}`);
+  return index.stdout;
 }
 
 // 이번 명령이 쓰는 파일과 인덱스 항목만 실패 전 값으로 복원한다.
