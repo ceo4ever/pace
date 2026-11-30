@@ -12,3 +12,4 @@
 {"ts":"2026-11-30T02:14:39.113Z","p":"P022","type":"note","by":"agent","msg":"간트·호출·로그 표를 한 화면에서 새로 만들고 독립 검토와 검증의 반례를 반영했다. 저장된 P021 생성본과 새 자산, 기록 경합, 좁은 화면을 실측했다. 다음에는 출시 전 저장된 생성본을 먼저 열고, 타임라인은 DOM 개수와 좌표를 함께 확인한다."}
 {"ts":"2026-11-30T02:24:02.262Z","p":"P022","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-11-30T02:24:02.262Z","p":"P022","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:22a811ed14356a65c67aef3e","data":{"finish":1,"notices":2,"notice_contract":1,"notice_command":1,"candidate_checked":1}}
+{"ts":"2026-11-30T02:24:32.402Z","p":"P022","type":"gate","by":"cli","msg":"finish: security","ok":false,"data":{"finish":1,"notices":2,"notice_contract":1,"notice_command":1}}
