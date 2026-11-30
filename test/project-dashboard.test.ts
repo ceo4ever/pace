@@ -11,6 +11,7 @@ import { collectDashboard } from "../src/project/metrics-report.ts";
 import { completeGateEvent } from "../src/project/team-metrics.ts";
 import { collectDashboardSuggestions } from "../src/project/dashboard-suggestions.ts";
 import { collectProjectDashboard } from "../src/project/project-dashboard.ts";
+import { loadTeamMember } from "../src/team/store.ts";
 import { runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
 
 const active = "projects/P002_260101_진행";
@@ -76,6 +77,7 @@ function fixture() {
 test("project dashboard reads the owning worktree and uses stats and the recorded task sequence", () => {
   const f = fixture();
   f.event(7, "gate", { ok: false, msg: "finish: contract", data: { finish: 1 } });
+  f.event(3, "question", { t: "T01", by: "agent", requestId: "unanswered" });
   const repo = openRepo(f.root), ref = findProject(repo, "P002"), now = at(9);
   const dashboard = collectProjectDashboard(repo, now, false);
   assert.deepEqual(dashboard.projects.map(({ id, state }) => [id, state]), [["P001", "완료"], ["P002", "진행"]]);
@@ -89,11 +91,12 @@ test("project dashboard reads the owning worktree and uses stats and the recorde
   assert.equal(project.tokens, null);
   assert.deepEqual(gates, [{ task: "T01", passed: 1, total: 2 }, { task: null, passed: 0, total: 1 }]);
   assert.deepEqual(project.flow.map(({ id, state }) => [id, state]), [["T01", "done"], ["T02", "waiting"]]);
-  assert.deepEqual(project.flow[0]!.periods, [
+  assert.deepEqual(project.flow[0]!.timeline.periods, [
     { state: "running", start: at(1), end: at(6) },
     { state: "question", start: at(2), end: at(4) },
+    { state: "question", start: at(3), end: null, through: at(6) },
   ]);
-  assert.deepEqual(project.flow[0]!.markers, [
+  assert.deepEqual(project.flow[0]!.timeline.markers, [
     { kind: "gate", at: at(3), result: "fail" }, { kind: "review", at: at(4), result: "fail" }, { kind: "gate", at: at(5), result: "pass" },
   ]);
   assert.deepEqual(project.markers, [{ kind: "gate", at: at(7), result: "fail" }]);
@@ -104,13 +107,18 @@ test("project dashboard reads the owning worktree and uses stats and the recorde
 test("project dashboard uses one merged call ledger for measured periods, task cells and stats totals", () => {
   const f = fixture();
   const measured = (value: number) => ({ value, source: "pm" as const });
-  write(join(f.worktree, ".pace/team/agents/team-checker.md"), [
-    "---", "name: team-checker", "role: reviewer", "tier: high", "stage: [검토]", "resources: []", "tools: []", "---", "", "검토 역할.", "",
-  ].join("\n"));
+  for (const [root, role] of [[f.worktree, "maker"], [f.root, "reviewer"]] as const) {
+    write(join(root, ".pace/team/agents/team-checker.md"), [
+      "---", "name: team-checker", `role: ${role}`, "tier: high", "stage: [검토]", "resources: []", "tools: []", "---", "", "시험 역할.", "",
+    ].join("\n"));
+  }
   f.addCall(call(1, 2, { duration_ms: measured(4000) }));
-  f.addCall(call(1, 2, { tokens: { input: measured(8), output: measured(2), total: measured(10) } }), f.root);
+  recordAgentCall({ root: f.root, directory: active, task: "T01" }, call(1, 2, {
+    definition: loadTeamMember(f.root, "team-checker").hash, tokens: { input: measured(8), output: measured(2), total: measured(10) },
+  }), { applyDefinition: true });
   f.addCall(call(2, 3, { engine: "claude", duration_ms: measured(2000) }));
   f.addCall(call(3, 7, { task: null }));
+  f.addCall(call(4, 4, { duration_ms: measured(1000) }), f.root);
   const repo = openRepo(f.root), ref = findProject(repo, "P002"), now = at(9);
   const collect = () => collectProjectDashboard(repo, now, false);
   const dashboard = collect();
@@ -120,12 +128,13 @@ test("project dashboard uses one merged call ledger for measured periods, task c
   assert.equal(recorded!.calls.state, "recorded");
   if (recorded!.calls.state !== "recorded") assert.fail("calls missing");
   const [reviewer] = recorded!.calls.agents;
-  assert.equal(reviewer!.reviewer, true);
   assert.deepEqual(reviewer!.periods, [
-    { task: "T01", start: at(2), durationMs: 4000 }, { task: "T01", start: at(3), durationMs: 2000 },
+    { task: "T01", start: at(2), durationMs: 4000, reviewer: true },
+    { task: "T01", start: at(3), durationMs: 2000, reviewer: false },
+    { task: "T01", start: at(4), durationMs: 1000, reviewer: true },
   ]);
   assert.deepEqual(reviewer!.tasks.map(({ task, totals }) => [task, totals.attempts, totals.durationMs, totals.totalTokens]), [
-    ["T01", 2, { known: 6000, unknown: 0 }, { known: 10, unknown: 1 }],
+    ["T01", 3, { known: 7000, unknown: 0 }, { known: 10, unknown: 2 }],
     [null, 1, { known: null, unknown: 1 }, { known: null, unknown: 1 }],
   ]);
   const stats = collectDashboard(statsRepo(repo, ref), ref, { now, includeMainCalls: true, sessionTokens: false });
@@ -210,6 +219,44 @@ test("project dashboard CLI publishes outside Git, opens on demand, freezes toke
   assert.deepEqual(state(), beforeFailure);
   assert.ok(existsSync(data));
   assert.equal(readFileSync(data + ".previous", "utf8"), original);
+});
+
+test("project dashboard retains the published snapshot if events change between display and stats reads", () => {
+  const f = fixture();
+  assert.equal(f.pace(f.root, "backlog", "refresh").status, 0);
+  const before = f.raw();
+  const log = join(f.dir, "log.jsonl");
+  const event = { p: "P002", t: "T01", ts: at(8), type: "gate", by: "cli", ok: false, msg: "check: contract", data: { check: 1 } };
+  const preload = join(f.home, "add-gate.mjs");
+  write(preload, `
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const log = ${JSON.stringify(log)};
+const { dev, ino } = fs.statSync(log);
+const read = fs.readFileSync;
+let written = false;
+fs.readFileSync = function (file, ...args) {
+  const data = read(file, ...args);
+  if (!written && typeof file === "number") {
+    const stat = fs.fstatSync(file);
+    if (stat.dev === dev && stat.ino === ino) {
+      written = true;
+      fs.appendFileSync(log, ${JSON.stringify(JSON.stringify(event) + "\n")});
+    }
+  }
+  return data;
+};
+syncBuiltinESMExports();
+`);
+  const refresh = runPace(["backlog", "refresh"], { cwd: f.root, home: f.home, env: { NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` } });
+  assert.equal(refresh.status, 0, refresh.stderr);
+  assert.match(refresh.stderr, /프로젝트 대시보드 갱신 실패: 검증 중 입력이 바뀌었다/);
+  assert.equal(f.raw(), before);
+  assert.equal(f.pace(f.root, "backlog", "refresh").status, 0);
+  const updated = f.snapshot().projects[1]!;
+  assert.deepEqual(updated.metrics.gates.find((gate) => gate.task === "T01"), { task: "T01", passed: 1, total: 3 });
+  assert.equal(updated.metrics.project.gateFailures, 2);
+  assert.equal(updated.flow[0]!.timeline.markers.at(-1)?.at, at(8));
 });
 
 test("project dashboard CLI recovers a dead owner's lock after a killed publisher", { skip: process.platform === "win32" }, () => {

@@ -127,4 +127,5 @@
   .pd-kpis,
   .pd-board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pd-analysis { grid-template-columns: minmax(0, 1fr); }
+  .pd-gantt-row { grid-template-columns: minmax(76px, 33%) minmax(0, 1fr); }
 }

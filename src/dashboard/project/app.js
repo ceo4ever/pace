@@ -78,31 +78,36 @@
   }
 
   const seconds = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 3 });
+  const pointDate = new Intl.DateTimeFormat("ko-KR", {
+    year: "2-digit", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3,
+  });
   const clock = (ms) => Math.abs(ms) <= 8_640_000_000_000_000 ? date.format(ms) : "표시 범위 밖";
   const duration = (ms) => {
     const wholeMinutes = Math.floor(ms / 60_000);
     return [wholeMinutes ? count.format(wholeMinutes) + "분" : "", seconds.format((ms % 60_000) / 1000) + "초"].filter(Boolean).join(" ");
   };
   const taskLabel = (task) => task ?? "태스크 없음";
-  const callStatus = (calls) => calls.state === "unreadable" ? "호출 원장을 읽을 수 없음" : "기록 없음";
+  const callStatus = (calls) => !calls ? "호출 원장 자료는 다음 갱신 때 표시됩니다" : calls.state === "unreadable" ? "호출 원장을 읽을 수 없음" : "기록 없음";
 
-  function timelinePeriod(kind, start, end, label, open = false) {
+  function timelinePeriod(kind, start, end, label, endText = clock(end)) {
     const durationMs = Math.max(0, end - start);
-    return { kind, start, end: start + durationMs, text: label + " · " + clock(start) + " → " + (open ? "기록 중" : clock(end)) + " · " + duration(durationMs) };
+    return { kind, start, end: start + durationMs, text: label + " · " + clock(start) + " → " + endText + " · " + duration(durationMs) };
   }
 
   function timelineMarker({ kind, at, result }) {
     const start = Date.parse(at);
-    return { kind, start, end: start, result, text: markerNames[kind] + " " + (resultNames[result] ?? "결과 기록 없음") + " · " + clock(start) };
+    return { kind, start, end: start, result, marker: true, text: markerNames[kind] + " " + (resultNames[result] ?? "결과 기록 없음") + " · " + pointDate.format(start) };
   }
 
-  function timelineTrack(items, percentage) {
+  function timelineTrack(items, percentage, markerGap) {
     const lanes = [];
     const chart = node("div", undefined, "pd-gantt-tracks");
     chart.setAttribute("aria-hidden", "true");
     for (const item of items.toSorted((left, right) => left.start - right.start)) {
-      const { start, end, kind, result, text } = item;
-      let lane = lanes.find((entry) => entry.end < start || (entry.end === start && entry.start < start && start < end));
+      const { start, end, kind, result, marker, text } = item;
+      let lane = lanes.find((entry) => marker || entry.marker
+        ? entry.end + markerGap < start
+        : entry.end < start || (entry.end === start && entry.start < start && start < end));
       if (!lane) {
         lane = { track: node("div", undefined, "pd-gantt-track") };
         lanes.push(lane);
@@ -110,10 +115,11 @@
       }
       lane.start = start;
       lane.end = end;
+      lane.marker = marker;
       const itemNode = node("span");
       itemNode.style.left = percentage(start);
       itemNode.title = text;
-      if (Object.hasOwn(markerNames, kind)) {
+      if (marker) {
         itemNode.dataset.marker = kind;
         if (result) itemNode.dataset.result = result;
       } else {
@@ -130,12 +136,12 @@
     return chart;
   }
 
-  function timelineRow(label, items, percentage, { empty, note, collapsible, heading = "h3" } = {}) {
+  function timelineRow(label, items, percentage, markerGap, { empty, note, collapsible, heading = "h3" } = {}) {
     const row = node("section", undefined, "pd-gantt-row");
     row.append(node(heading, label, "pd-gantt-label"));
     const content = node("div", undefined, "pd-gantt-entry");
     if (items.length) {
-      content.append(timelineTrack(items, percentage));
+      content.append(timelineTrack(items, percentage, markerGap));
       const list = node("ul", undefined, "pd-gantt-details");
       for (const item of items) list.append(node("li", item.text));
       if (collapsible && items.length > 3) content.append(disclosure("호출 " + count.format(items.length) + "건 보기", list));
@@ -148,22 +154,29 @@
 
   function renderGantt(project, generated) {
     const gantt = byId("project-gantt");
-    const { flow, markers, calls } = project;
-    const generatedAt = Date.parse(generated);
-    const agents = calls.state === "recorded" ? calls.agents : [];
-    const reviewedTasks = new Set(agents.filter((agent) => agent.reviewer).flatMap((agent) => agent.periods.map(({ task }) => task)));
+    const { flow, markers = [], calls } = project;
+    const agents = calls?.state === "recorded" ? calls.agents : [];
+    const reviewedTasks = new Set(agents.flatMap((agent) => agent.periods.filter((period) => period.reviewer).map(({ task }) => task)));
     const reviewNote = (points, task) => points.some((marker) => marker.kind === "review") && !reviewedTasks.has(task) ? "검토 시간 기록 없음" : "";
-    const tasks = flow.map((task) => ({
-      label: task.id + " " + task.name,
-      items: [...task.periods.map((period) => timelinePeriod(period.state, Date.parse(period.start), period.end ? Date.parse(period.end) : generatedAt, periodNames[period.state], !period.end)), ...task.markers.map(timelineMarker)],
-      empty: "시간 기록 없음",
-      note: reviewNote(task.markers, task.id),
-    }));
+    const tasks = flow.map((task) => {
+      const { periods, markers } = task.timeline ?? { periods: [], markers: [] };
+      const bars = periods.map((period) => {
+        const end = Date.parse(period.end ?? period.through ?? generated);
+        const endText = period.end ? clock(end) : period.through ? "답변 기록 없음 (" + clock(end) + "까지)" : "기록 중";
+        return timelinePeriod(period.state, Date.parse(period.start), end, periodNames[period.state], endText);
+      });
+      return {
+        label: task.name === task.id ? task.id : task.id + " " + task.name,
+        items: [...bars, ...markers.map(timelineMarker)],
+        empty: task.timeline ? "시간 기록 없음" : "",
+        note: reviewNote(markers, task.id),
+      };
+    });
     if (markers.length) tasks.push({ label: "프로젝트 공통", items: markers.map(timelineMarker), note: reviewNote(markers, null) });
     const callRows = agents.map((agent) => ({
       label: agent.name,
       items: agent.periods.map((period) => {
-        const kind = agent.reviewer ? "reviewer" : "call";
+        const kind = period.reviewer ? "reviewer" : "call";
         const start = Date.parse(period.start);
         return timelinePeriod(kind, start, start + period.durationMs, taskLabel(period.task) + " · " + periodNames[kind]);
       }),
@@ -177,6 +190,8 @@
       finish = Math.max(finish, item.end);
     }
     const span = Math.max(finish - begin, 1);
+    // Leave room for an 8 px point at the narrowest chart width.
+    const markerGap = span * 0.06;
     const percentage = (value) => Math.min(100, Math.max(0, (value - begin) / span * 100)) + "%";
     const legend = node("div", undefined, "pd-gantt-legend");
     for (const [kind, text] of Object.entries(periodNames)) {
@@ -196,10 +211,11 @@
       gantt.append(scale);
     }
     if (!flow.length) gantt.append(node("p", "기록된 태스크 없음", "pd-caption"));
-    for (const { label, items, ...options } of tasks) gantt.append(timelineRow(label, items, percentage, options));
+    if (flow.some((task) => !task.timeline)) gantt.append(node("p", "간트 구간은 자료를 갱신하면 표시됩니다", "pd-caption"));
+    for (const { label, items, ...options } of tasks) gantt.append(timelineRow(label, items, percentage, markerGap, options));
     gantt.append(node("h3", "에이전트 간트", "pd-gantt-agents"));
     if (!callRows.length) gantt.append(node("p", callStatus(calls), "pd-caption"));
-    for (const { label, items, ...options } of callRows) gantt.append(timelineRow(label, items, percentage, options));
+    for (const { label, items, ...options } of callRows) gantt.append(timelineRow(label, items, percentage, markerGap, options));
   }
 
   function panel(label, rows, empty = "기록 없음") {
@@ -254,7 +270,7 @@
 
   function reviewPanel(project) {
     const { id, flow, metrics } = project;
-    const gates = new Map(metrics.gates.map((entry) => [entry.task ?? id, entry]));
+    const gates = new Map((metrics.gates ?? []).map((entry) => [entry.task ?? id, entry]));
     const reviews = new Map(metrics.reviews.map((entry) => [entry.task, entry]));
     const ids = new Set([id, ...flow.map((task) => task.id), ...gates.keys(), ...reviews.keys()]);
     const rows = [...ids].flatMap((key) => {
@@ -289,7 +305,7 @@
   function callsPanel(project, generated) {
     const card = node("article", undefined, "pd-panel pd-wide");
     card.append(node("h3", "에이전트 × 태스크"));
-    if (project.calls.state !== "recorded" || !project.calls.agents.length) {
+    if (project.calls?.state !== "recorded" || !project.calls.agents.length) {
       card.append(node("p", callStatus(project.calls), "pd-caption"));
       return card;
     }

@@ -279,7 +279,8 @@ interface CallGroup extends AgentCallTotals {
   engine: AgentName | null;
 }
 export type AgentCallMetrics = { state: "recorded"; attempts: number; groups: CallGroup[] } | { state: "unreadable" };
-export type AgentCallLedger = { state: "recorded"; rows: AgentCall[] } | { state: "unreadable" | "missing" };
+export interface AgentCallSource { root: string; definition?: string }
+export type AgentCallLedger = { state: "recorded"; rows: AgentCall[]; sources: Map<string, AgentCallSource[]> } | { state: "unreadable" | "missing" };
 
 function addAmount(total: CallAmount, add: number | null): void {
   if (add === null) total.unknown++;
@@ -292,7 +293,7 @@ export function agentCallRoots(repo: { root: string; mainRoot: string }, include
 }
 
 /** One merged view of the call ledgers: null when none exists; the same ID is enriched once; damage throws. */
-export function readMergedAgentCalls(targets: readonly Omit<CallTarget, "task">[], trace?: InputTrace): AgentCall[] | null {
+export function readMergedAgentCalls(targets: readonly Omit<CallTarget, "task">[], trace?: InputTrace, onSource?: (row: AgentCall, root: string) => void): AgentCall[] | null {
   const calls = new Map<string, AgentCall>();
   let present = false;
   for (const target of targets) {
@@ -302,6 +303,7 @@ export function readMergedAgentCalls(targets: readonly Omit<CallTarget, "task">[
     for (const row of rows) {
       const previous = calls.get(row.id);
       calls.set(row.id, previous ? enrich(previous, row) : row);
+      onSource?.(row, target.root);
     }
   }
   return present ? [...calls.values()] : null;
@@ -309,8 +311,13 @@ export function readMergedAgentCalls(targets: readonly Omit<CallTarget, "task">[
 
 export function readAgentCallLedger(targets: readonly Omit<CallTarget, "task">[], trace?: InputTrace): AgentCallLedger {
   try {
-    const rows = readMergedAgentCalls(targets, trace);
-    return rows === null ? { state: "missing" } : { state: "recorded", rows };
+    const sources = new Map<string, AgentCallSource[]>();
+    const rows = readMergedAgentCalls(targets, trace, ({ id, definition }, root) => {
+      const roots = sources.get(id) ?? [];
+      roots.push({ root, definition });
+      sources.set(id, roots);
+    });
+    return rows === null ? { state: "missing" } : { state: "recorded", rows, sources };
   }
   catch (error) {
     if (error instanceof InputSnapshotError) throw error;

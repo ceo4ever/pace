@@ -4,9 +4,11 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { writeFileAtomic } from "../core/fsutil.ts";
 import { commonGitDirectory } from "../core/git-directory.ts";
+import { inputHash, InputSnapshot, InputSnapshotError } from "../core/input-snapshot.ts";
 import { packageRoot } from "../core/paths.ts";
+import type { TeamMember } from "../team/model.ts";
 import { loadTeamMember, safeTeamPath } from "../team/store.ts";
-import { summarizeAgentCalls, type AgentCallLedger, type AgentCallTotals } from "./agent-calls.ts";
+import { summarizeAgentCalls, type AgentCall, type AgentCallLedger, type AgentCallSource, type AgentCallTotals } from "./agent-calls.ts";
 import { collectDashboardSuggestions, dashboardOpenRequests, type DashboardSuggestion } from "./dashboard-suggestions.ts";
 import { readEvents, type ProjectEvent } from "./event-log.ts";
 import { findProject, openRepo, readState, statsRepo, tableRows, type Repo } from "./harness.ts";
@@ -27,13 +29,12 @@ type TokenSnapshot = Pick<Dashboard, "tokens" | "coordinatorTokens" | "taskToken
   roles: NonNullable<Dashboard["team"]>["roles"];
 };
 
-interface TaskPeriod { state: "running" | "question"; start: string; end: string | null }
+interface TaskPeriod { state: "running" | "question"; start: string; end: string | null; through?: string }
 interface EventMarker { kind: "review" | "gate"; at: string; result: "pass" | "fail" | null }
 
 interface DashboardAgent {
   name: string;
-  reviewer: boolean;
-  periods: { task: string | null; start: string; durationMs: number }[];
+  periods: { task: string | null; start: string; durationMs: number; reviewer: boolean }[];
   tasks: { task: string | null; totals: AgentCallTotals }[];
   totals: AgentCallTotals;
 }
@@ -45,8 +46,7 @@ interface TaskFlow {
   state: "waiting" | "running" | "review" | "done";
   gateFailed: boolean;
   questionPending: boolean;
-  periods: TaskPeriod[];
-  markers: EventMarker[];
+  timeline: { periods: TaskPeriod[]; markers: EventMarker[] };
 }
 
 interface DashboardProject {
@@ -71,14 +71,15 @@ interface ProjectDashboard {
 
 function eventMarker(event: ProjectEvent): EventMarker | null {
   if (event.type !== "review" && event.type !== "gate") return null;
-  const ok = event.type === "gate" ? event.ok : event.data?.pass === 1 ? true : event.data?.fail === 1 ? false : event.ok;
+  const pass = event.data?.pass === 1, fail = event.data?.fail === 1;
+  const ok = event.type === "gate" ? event.ok : pass !== fail ? pass : event.ok;
   return { kind: event.type, at: event.ts, result: ok === undefined ? null : ok ? "pass" : "fail" };
 }
 
 function taskFlow(contract: string, events: ProjectEvent[], pendingTasks: Set<string>, generated: string): TaskFlow[] {
   const tasks = new Map<string, TaskFlow>();
   const completed = new Map<string, string>();
-  const waiting = (id: string, name = id): TaskFlow => ({ id, name, state: "waiting", gateFailed: false, questionPending: pendingTasks.has(id), periods: [], markers: [] });
+  const waiting = (id: string, name = id): TaskFlow => ({ id, name, state: "waiting", gateFailed: false, questionPending: pendingTasks.has(id), timeline: { periods: [], markers: [] } });
   for (const [id, name] of tableRows(contract, "## 태스크")) {
     if (id && /^T\d{2}$/.test(id)) tasks.set(id, waiting(id, name || id));
   }
@@ -87,12 +88,13 @@ function taskFlow(contract: string, events: ProjectEvent[], pendingTasks: Set<st
     if (!id) continue;
     const task = tasks.get(id) ?? waiting(id);
     tasks.set(id, task);
-    const period = task.periods.at(-1);
+    const { periods, markers } = task.timeline;
+    const period = periods.at(-1);
     if (event.type === "task_start" && event.ok !== false) {
       task.state = "running";
       task.gateFailed = false;
       completed.delete(id);
-      if (period?.end !== null) task.periods.push({ state: "running", start: event.ts, end: null });
+      if (period?.end !== null) periods.push({ state: "running", start: event.ts, end: null });
     }
     if (event.type === "task_done" && event.ok !== false) {
       task.state = "done";
@@ -105,25 +107,27 @@ function taskFlow(contract: string, events: ProjectEvent[], pendingTasks: Set<st
       if (event.type === "gate" && event.ok !== undefined) task.gateFailed = !event.ok;
     }
     const marker = eventMarker(event);
-    if (marker) task.markers.push(marker);
+    if (marker) markers.push(marker);
   }
   for (const task of tasks.values()) {
     const done = completed.get(task.id);
     for (const interval of questionIntervals(events, Date.parse(done ?? generated), task.id)) {
-      task.periods.push({ state: "question", start: new Date(interval.start).toISOString(), end: interval.end === null ? done ?? null : new Date(interval.end).toISOString() });
+      task.timeline.periods.push({ state: "question", start: new Date(interval.start).toISOString(),
+        end: interval.end === null ? null : new Date(interval.end).toISOString(), ...(interval.end === null && done ? { through: done } : {}),
+      });
     }
   }
   return [...tasks.values()];
 }
 
-function dashboardCalls(ledger: AgentCallLedger, isReviewer: (name: string) => boolean): DashboardCalls {
+function dashboardCalls(ledger: AgentCallLedger, isReviewer: (row: AgentCall, sources: AgentCallSource[]) => boolean): DashboardCalls {
   if (ledger.state !== "recorded") return { state: ledger.state };
   const agents = [...Map.groupBy(ledger.rows, (call) => call.agent)].sort(([left], [right]) => left.localeCompare(right, "en"));
   return { state: "recorded", agents: agents.map(([name, rows]) => ({
-    name, reviewer: isReviewer(name), totals: summarizeAgentCalls(rows),
+    name, totals: summarizeAgentCalls(rows),
     tasks: [...Map.groupBy(rows, (row) => row.task)].map(([task, calls]) => ({ task, totals: summarizeAgentCalls(calls) })),
     periods: rows.toSorted((left, right) => left.at.localeCompare(right.at) || left.id.localeCompare(right.id)).flatMap((row) =>
-      row.duration_ms.value === null ? [] : [{ task: row.task, start: row.at, durationMs: row.duration_ms.value }]),
+      row.duration_ms.value === null ? [] : [{ task: row.task, start: row.at, durationMs: row.duration_ms.value, reviewer: isReviewer(row, ledger.sources.get(row.id)!) }]),
   })) };
 }
 
@@ -140,32 +144,48 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
     const id = /^(P\d{3})_\d{6}_.+$/.exec(entry.name)?.[1];
     return entry.isDirectory() && id ? [id] : [];
   }).sort();
-  const reviewerRoles = new Map<string, boolean>();
-  const isReviewer = (root: string, name: string) => {
+  const inputs = new InputSnapshot();
+  const members = new Map<string, Pick<TeamMember, "role" | "hash"> | undefined>();
+  const memberFor = (root: string, name: string) => {
     const key = `${root}\0${name}`;
-    if (!reviewerRoles.has(key)) {
-      let reviewer = false;
-      try { reviewer = loadTeamMember(root, name).role === "reviewer"; }
-      catch { /* Missing or unreadable definitions establish no review role. */ }
-      reviewerRoles.set(key, reviewer);
+    if (!members.has(key)) {
+      try {
+        const { role, hash } = loadTeamMember(root, name, inputs);
+        members.set(key, { role, hash });
+      } catch (error) {
+        if (error instanceof InputSnapshotError) throw error;
+        members.set(key, undefined);
+      }
     }
-    return reviewerRoles.get(key)!;
+    return members.get(key);
+  };
+  const isReviewer = (row: AgentCall, sources: AgentCallSource[]) => {
+    const definitions = sources.flatMap(({ root, definition }) => {
+      const member = memberFor(root, row.agent);
+      return member ? [{ ...member, definition }] : [];
+    });
+    const matching = definitions.find(({ hash }) => hash === row.definition);
+    if (matching) return matching.role === "reviewer";
+    const recorded = definitions.filter(({ definition }) => definition === row.definition);
+    return recorded.length > 0 && recorded.every(({ role }) => role === "reviewer");
   };
   const projects = projectIds.map((id) => {
     const ref = findProject(main, id);
     const source = statsRepo(main, ref);
     const directory = `projects/${ref.dir}`;
     const path = safeTeamPath(source.root, `${directory}/PROJECT.md`);
-    const contract = readFileSync(path, "utf8");
+    const bytes = readFileSync(path);
+    inputs.record(path, inputHash(bytes));
+    const contract = bytes.toString("utf8");
     const state = readState(contract);
     const logPath = safeTeamPath(source.root, `${directory}/log.jsonl`);
     const log = lstatSync(logPath, { throwIfNoEntry: false }) ? pathToFileURL(logPath).href : null;
-    const events = readEvents(join(source.root, directory)).filter((event) => event.p === id);
+    const events = readEvents(join(source.root, directory), inputs).filter((event) => event.p === id);
     let calls: DashboardCalls = { state: "missing" };
     const stats = collectDashboard(source, ref, {
       now: generated, includeMainCalls: true, sessionTokens: recount,
-      onAgentCallLedger: (ledger) => { calls = dashboardCalls(ledger, (name) => isReviewer(source.root, name)); },
-    });
+      onAgentCallLedger: (ledger) => { calls = dashboardCalls(ledger, isReviewer); },
+    }, inputs);
     const { project, tasks, eventCounts, reviews, reviewLedger, gateNotices } = stats;
     const metrics = { project, tasks, eventCounts, reviews, reviewLedger, gateNotices, gates: gateCounts(events) };
     const tokens = recount ? {
