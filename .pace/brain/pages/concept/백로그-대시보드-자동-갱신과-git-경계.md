@@ -3,10 +3,10 @@ type: concept
 title: 백로그 대시보드 자동 갱신과 Git 경계
 summary: 대시보드 최초 생성과 Git 자료 갱신의 경계를 유지하고 프로젝트 상태·인덱스 자료를 안전하게 보존한다
 tags: []
-sources: [code:src/project/dashboard.ts, code:src/project/dashboard-init.ts, code:src/cli.ts, code:src/project/harness.ts, test:test/dashboard-init.test.ts, code:src/project/adopt-opal.ts, test:test/backlog-dashboard.test.ts, test:test/project-harness.test.ts, doc:skills/pace-project-init/SKILL.md, doc:docs/DASHBOARD.md, code:src/dashboard/backlog/core.js, code:src/dashboard/backlog/app.js, doc:templates/backlog/BACKLOG.md, doc:skills/pace-project-init/references/backlog-format.md, code:src/project/dashboard-layout.ts]
+sources: [code:src/project/dashboard.ts, code:src/project/dashboard-init.ts, code:src/cli.ts, code:src/project/harness.ts, test:test/dashboard-init.test.ts, code:src/project/adopt-opal.ts, test:test/backlog-dashboard.test.ts, test:test/project-harness.test.ts, doc:skills/pace-project-init/SKILL.md, doc:docs/DASHBOARD.md, code:src/dashboard/backlog/core.js, code:src/dashboard/backlog/app.js, doc:templates/backlog/BACKLOG.md, doc:skills/pace-project-init/references/backlog-format.md, code:src/project/dashboard-layout.ts, code:src/project/project-dashboard.ts, test:test/project-dashboard.test.ts]
 related: [작업-하네스-흐름]
 created: 2026-11-07
-updated: 2026-11-29
+updated: 2026-11-30
 status: active
 ---
 
@@ -67,3 +67,9 @@ v1(설치본 file URL을 직접 담음)은 판별용으로만 남는다. 경로�
 ## 0.1.6 근거 대조 (2026-11-29)
 
 skills/pace-project-init/SKILL.md의 변경은 분석 단계의 서브에이전트 분할 기준 한 문장이며 대시보드 init·refresh 안내 문단은 그대로다. test/project-harness.test.ts의 변경은 P017의 TASK 구현 후 reviewer 줄 fixture와 그 줄의 check·done 시험 추가다. 대시보드 최초 생성과 Git 자료 갱신의 경계에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.
+
+## 프로젝트 대시보드의 라이브 자료 경계
+
+진행 worktree 사건을 백로그 현황판의 추적 자료에 넣으면 상태를 읽기만 해도 양쪽 체크아웃에 변경과 충돌이 생긴다. P021의 프로젝트 화면은 Git 공용 디렉터리의 공유 생성본을 쓰고, 프로젝트 등록 범위와 지표 원천은 project list 및 stats를 따른다. SC01의 진입 HTML을 공용 자산으로 두고 로컬 자산 URL만 따로 읽어 Git의 커밋 대상과 분리했다.
+
+자동 게시가 도구 세션까지 읽으면 계기 명령이 불필요하게 늦어진다. 수동 게시 때만 화면용 토큰을 새로 집계하고 그 시각을 함께 이월한다. 기존 백로그 현황판의 finish·merge 커밋 정책과 실패 전파를 보존하기 위해 새 화면은 다음 갱신 계기에 이를 반영한다. 상태 변경이 확정된 뒤 수집하며, 게시 실패는 경고로 격리한다. 경합 실측에서는 새 자료와 앞선 수동 토큰을 각각 보존했고, 강제 종료로 남은 게시 잠금은 소유 프로세스의 종료와 파일 신원으로 회수했다. 근거는 docs/DASHBOARD.md와 P021 T01 재검증이다.

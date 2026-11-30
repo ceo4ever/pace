@@ -206,3 +206,5 @@
 ## [2026-11-30] update | 메모리 두 영역 — 프로필과 프로젝트 (.pace/brain/pages/concept/memory-two-scopes.md)
 ## [2026-11-30] update | 세션 부트는 시작 훅 + 대체 규칙 (.pace/brain/pages/concept/session-boot-via-hooks.md)
 ## [2026-11-30] update | 프로젝트 지표 해석과 세션 기록 함정 (.pace/brain/pages/synthesis/프로젝트-지표-해석과-세션-기록-함정.md)
+## [2026-11-30] update | 백로그 대시보드 자동 갱신과 Git 경계 (.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md)
+## [2026-11-30] lint | P021 대시보드 변경 근거 대조. main에도 있던 경고는 별도 범위이며 대시보드와 Git 경계 페이지의 새 결정을 반영했다.
