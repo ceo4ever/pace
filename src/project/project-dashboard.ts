@@ -5,11 +5,12 @@ import { pathToFileURL } from "node:url";
 import { writeFileAtomic } from "../core/fsutil.ts";
 import { commonGitDirectory } from "../core/git-directory.ts";
 import { packageRoot } from "../core/paths.ts";
-import { safeTeamPath } from "../team/store.ts";
+import { loadTeamMember, safeTeamPath } from "../team/store.ts";
+import { summarizeAgentCalls, type AgentCallLedger, type AgentCallTotals } from "./agent-calls.ts";
 import { collectDashboardSuggestions, dashboardOpenRequests, type DashboardSuggestion } from "./dashboard-suggestions.ts";
 import { readEvents, type ProjectEvent } from "./event-log.ts";
 import { findProject, openRepo, readState, statsRepo, tableRows, type Repo } from "./harness.ts";
-import { questionIntervals } from "./metrics.ts";
+import { metricGateCommand, questionIntervals } from "./metrics.ts";
 import { collectDashboard, type Dashboard } from "./metrics-report.ts";
 
 const entryMarker = "<!-- pace:project-dashboard -->";
@@ -18,11 +19,25 @@ const loaderPrefix = "window.PACE_PROJECT_ASSETS = ";
 const dashboardDirectory = "pace/project-dashboard";
 const assetDirectory = join(packageRoot, "src", "dashboard", "project");
 
-type Metrics = Pick<Dashboard, "project" | "tasks" | "eventCounts" | "reviews" | "reviewLedger" | "gateNotices">;
-type TokenSnapshot = Pick<Dashboard, "tokens" | "coordinatorTokens" | "taskTokens" | "agentCalls"> & {
+type Metrics = Pick<Dashboard, "project" | "tasks" | "eventCounts" | "reviews" | "reviewLedger" | "gateNotices"> & {
+  gates: { task: string | null; passed: number; total: number }[];
+};
+type TokenSnapshot = Pick<Dashboard, "tokens" | "coordinatorTokens" | "taskTokens"> & {
   countedAt: string;
   roles: NonNullable<Dashboard["team"]>["roles"];
 };
+
+interface TaskPeriod { state: "running" | "question"; start: string; end: string | null }
+interface EventMarker { kind: "review" | "gate"; at: string; result: "pass" | "fail" | null }
+
+interface DashboardAgent {
+  name: string;
+  reviewer: boolean;
+  periods: { task: string | null; start: string; durationMs: number }[];
+  tasks: { task: string | null; totals: AgentCallTotals }[];
+  totals: AgentCallTotals;
+}
+type DashboardCalls = { state: "recorded"; agents: DashboardAgent[] } | { state: "missing" | "unreadable" };
 
 interface TaskFlow {
   id: string;
@@ -30,7 +45,8 @@ interface TaskFlow {
   state: "waiting" | "running" | "review" | "done";
   gateFailed: boolean;
   questionPending: boolean;
-  periods: { state: "running" | "review" | "question" | "blocked"; start: string; end: string | null }[];
+  periods: TaskPeriod[];
+  markers: EventMarker[];
 }
 
 interface DashboardProject {
@@ -41,8 +57,10 @@ interface DashboardProject {
   log: string | null;
   events: ProjectEvent[];
   flow: TaskFlow[];
+  markers: EventMarker[];
   metrics: Metrics;
   tokens: TokenSnapshot | null;
+  calls: DashboardCalls;
   suggestions: DashboardSuggestion[];
 }
 
@@ -51,40 +69,67 @@ interface ProjectDashboard {
   projects: DashboardProject[];
 }
 
-function taskFlow(contract: string, events: ProjectEvent[], pendingTasks: Set<string>): TaskFlow[] {
+function eventMarker(event: ProjectEvent): EventMarker | null {
+  if (event.type !== "review" && event.type !== "gate") return null;
+  const ok = event.type === "gate" ? event.ok : event.data?.pass === 1 ? true : event.data?.fail === 1 ? false : event.ok;
+  return { kind: event.type, at: event.ts, result: ok === undefined ? null : ok ? "pass" : "fail" };
+}
+
+function taskFlow(contract: string, events: ProjectEvent[], pendingTasks: Set<string>, generated: string): TaskFlow[] {
   const tasks = new Map<string, TaskFlow>();
+  const completed = new Map<string, string>();
+  const waiting = (id: string, name = id): TaskFlow => ({ id, name, state: "waiting", gateFailed: false, questionPending: pendingTasks.has(id), periods: [], markers: [] });
   for (const [id, name] of tableRows(contract, "## 태스크")) {
-    if (id && /^T\d{2}$/.test(id)) tasks.set(id, { id, name: name || id, state: "waiting", gateFailed: false, questionPending: pendingTasks.has(id), periods: [] });
+    if (id && /^T\d{2}$/.test(id)) tasks.set(id, waiting(id, name || id));
   }
   for (const event of events) {
     const id = event.t;
     if (!id) continue;
-    const task: TaskFlow = tasks.get(id) ?? { id, name: id, state: "waiting", gateFailed: false, questionPending: pendingTasks.has(id), periods: [] };
+    const task = tasks.get(id) ?? waiting(id);
     tasks.set(id, task);
-    let next = task.state;
-    if (event.type === "task_start" && event.ok !== false) { next = "running"; task.gateFailed = false; }
-    if (event.type === "task_done" && event.ok !== false) { next = "done"; task.gateFailed = false; }
+    const period = task.periods.at(-1);
+    if (event.type === "task_start" && event.ok !== false) {
+      task.state = "running";
+      task.gateFailed = false;
+      completed.delete(id);
+      if (period?.end !== null) task.periods.push({ state: "running", start: event.ts, end: null });
+    }
+    if (event.type === "task_done" && event.ok !== false) {
+      task.state = "done";
+      task.gateFailed = false;
+      if (!completed.has(id)) completed.set(id, event.ts);
+      if (period?.end === null) period.end = event.ts;
+    }
     if (task.state !== "done" && (event.type === "gate" || event.type === "review")) {
-      next = "review";
+      task.state = "review";
       if (event.type === "gate" && event.ok !== undefined) task.gateFailed = !event.ok;
     }
-    const periodState = task.gateFailed ? "blocked" : next;
-    const previous = task.periods.at(-1);
-    task.state = next;
-    if (previous?.end === null && previous.state === periodState) continue;
-    if (previous?.end === null) previous.end = event.ts;
-    if (periodState === "running" || periodState === "review" || periodState === "blocked") {
-      task.periods.push({ state: periodState, start: event.ts, end: null });
-    }
+    const marker = eventMarker(event);
+    if (marker) task.markers.push(marker);
   }
   for (const task of tasks.values()) {
-    const done = task.state === "done" ? task.periods.at(-1)?.end : null;
-    const date = (epoch: number) => new Date(epoch).toISOString();
-    for (const interval of questionIntervals(events, done ? Date.parse(done) : Infinity, task.id)) {
-      task.periods.push({ state: "question", start: date(interval.start), end: interval.end === null ? done ?? null : date(interval.end) });
+    const done = completed.get(task.id);
+    for (const interval of questionIntervals(events, Date.parse(done ?? generated), task.id)) {
+      task.periods.push({ state: "question", start: new Date(interval.start).toISOString(), end: interval.end === null ? done ?? null : new Date(interval.end).toISOString() });
     }
   }
   return [...tasks.values()];
+}
+
+function dashboardCalls(ledger: AgentCallLedger, isReviewer: (name: string) => boolean): DashboardCalls {
+  if (ledger.state !== "recorded") return { state: ledger.state };
+  const agents = [...Map.groupBy(ledger.rows, (call) => call.agent)].sort(([left], [right]) => left.localeCompare(right, "en"));
+  return { state: "recorded", agents: agents.map(([name, rows]) => ({
+    name, reviewer: isReviewer(name), totals: summarizeAgentCalls(rows),
+    tasks: [...Map.groupBy(rows, (row) => row.task)].map(([task, calls]) => ({ task, totals: summarizeAgentCalls(calls) })),
+    periods: rows.toSorted((left, right) => left.at.localeCompare(right.at) || left.id.localeCompare(right.id)).flatMap((row) =>
+      row.duration_ms.value === null ? [] : [{ task: row.task, start: row.at, durationMs: row.duration_ms.value }]),
+  })) };
+}
+
+function gateCounts(events: ProjectEvent[]): Metrics["gates"] {
+  const scopes = Map.groupBy(events.filter(metricGateCommand), (event) => event.t ?? null);
+  return [...scopes].map(([task, rows]) => ({ task, total: rows.length, passed: rows.filter((event) => event.ok === true).length }));
 }
 
 export function collectProjectDashboard(repo: Repo, generated: string, recount: boolean): ProjectDashboard {
@@ -95,6 +140,17 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
     const id = /^(P\d{3})_\d{6}_.+$/.exec(entry.name)?.[1];
     return entry.isDirectory() && id ? [id] : [];
   }).sort();
+  const reviewerRoles = new Map<string, boolean>();
+  const isReviewer = (root: string, name: string) => {
+    const key = `${root}\0${name}`;
+    if (!reviewerRoles.has(key)) {
+      let reviewer = false;
+      try { reviewer = loadTeamMember(root, name).role === "reviewer"; }
+      catch { /* Missing or unreadable definitions establish no review role. */ }
+      reviewerRoles.set(key, reviewer);
+    }
+    return reviewerRoles.get(key)!;
+  };
   const projects = projectIds.map((id) => {
     const ref = findProject(main, id);
     const source = statsRepo(main, ref);
@@ -105,23 +161,28 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
     const logPath = safeTeamPath(source.root, `${directory}/log.jsonl`);
     const log = lstatSync(logPath, { throwIfNoEntry: false }) ? pathToFileURL(logPath).href : null;
     const events = readEvents(join(source.root, directory)).filter((event) => event.p === id);
-    const stats = collectDashboard(source, ref, { now: generated, includeMainCalls: true, sessionTokens: recount });
+    let calls: DashboardCalls = { state: "missing" };
+    const stats = collectDashboard(source, ref, {
+      now: generated, includeMainCalls: true, sessionTokens: recount,
+      onAgentCallLedger: (ledger) => { calls = dashboardCalls(ledger, (name) => isReviewer(source.root, name)); },
+    });
     const { project, tasks, eventCounts, reviews, reviewLedger, gateNotices } = stats;
-    const metrics = { project, tasks, eventCounts, reviews, reviewLedger, gateNotices };
+    const metrics = { project, tasks, eventCounts, reviews, reviewLedger, gateNotices, gates: gateCounts(events) };
     const tokens = recount ? {
       countedAt: generated,
       tokens: stats.tokens,
       coordinatorTokens: stats.coordinatorTokens,
       taskTokens: stats.taskTokens,
       roles: stats.team?.roles ?? [],
-      agentCalls: stats.agentCalls,
     } : null;
     const pending = dashboardOpenRequests(events, generated, state);
     const pendingTasks = new Set(pending.flatMap(({ task }) => task ? [task] : []));
     const suggestions = collectDashboardSuggestions({ root: main.root, project: directory, contract, state, generated, events, pending, log });
     return {
       id, name: ref.name, state, contract: pathToFileURL(path).href, log,
-      events, flow: taskFlow(contract, events, pendingTasks), metrics, tokens, suggestions,
+      events, flow: taskFlow(contract, events, pendingTasks, generated),
+      markers: events.filter((event) => !event.t).flatMap((event) => eventMarker(event) ?? []),
+      metrics, tokens, calls, suggestions,
     };
   });
   return { generated, projects };

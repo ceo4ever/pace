@@ -11,7 +11,7 @@ import type { ProjectRef, Repo } from "./harness.ts";
 import { gateFailureReasons, metricDir, readMetrics } from "./metrics.ts";
 import { collectProjectStats, formatProjectStats } from "./tokens.ts";
 import { collectReviewLedgerMetrics, formatReviewLedgerMetrics, type ReviewLedgerMetrics } from "./review-metrics.ts";
-import { agentCallRoots, collectAgentCallMetrics, formatAgentCallMetrics, type AgentCallMetrics } from "./agent-calls.ts";
+import { agentCallRoots, readAgentCallLedger, summarizeAgentCallLedger, formatAgentCallMetrics, type AgentCallLedger, type AgentCallMetrics } from "./agent-calls.ts";
 import type { FullStats, TokenOptions } from "./tokens.ts";
 
 export interface ReviewCounts { task: string; blocking: number; shouldFix: number; testerFailures: number;
@@ -81,13 +81,14 @@ export function collectInsights(repo: Repo, ref: ProjectRef, inputs?: InputTrace
   }
   return { reviews, improvements };
 }
-export function collectDashboard(repo: Repo, ref: ProjectRef, options: TokenOptions & { includeMainCalls?: boolean } = {}, inputs?: InputTrace): Dashboard {
+export function collectDashboard(repo: Repo, ref: ProjectRef, options: TokenOptions & { includeMainCalls?: boolean; onAgentCallLedger?: (ledger: AgentCallLedger) => void } = {}, inputs?: InputTrace): Dashboard {
   const trace = inputs ?? options.inputTrace ?? new InputSnapshot();
   const base = collectProjectStats(repo, ref, { ...options, inputTrace: trace }), collection = collectTeamMetrics(repo, ref, base, options, trace), team = collection?.metrics;
   const insights = collectInsights(repo, ref, trace, collection?.adopted);
   const reviewLedger = collectReviewLedgerMetrics(repo.root, ref.dir, trace);
   const directory = `projects/${ref.dir}`;
-  const agentCalls = collectAgentCallMetrics(agentCallRoots(repo, options.includeMainCalls).map((root) => ({ root, directory })), trace);
+  const ledger = readAgentCallLedger(agentCallRoots(repo, options.includeMainCalls).map((root) => ({ root, directory })), trace);
+  const agentCalls = summarizeAgentCallLedger(ledger);
   const gateNotices: Dashboard["gateNotices"] = { total: 0, byCategory: {} };
   for (const event of readEvents(metricDir(repo, ref), trace)) {
     if (event.p !== ref.id || event.by !== "cli" || !event.data?.notices || !completeGateEvent(event)) continue;
@@ -98,6 +99,7 @@ export function collectDashboard(repo: Repo, ref: ProjectRef, options: TokenOpti
     }
   }
   if (trace instanceof InputSnapshot) void trace.files;
+  options.onAgentCallLedger?.(ledger);
   return { ...base, ...insights, reviewLedger, gateNotices, ...(team ? { team } : {}), ...(agentCalls ? { agentCalls } : {}) };
 }
 const minutes = (ms: number): string => `${(ms / 60_000).toFixed(1)}분`;

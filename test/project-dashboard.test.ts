@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { recordAgentCall, unknownCallValue, type AgentCall } from "../src/project/agent-calls.ts";
 import { recordEvent } from "../src/project/event-log.ts";
 import { findProject, openRepo, statsRepo } from "../src/project/harness.ts";
 import { collectDashboard } from "../src/project/metrics-report.ts";
@@ -20,6 +21,16 @@ type Snapshot = ReturnType<typeof collectProjectDashboard>;
 function write(file: string, text: string): void {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
+}
+
+function call(id: number, start: number, fields: Partial<AgentCall> = {}): AgentCall {
+  const configuration = { requested: unknownCallValue, actual: unknownCallValue };
+  return {
+    version: 1, id: id.toString(16).padStart(32, "0"), at: at(start), task: "T01", agent: "team-checker",
+    engine: "codex", route: "manual", status: "completed", reason: null, replacement_reason: null, ref: null,
+    model: configuration, effort: configuration, duration_ms: unknownCallValue,
+    tokens: { input: unknownCallValue, output: unknownCallValue, total: unknownCallValue }, ...fields,
+  };
 }
 
 function fixture() {
@@ -51,36 +62,85 @@ function fixture() {
   event(2, "question", { t: "T01", requestId: "one", by: "agent" });
   event(3, "gate", { t: "T01", msg: "check: contract", ok: false, data: { check: 1, notices: 2, notice_contract: 2 } });
   event(4, "answer", { t: "T01", requestId: "one", by: "coordinator" });
+  event(4, "review", { t: "T01", by: "agent", msg: "reviewer fail blocking 1 should_fix 0", data: { reviewer: 1, fail: 1, blocking: 1, should_fix: 0 } });
   event(5, "gate", { t: "T01", msg: "check", ok: true, data: { check: 1 } });
   event(6, "task_done", { t: "T01", ok: true });
   event(7, "note", { t: "T01", by: "agent", msg: "<script>document.title='예제'</script>" });
   const cache = join(root, ".git", "pace", "project-dashboard");
   const raw = () => readFileSync(join(cache, "data.js"), "utf8");
   const snapshot = (): Snapshot => JSON.parse(raw().slice("window.PACE_PROJECT_DASHBOARD = ".length, -2));
-  return { home, root, worktree, pace, git, dir, contract, event, cache, raw, snapshot };
+  const addCall = (row: AgentCall, checkout = worktree) => recordAgentCall({ root: checkout, directory: active, task: row.task }, row);
+  return { home, root, worktree, pace, git, dir, contract, event, addCall, cache, raw, snapshot };
 }
 
 test("project dashboard reads the owning worktree and uses stats and the recorded task sequence", () => {
   const f = fixture();
+  f.event(7, "gate", { ok: false, msg: "finish: contract", data: { finish: 1 } });
   const repo = openRepo(f.root), ref = findProject(repo, "P002"), now = at(9);
   const dashboard = collectProjectDashboard(repo, now, false);
   assert.deepEqual(dashboard.projects.map(({ id, state }) => [id, state]), [["P001", "완료"], ["P002", "진행"]]);
   const project = dashboard.projects[1]!;
   const stats = collectDashboard(statsRepo(repo, ref), ref, { now, includeMainCalls: true, sessionTokens: false });
-  assert.deepEqual(project.metrics, {
+  const { gates, ...metrics } = project.metrics;
+  assert.deepEqual(metrics, {
     project: stats.project, tasks: stats.tasks, eventCounts: stats.eventCounts,
     reviews: stats.reviews, reviewLedger: stats.reviewLedger, gateNotices: stats.gateNotices,
   });
   assert.equal(project.tokens, null);
+  assert.deepEqual(gates, [{ task: "T01", passed: 1, total: 2 }, { task: null, passed: 0, total: 1 }]);
   assert.deepEqual(project.flow.map(({ id, state }) => [id, state]), [["T01", "done"], ["T02", "waiting"]]);
   assert.deepEqual(project.flow[0]!.periods, [
-    { state: "running", start: at(1), end: at(3) },
-    { state: "blocked", start: at(3), end: at(5) },
-    { state: "review", start: at(5), end: at(6) },
+    { state: "running", start: at(1), end: at(6) },
     { state: "question", start: at(2), end: at(4) },
   ]);
-  assert.equal(project.events.at(-1)?.type, "note");
+  assert.deepEqual(project.flow[0]!.markers, [
+    { kind: "gate", at: at(3), result: "fail" }, { kind: "review", at: at(4), result: "fail" }, { kind: "gate", at: at(5), result: "pass" },
+  ]);
+  assert.deepEqual(project.markers, [{ kind: "gate", at: at(7), result: "fail" }]);
+  assert.ok(project.events.some((event) => event.type === "note"));
   assert.equal(project.metrics.gateNotices.total, 2);
+});
+
+test("project dashboard uses one merged call ledger for measured periods, task cells and stats totals", () => {
+  const f = fixture();
+  const measured = (value: number) => ({ value, source: "pm" as const });
+  write(join(f.worktree, ".pace/team/agents/team-checker.md"), [
+    "---", "name: team-checker", "role: reviewer", "tier: high", "stage: [검토]", "resources: []", "tools: []", "---", "", "검토 역할.", "",
+  ].join("\n"));
+  f.addCall(call(1, 2, { duration_ms: measured(4000) }));
+  f.addCall(call(1, 2, { tokens: { input: measured(8), output: measured(2), total: measured(10) } }), f.root);
+  f.addCall(call(2, 3, { engine: "claude", duration_ms: measured(2000) }));
+  f.addCall(call(3, 7, { task: null }));
+  const repo = openRepo(f.root), ref = findProject(repo, "P002"), now = at(9);
+  const collect = () => collectProjectDashboard(repo, now, false);
+  const dashboard = collect();
+  assert.deepEqual(dashboard, collect());
+  const [missing, recorded] = dashboard.projects;
+  assert.equal(missing!.calls.state, "missing");
+  assert.equal(recorded!.calls.state, "recorded");
+  if (recorded!.calls.state !== "recorded") assert.fail("calls missing");
+  const [reviewer] = recorded!.calls.agents;
+  assert.equal(reviewer!.reviewer, true);
+  assert.deepEqual(reviewer!.periods, [
+    { task: "T01", start: at(2), durationMs: 4000 }, { task: "T01", start: at(3), durationMs: 2000 },
+  ]);
+  assert.deepEqual(reviewer!.tasks.map(({ task, totals }) => [task, totals.attempts, totals.durationMs, totals.totalTokens]), [
+    ["T01", 2, { known: 6000, unknown: 0 }, { known: 10, unknown: 1 }],
+    [null, 1, { known: null, unknown: 1 }, { known: null, unknown: 1 }],
+  ]);
+  const stats = collectDashboard(statsRepo(repo, ref), ref, { now, includeMainCalls: true, sessionTokens: false });
+  assert.equal(stats.agentCalls?.state, "recorded");
+  if (stats.agentCalls?.state !== "recorded") assert.fail("stats missing");
+  assert.equal(reviewer!.totals.attempts, stats.agentCalls.groups.reduce((n, group) => n + group.attempts, 0));
+  for (const key of ["durationMs", "inputTokens", "outputTokens", "totalTokens"] as const) {
+    const amounts: { known: number | null; unknown: number }[] = stats.agentCalls.groups.map((group) => group[key]);
+    assert.deepEqual(reviewer!.totals[key], { known: amounts.reduce((n, value) => n + (value.known ?? 0), 0), unknown: amounts.reduce((n, value) => n + value.unknown, 0) });
+  }
+  write(join(f.dir, "calls/log.jsonl"), "{손상\n");
+  const damaged = collect().projects[1]!;
+  assert.deepEqual(damaged.calls, { state: "unreadable" });
+  assert.deepEqual(damaged.flow, recorded!.flow);
+  assert.deepEqual(damaged.metrics, recorded!.metrics);
 });
 
 test("project dashboard CLI publishes outside Git, opens on demand, freezes tokens and isolates publication failure", { skip: process.platform === "win32" }, () => {
@@ -116,10 +176,12 @@ test("project dashboard CLI publishes outside Git, opens on demand, freezes toke
   assert.equal(f.snapshot().projects[1]!.flow[1]?.name, "직접 편집");
   assert.equal(tokens?.tokens.find(({ tool }) => tool === "Codex")?.usage.output, 7);
   setTokens(19);
+  f.addCall(call(4, 8, { duration_ms: { value: 2000, source: "pm" } }));
   f.event(8, "note", { msg: "자동 갱신 관측", by: "agent" });
   const auto = refresh();
   assert.equal(auto.status, 0, auto.stderr);
   assert.deepEqual(f.snapshot().projects[1]!.tokens, tokens);
+  assert.equal(f.snapshot().projects[1]!.calls.state, "recorded");
   assert.equal(f.snapshot().projects[1]!.events.at(-1)?.msg, "자동 갱신 관측");
   const second = manual();
   assert.equal(second.status, 0, second.stderr);

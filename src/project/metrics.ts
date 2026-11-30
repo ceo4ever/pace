@@ -53,9 +53,13 @@ export function recordMetric(dir: string, event: MetricEvent, required = false):
   const recorded = recordEvent(dir, entry);
   return recordEvent(dir, transition) && recorded;
 }
+export function metricGateCommand(event: ProjectEvent): MetricCommand | undefined {
+  if (event.type !== "gate" || event.ok === undefined) return undefined;
+  return (["check", "done", "finish"] as const).find((key) => event.data?.[key] === 1);
+}
 export function readMetrics(dir: string, inputs?: InputTrace): MetricEvent[] {
   return readEvents(dir, inputs).flatMap((event) => {
-    const cmd = event.type === "task_start" ? "task" : event.type === "gate" ? ["check", "done", "finish"].find((key) => event.data?.[key] === 1) : ["start", "merge"].includes(event.type) ? event.type : undefined;
+    const cmd = event.type === "task_start" ? "task" : event.type === "gate" ? metricGateCommand(event) : ["start", "merge"].includes(event.type) ? event.type : undefined;
     if (!cmd || !commands.has(cmd) || event.ok === undefined) return [];
     return [{ ts: event.ts, project: event.p, task: event.t, cmd: cmd as MetricCommand, ok: event.ok, ...(event.src ? { src: event.src } : {}), ...(!event.ok ? { reason: event.msg.split(": ")[1] ?? "command" } : {}) }];
   });

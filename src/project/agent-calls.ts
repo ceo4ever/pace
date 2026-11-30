@@ -267,16 +267,19 @@ export function recordAgentCall(target: CallTarget, value: unknown, options?: { 
 }
 
 type CallAmount = { known: number | null; unknown: number };
-interface CallGroup {
-  agent: string;
-  engine: AgentName | null;
+export interface AgentCallTotals {
   attempts: number;
   durationMs: CallAmount;
   inputTokens: CallAmount;
   outputTokens: CallAmount;
   totalTokens: CallAmount;
 }
+interface CallGroup extends AgentCallTotals {
+  agent: string;
+  engine: AgentName | null;
+}
 export type AgentCallMetrics = { state: "recorded"; attempts: number; groups: CallGroup[] } | { state: "unreadable" };
+export type AgentCallLedger = { state: "recorded"; rows: AgentCall[] } | { state: "unreadable" | "missing" };
 
 function addAmount(total: CallAmount, add: number | null): void {
   if (add === null) total.unknown++;
@@ -304,29 +307,35 @@ export function readMergedAgentCalls(targets: readonly Omit<CallTarget, "task">[
   return present ? [...calls.values()] : null;
 }
 
-export function collectAgentCallMetrics(targets: readonly Omit<CallTarget, "task">[], trace?: InputTrace): AgentCallMetrics | undefined {
-  let merged: AgentCall[] | null;
-  try { merged = readMergedAgentCalls(targets, trace); }
+export function readAgentCallLedger(targets: readonly Omit<CallTarget, "task">[], trace?: InputTrace): AgentCallLedger {
+  try {
+    const rows = readMergedAgentCalls(targets, trace);
+    return rows === null ? { state: "missing" } : { state: "recorded", rows };
+  }
   catch (error) {
     if (error instanceof InputSnapshotError) throw error;
     return { state: "unreadable" };
   }
-  if (merged === null) return undefined;
-  const calls = new Map(merged.map((call) => [call.id, call]));
-  const groups = new Map<string, CallGroup>();
+}
+
+export function summarizeAgentCalls(calls: readonly AgentCall[]): AgentCallTotals {
   const empty = (): CallAmount => ({ known: null, unknown: 0 });
-  for (const call of calls.values()) {
-    const { agent, engine } = call;
-    const key = `${agent}/${engine ?? "unknown"}`;
-    const group = groups.get(key) ?? { agent, engine, attempts: 0, durationMs: empty(), inputTokens: empty(), outputTokens: empty(), totalTokens: empty() };
-    group.attempts++;
-    addAmount(group.durationMs, call.duration_ms.value);
-    addAmount(group.inputTokens, call.tokens.input.value);
-    addAmount(group.outputTokens, call.tokens.output.value);
-    addAmount(group.totalTokens, call.tokens.total.value);
-    groups.set(key, group);
+  const totals = { attempts: calls.length, durationMs: empty(), inputTokens: empty(), outputTokens: empty(), totalTokens: empty() };
+  for (const call of calls) {
+    addAmount(totals.durationMs, call.duration_ms.value);
+    addAmount(totals.inputTokens, call.tokens.input.value);
+    addAmount(totals.outputTokens, call.tokens.output.value);
+    addAmount(totals.totalTokens, call.tokens.total.value);
   }
-  return { state: "recorded", attempts: calls.size, groups: [...groups.values()] };
+  return totals;
+}
+
+export function summarizeAgentCallLedger(ledger: AgentCallLedger): AgentCallMetrics | undefined {
+  if (ledger.state !== "recorded") return ledger.state === "missing" ? undefined : { state: "unreadable" };
+  const groups = Map.groupBy(ledger.rows, (call) => `${call.agent}/${call.engine ?? "unknown"}`);
+  return { state: "recorded", attempts: ledger.rows.length, groups: [...groups.values()].map((calls) => ({
+    agent: calls[0]!.agent, engine: calls[0]!.engine, ...summarizeAgentCalls(calls),
+  })) };
 }
 
 export function formatAgentCallMetrics(metrics?: AgentCallMetrics): string {

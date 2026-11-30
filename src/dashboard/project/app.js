@@ -26,7 +26,9 @@
     ["review", "검토"],
     ["done", "완료"],
   ];
-  const periodNames = { running: "작업", review: "검토", question: "질문 대기", blocked: "게이트 실패" };
+  const periodNames = { running: "작업", question: "질문 대기", call: "호출", reviewer: "검토·검증 호출" };
+  const markerNames = { review: "검토", gate: "게이트" };
+  const resultNames = { pass: "통과", fail: "실패" };
   const gateEvents = (events) => events.filter((event) => event.type === "gate" && typeof event.ok === "boolean");
 
   function kpi(label, value, description) {
@@ -75,61 +77,129 @@
     byId("project-board").replaceChildren(...columns);
   }
 
-  function renderGantt(tasks, generated) {
+  const seconds = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 3 });
+  const clock = (ms) => Math.abs(ms) <= 8_640_000_000_000_000 ? date.format(ms) : "표시 범위 밖";
+  const duration = (ms) => {
+    const wholeMinutes = Math.floor(ms / 60_000);
+    return [wholeMinutes ? count.format(wholeMinutes) + "분" : "", seconds.format((ms % 60_000) / 1000) + "초"].filter(Boolean).join(" ");
+  };
+  const taskLabel = (task) => task ?? "태스크 없음";
+  const callStatus = (calls) => calls.state === "unreadable" ? "호출 원장을 읽을 수 없음" : "기록 없음";
+
+  function timelinePeriod(kind, start, end, label, open = false) {
+    const durationMs = Math.max(0, end - start);
+    return { kind, start, end: start + durationMs, text: label + " · " + clock(start) + " → " + (open ? "기록 중" : clock(end)) + " · " + duration(durationMs) };
+  }
+
+  function timelineMarker({ kind, at, result }) {
+    const start = Date.parse(at);
+    return { kind, start, end: start, result, text: markerNames[kind] + " " + (resultNames[result] ?? "결과 기록 없음") + " · " + clock(start) };
+  }
+
+  function timelineTrack(items, percentage) {
+    const lanes = [];
+    const chart = node("div", undefined, "pd-gantt-tracks");
+    chart.setAttribute("aria-hidden", "true");
+    for (const item of items.toSorted((left, right) => left.start - right.start)) {
+      const { start, end, kind, result, text } = item;
+      let lane = lanes.find((entry) => entry.end < start || (entry.end === start && entry.start < start && start < end));
+      if (!lane) {
+        lane = { track: node("div", undefined, "pd-gantt-track") };
+        lanes.push(lane);
+        chart.append(lane.track);
+      }
+      lane.start = start;
+      lane.end = end;
+      const itemNode = node("span");
+      itemNode.style.left = percentage(start);
+      itemNode.title = text;
+      if (Object.hasOwn(markerNames, kind)) {
+        itemNode.dataset.marker = kind;
+        if (result) itemNode.dataset.result = result;
+      } else {
+        itemNode.dataset.period = kind;
+        if (end === start) itemNode.style.left = "min(" + percentage(start) + ", calc(100% - 2px))";
+        itemNode.style.right = "calc(100% - " + percentage(end) + ")";
+      }
+      lane.track.append(itemNode);
+    }
+    const current = node("div", undefined, "pd-gantt-current");
+    current.style.left = percentage(viewedAt);
+    current.title = "현재 " + clock(viewedAt);
+    chart.append(current);
+    return chart;
+  }
+
+  function timelineRow(label, items, percentage, { empty, note, collapsible, heading = "h3" } = {}) {
+    const row = node("section", undefined, "pd-gantt-row");
+    row.append(node(heading, label, "pd-gantt-label"));
+    const content = node("div", undefined, "pd-gantt-entry");
+    if (items.length) {
+      content.append(timelineTrack(items, percentage));
+      const list = node("ul", undefined, "pd-gantt-details");
+      for (const item of items) list.append(node("li", item.text));
+      if (collapsible && items.length > 3) content.append(disclosure("호출 " + count.format(items.length) + "건 보기", list));
+      else content.append(list);
+    } else if (empty) content.append(node("p", empty, "pd-caption"));
+    if (note) content.append(node("p", note, "pd-caption"));
+    row.append(content);
+    return row;
+  }
+
+  function renderGantt(project, generated) {
     const gantt = byId("project-gantt");
-    gantt.replaceChildren();
+    const { flow, markers, calls } = project;
+    const generatedAt = Date.parse(generated);
+    const agents = calls.state === "recorded" ? calls.agents : [];
+    const reviewedTasks = new Set(agents.filter((agent) => agent.reviewer).flatMap((agent) => agent.periods.map(({ task }) => task)));
+    const reviewNote = (points, task) => points.some((marker) => marker.kind === "review") && !reviewedTasks.has(task) ? "검토 시간 기록 없음" : "";
+    const tasks = flow.map((task) => ({
+      label: task.id + " " + task.name,
+      items: [...task.periods.map((period) => timelinePeriod(period.state, Date.parse(period.start), period.end ? Date.parse(period.end) : generatedAt, periodNames[period.state], !period.end)), ...task.markers.map(timelineMarker)],
+      empty: "시간 기록 없음",
+      note: reviewNote(task.markers, task.id),
+    }));
+    if (markers.length) tasks.push({ label: "프로젝트 공통", items: markers.map(timelineMarker), note: reviewNote(markers, null) });
+    const callRows = agents.map((agent) => ({
+      label: agent.name,
+      items: agent.periods.map((period) => {
+        const kind = agent.reviewer ? "reviewer" : "call";
+        const start = Date.parse(period.start);
+        return timelinePeriod(kind, start, start + period.durationMs, taskLabel(period.task) + " · " + periodNames[kind]);
+      }),
+      note: agent.totals.durationMs.unknown ? "시간 기록 없음 " + count.format(agent.totals.durationMs.unknown) + "건" : "",
+      collapsible: true,
+      heading: "h4",
+    }));
+    let begin = Infinity, finish = -Infinity;
+    for (const { items } of [...tasks, ...callRows]) for (const item of items) {
+      begin = Math.min(begin, item.start);
+      finish = Math.max(finish, item.end);
+    }
+    const span = Math.max(finish - begin, 1);
+    const percentage = (value) => Math.min(100, Math.max(0, (value - begin) / span * 100)) + "%";
     const legend = node("div", undefined, "pd-gantt-legend");
-    for (const [kind, label] of Object.entries(periodNames)) {
-      const item = node("span", label);
+    for (const [kind, text] of Object.entries(periodNames)) {
+      const item = node("span", text);
       item.dataset.period = kind;
       legend.append(item);
     }
-    gantt.append(legend);
-    if (tasks.length === 0) {
-      gantt.append(node("p", "기록된 태스크 없음", "pd-caption"));
-      return;
+    for (const [kind, text] of Object.entries(markerNames)) {
+      const item = node("span", text + " 표식");
+      item.dataset.marker = kind;
+      legend.append(item);
     }
-    const generatedAt = Date.parse(generated);
-    const periods = tasks.flatMap((task) => task.periods);
-    const begin = periods.reduce((first, period) => Math.min(first, Date.parse(period.start)), Infinity);
-    const latest = periods.reduce((last, period) => Math.max(last, period.end ? Date.parse(period.end) : generatedAt), -Infinity);
-    const openedAt = Date.now();
-    const finish = latest;
-    const span = Math.max(finish - begin, 1);
-    const percentage = (value) => Math.min(100, Math.max(0, 100 * (value - begin) / span)) + "%";
-    for (const task of tasks) {
-      const row = node("div", undefined, "pd-gantt-row");
-      row.append(node("span", task.id + " " + task.name));
-      if (!task.periods.length) {
-        row.append(node("span", "미착수", "pd-caption"));
-        gantt.append(row);
-        continue;
-      }
-      const track = node("div", undefined, "pd-gantt-track");
-      const descriptions = [];
-      for (const period of task.periods) {
-        const bar = node("span");
-        bar.dataset.period = period.state;
-        bar.style.left = percentage(Date.parse(period.start));
-        bar.style.right = "calc(100% - " + percentage(period.end ? Date.parse(period.end) : generatedAt) + ")";
-        bar.title = periodNames[period.state] + " · " + timestamp(period.start) + " – " + (period.end ? timestamp(period.end) : "기록 중");
-        descriptions.push(bar.title);
-        track.append(bar);
-      }
-      if (Number.isFinite(begin)) {
-        const marker = node("span", undefined, "pd-gantt-current");
-        marker.style.left = percentage(openedAt);
-        marker.title = "현재 " + timestamp(new Date(openedAt).toISOString());
-        track.append(marker);
-      }
-      track.setAttribute("role", "img");
-      track.setAttribute("aria-label", descriptions.join(", "));
-      row.append(track);
-      gantt.append(row);
-    }
+    gantt.replaceChildren(legend);
     if (Number.isFinite(begin)) {
-      gantt.append(node("p", "현재 " + timestamp(new Date(openedAt).toISOString()) + " · 눈금 " + timestamp(new Date(begin).toISOString()) + "–" + timestamp(new Date(finish).toISOString()), "pd-caption"));
+      const scale = node("p", "눈금 " + clock(begin) + " → " + clock(finish), "pd-caption");
+      scale.append(node("span", " · 현재 " + clock(viewedAt), "pd-gantt-viewed"));
+      gantt.append(scale);
     }
+    if (!flow.length) gantt.append(node("p", "기록된 태스크 없음", "pd-caption"));
+    for (const { label, items, ...options } of tasks) gantt.append(timelineRow(label, items, percentage, options));
+    gantt.append(node("h3", "에이전트 간트", "pd-gantt-agents"));
+    if (!callRows.length) gantt.append(node("p", callStatus(calls), "pd-caption"));
+    for (const { label, items, ...options } of callRows) gantt.append(timelineRow(label, items, percentage, options));
   }
 
   function panel(label, rows, empty = "기록 없음") {
@@ -141,21 +211,163 @@
     return card;
   }
 
+  function disclosure(label, content) {
+    const details = node("details");
+    details.append(node("summary", label), content);
+    return details;
+  }
+
+  function dataTable(label, headers, { rowHeaders = false } = {}) {
+    const table = node("table", undefined, rowHeaders ? "pd-table pd-row-headers" : "pd-table");
+    const headings = table.createTHead().insertRow();
+    for (const text of headers) {
+      const cell = node("th", text);
+      cell.scope = "col";
+      headings.append(cell);
+    }
+    const body = table.createTBody();
+    const wrapper = node("div", undefined, "pd-table-wrap");
+    wrapper.tabIndex = 0;
+    wrapper.setAttribute("role", "region");
+    wrapper.setAttribute("aria-label", label);
+    wrapper.append(table);
+    return {
+      table, wrapper,
+      show(rows, empty = "기록 없음") {
+        body.replaceChildren();
+        if (!rows.length) {
+          const cell = body.insertRow().insertCell();
+          cell.colSpan = headers.length;
+          cell.textContent = empty;
+        }
+        for (const [first, ...values] of rows) {
+          const row = body.insertRow();
+          const cell = node(rowHeaders ? "th" : "td");
+          cell.append(first);
+          if (rowHeaders) cell.scope = "row";
+          row.append(cell);
+          for (const value of values) row.insertCell().append(value);
+        }
+      },
+    };
+  }
+
+  function reviewPanel(project) {
+    const { id, flow, metrics } = project;
+    const gates = new Map(metrics.gates.map((entry) => [entry.task ?? id, entry]));
+    const reviews = new Map(metrics.reviews.map((entry) => [entry.task, entry]));
+    const ids = new Set([id, ...flow.map((task) => task.id), ...gates.keys(), ...reviews.keys()]);
+    const rows = [...ids].flatMap((key) => {
+      const gate = gates.get(key);
+      const review = reviews.get(key);
+      if (!gate && !review) return [];
+      return [[key === id ? "프로젝트 공통" : key, gate ? count.format(gate.passed) + " / " + count.format(gate.total) : "—",
+        ...["blocking", "shouldFix", "testerFailures"].map((grade) => review ? count.format(review[grade]) : "—")]];
+    });
+    const card = node("article", undefined, "pd-panel pd-wide");
+    const { wrapper, show } = dataTable("게이트·리뷰 내역", ["태스크", "게이트 통과 / 전체", "blocking", "should_fix", "테스터 실패"], { rowHeaders: true });
+    show(rows);
+    card.append(node("h3", "게이트·리뷰"), wrapper);
+    return card;
+  }
+
+  function amountText({ known, unknown }, unit) {
+    const measured = known === null ? "" : count.format(known) + unit;
+    const unmeasured = unknown ? "미확인 " + count.format(unknown) + "건" : "";
+    return [measured, unmeasured].filter(Boolean).join(" · ");
+  }
+
+  function callCell(totals) {
+    if (!totals) return "—";
+    const cell = node("div", undefined, "pd-call-cell");
+    cell.append(node("strong", count.format(totals.attempts) + "회"),
+      node("span", "시간 " + amountText(totals.durationMs, "ms")),
+      node("span", "총 토큰 " + amountText(totals.totalTokens, "")));
+    return cell;
+  }
+
+  function callsPanel(project, generated) {
+    const card = node("article", undefined, "pd-panel pd-wide");
+    card.append(node("h3", "에이전트 × 태스크"));
+    if (project.calls.state !== "recorded" || !project.calls.agents.length) {
+      card.append(node("p", callStatus(project.calls), "pd-caption"));
+      return card;
+    }
+    const agents = project.calls.agents;
+    const tasks = [...new Set([...project.flow.map((task) => task.id), ...agents.flatMap((agent) => agent.tasks.map(({ task }) => task))])].filter(Boolean).sort();
+    tasks.push(null);
+    const { table, wrapper, show } = dataTable("에이전트별 태스크 호출 집계", ["에이전트", ...tasks.map(taskLabel), "합계"], { rowHeaders: true });
+    const caption = table.createCaption();
+    const time = node("time", "호출 토큰 자료 기준 " + timestamp(generated));
+    time.dateTime = generated;
+    const unmeasuredTokens = agents.reduce((sum, agent) => sum + agent.totals.totalTokens.unknown, 0);
+    caption.append("호출 시간은 각 호출에 기록된 소요 시간의 합입니다. ", time);
+    if (unmeasuredTokens) time.after(node("span", "총 토큰 미확인 " + count.format(unmeasuredTokens) + "건"));
+    show(agents.map((agent) => {
+      const byTask = new Map(agent.tasks.map(({ task, totals }) => [task, totals]));
+      return [agent.name, ...tasks.map((task) => callCell(byTask.get(task))), callCell(agent.totals)];
+    }));
+    card.append(wrapper);
+    return card;
+  }
+
+  function activityRows(events) {
+    return events.toReversed().flatMap((event) => {
+      const base = { at: event.ts, task: event.t ?? "프로젝트 공통", actor: event.role?.name ?? event.by };
+      if (event.type === "note") return [{ ...base, kind: "메모", text: event.msg }];
+      if (event.type !== "gate") return [];
+      const categories = Object.entries(event.data ?? {}).filter(([key, value]) => key.startsWith("notice_") && value > 0);
+      const rows = categories.map(([key, value]) => ({ ...base, kind: "알림 · " + key.slice("notice_".length), text: count.format(value) + "건" }));
+      const uncategorized = (event.data?.notices ?? 0) - categories.reduce((sum, [, value]) => sum + value, 0);
+      if (uncategorized > 0) rows.push({ ...base, kind: "알림 · 분류 기록 없음", text: count.format(uncategorized) + "건" });
+      return rows;
+    });
+  }
+
+  function activityFilter(label, values) {
+    const select = node("select");
+    const field = node("label", label);
+    field.append(select);
+    const all = node("option", "전체");
+    all.value = "";
+    select.append(all);
+    for (const value of [...new Set(values)].sort()) select.append(node("option", value));
+    return { field, select };
+  }
+
+  function activityPanel(events) {
+    const rows = activityRows(events);
+    const card = node("article", undefined, "pd-panel pd-wide");
+    const filters = node("div", undefined, "pd-activity-filters");
+    const task = activityFilter("태스크", rows.map((row) => row.task));
+    const kind = activityFilter("종류", rows.map((row) => row.kind));
+    filters.append(task.field, kind.field);
+    const { wrapper, show } = dataTable("에이전트 메모와 알림 내역", ["시각", "태스크", "누가", "종류", "내용"]);
+    const update = () => {
+      const matching = rows.filter((row) => (!task.select.value || row.task === task.select.value) && (!kind.select.value || row.kind === kind.select.value));
+      show(matching.map(({ at, task, actor, kind, text }) => {
+        const body = node("p", text, "pd-activity-text");
+        const symbols = Array.from(text);
+        const time = node("time", timestamp(at));
+        time.dateTime = at;
+        return [time, task, actor, kind, symbols.length > 100 ? disclosure(symbols.slice(0, 80).join("") + "…", body) : body];
+      }), rows.length ? "선택한 조건에 맞는 기록 없음" : "기록 없음");
+    };
+    task.select.addEventListener("change", update);
+    kind.select.addEventListener("change", update);
+    update();
+    card.append(node("h3", "에이전트 메모·알림"), filters, wrapper);
+    return card;
+  }
+
   function renderTokens(tokens) {
     const lines = [];
     if (tokens) {
-      const seen = new Set();
       for (const role of tokens.roles) {
         for (const item of role.outputTokens) {
           if (item.output === null) continue;
           lines.push(role.name + " · " + item.tool + " " + count.format(item.output));
-          seen.add(role.name + "/" + item.tool);
         }
-      }
-      if (tokens.agentCalls?.state === "recorded") for (const group of tokens.agentCalls.groups) {
-        const tool = ({ claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI" })[group.engine] ?? group.engine;
-        if (group.outputTokens.known === null || seen.has(group.agent + "/" + tool)) continue;
-        lines.push(group.agent + " · " + (tool ?? "도구 미확인") + " " + count.format(group.outputTokens.known));
       }
       for (const [name, rows] of [["작업자", tokens.tokens], ["코디네이터", tokens.coordinatorTokens]]) {
         for (const token of rows) if (token.status === "recorded") {
@@ -173,33 +385,15 @@
     return card;
   }
 
-  function renderAnalysis(project) {
-    const { metrics, flow, events } = project;
-    const time = metrics.project;
+  function renderAnalysis(project, generated) {
+    const time = project.metrics.project;
     const components = panel("시간 구성", [
       "작업 경과 " + minutes(time.workMs),
       "질문 대기 " + minutes(time.questionWaitMs),
       "미응답 추가 가능 대기 " + minutes(time.pendingQuestionWaitMs),
       "병합 승인 대기 " + minutes(time.mergeWaitMs),
     ]);
-    const gates = gateEvents(events);
-    const reviewRows = [project.id, ...flow.map(({ id }) => id)].flatMap((id) => {
-      const checks = gates.filter((event) => (event.t ?? project.id) === id);
-      const review = metrics.reviews.find((entry) => entry.task === id);
-      if (!checks.length && !review) return [];
-      const checksText = checks.length ? checks.filter((event) => event.ok).length + "/" + checks.length + " 통과" : "";
-      const findings = review ? "blocking " + review.blocking + " · should_fix " + review.shouldFix + " · 테스터 실패 " + review.testerFailures : "";
-      return [id + " " + [checksText, findings].filter(Boolean).join(" · ")];
-    });
-    const notes = events.filter((event) => event.type === "note" || event.data?.notices)
-      .toReversed().map((event) => [
-        timestamp(event.ts), event.t,
-        event.type === "note" ? event.by + " 메모" : "알림 " + event.data.notices + "건",
-        event.msg,
-      ].filter(Boolean).join(" · "));
-    const activity = panel("에이전트 메모·알림", notes);
-    activity.classList.add("pd-notes");
-    byId("project-analysis").replaceChildren(components, panel("게이트·리뷰", reviewRows), renderTokens(project.tokens), activity);
+    byId("project-analysis").replaceChildren(callsPanel(project, generated), components, renderTokens(project.tokens), reviewPanel(project), activityPanel(project.events));
   }
 
   function renderSuggestions(suggestions) {
@@ -242,8 +436,8 @@
   function renderProject(project, generated) {
     renderKpis(project);
     renderBoard(project);
-    renderGantt(project.flow, generated);
-    renderAnalysis(project);
+    renderGantt(project, generated);
+    renderAnalysis(project, generated);
     renderSuggestions(project.suggestions);
   }
 
