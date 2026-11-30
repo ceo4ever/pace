@@ -23,6 +23,7 @@
 - [호스트 기능 표와 팀 구성원 호출 우선순위](../../backlogs/memory/호스트-기능-표와-팀-구성원-호출-우선순위.md) — tools.md 호스트 기능 우선 표·goal-review 2단계 호스트 검토와 팀 구성원 PACE 호출 안내의 우선순위를 정리한다
 - [검사 선언 없는 저장소의 무검사 병합](../../backlogs/memory/검사-선언-없는-저장소의-무검사-병합.md) — docs/README.md에 검사 선언이 없으면 finish가 알림만 남기고 후보 검사 표시를 기록해 merge가 받는다 — 선언 없음이면 첫 마감을 막을지 정한다
 - [리드 토큰에서 ACP·실패 호출 미차감](../../backlogs/memory/리드-토큰에서-acp-실패-호출-미차감.md) — 리드 몫에서 빼는 Claude 호출이 성공한 -p 세션 기록뿐이라 ACP·실패 호출 토큰이 리드에 남는다 — 지표 정확도만 영향
+- [메모리 slug 장치명 예약](../../backlogs/memory/메모리-slug-장치명-예약.md) — Windows 장치 이름 slug(con·nul·aux·com1 등)가 메모리 파일로 만들어지고 git add가 실패한다 — 예약어로 막는다
 - [메모리 slug 재사용 시 옛 출력이 다른 항목을 닫음](../../backlogs/memory/메모리-slug-재사용-시-옛-출력이-다른-항목을-닫음.md) — 백로그 항목이 닫힌 뒤 같은 이름의 프로젝트 항목이 생기면 이전 목록의 slug로 done이 새 항목을 닫는다 — 저장 위치 접두어를 항상 출력·요구할지 검토
 - [무시된 메모리 저장소에서 이슈·아이디어 사용 불가](../../backlogs/memory/무시된-메모리-저장소에서-이슈-아이디어-사용-불가.md) — .pace/memory를 git-ignore하는 저장소는 이전이 거부되고 이슈·아이디어 add·show·done이 막힌다 — 거부 문구에 backlogs/memory 무시 규칙 추가 안내를 넣는다
 - [병합 문 비밀 검사가 중간 커밋을 안 봄](../../backlogs/memory/병합-문-비밀-검사가-중간-커밋을-안-봄.md) — secret-scan은 현재 트리만 읽어, 중간 커밋에 넣었다 지운 비밀이 병합으로 main 이력에 들어간다 — main..대상에서 새로 도달하는 블롭에 같은 판정을 적용할지 검토
@@ -70,7 +71,7 @@
 - [기존 메모리 가드 점검 명령](../../backlogs/memory/기존-메모리-가드-점검-명령.md) — 저장된 메모리 중 쓰기 원칙 위반 항목을 목록으로 보여 주는 점검 명령 검토(pace memory lint)
 - [브레인 페이지 파일 경로 검증](../../backlogs/memory/브레인-페이지-파일-경로-검증.md) — brain addPage의 file 입력을 slugify 결과로 제한한다
 - [비밀 판정 규칙 보강](../../backlogs/memory/비밀-판정-규칙-보강.md) — hasSecret이 대문자 값·한글 키워드·구분자 없는 비밀번호를 놓친다 — 규칙 보강 검토
-- [설치 스킬 경로 경계 강화](../../backlogs/memory/설치-스킬-경로-경계-강화.md) — 스킬 복사 시 심볼릭 링크와 대상 경로 경계를 검증한다
+- [설치 스킬 경로 경계 강화](../../backlogs/memory/설치-스킬-경로-경계-강화.md) — 스킬 복사 시 심볼릭 링크와 대상 경로 경계를 검증하고, Windows 스킬 교체 EPERM에 재시도·이름 바꾼 뒤 지우기를 넣는다
 - [에이전트 호출 공용 SDK](../../backlogs/memory/에이전트-호출-공용-sdk.md) — pace agent 핵심을 SDK로 제공하고 각 앱 저장소가 복사해 쓰게 한다 — owner 재요청 시 착수
 - [commands 태스크 경로 내용 합치기](../../backlogs/memory/commands-태스크-경로-내용-합치기.md) — S3가 매번 읽는 commands.md의 check·done·log를 태스크 경로 문서로 합칠지 검토
 - [브레인 대규모 lint와 긴 이력 실측](../../backlogs/memory/브레인-대규모-lint와-긴-이력-실측.md) — 수천 페이지 lint와 긴 Git 이력 쓰기의 상한을 실측하고 필요하면 최적화한다
