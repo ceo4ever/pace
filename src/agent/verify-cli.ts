@@ -4,13 +4,14 @@ import { parseArgs } from "node:util";
 import { proofScopeIssues, reviewerLineIssues, reviewHash } from "../project/pre-review.ts";
 import { matchesPermissionBasis, parseGrantedPermission, samePermission } from "../project/review-permission.ts";
 import type { AgentCall } from "../project/agent-calls.ts";
+import { utf8 } from "../project/handoff-files.ts";
 import { AgentError, errorPayload, type Executor } from "./contract.ts";
 import { automaticCallTarget, callCancellation, observedAgentCall, resolveCallAgent, tryRecordCall } from "./call-context.ts";
 import {
   acquireLock, appendLedger, LedgerError, nextRecordName, orphanRecords, parseVerdict, readLedger, recordReviewCall, reviewHistory,
   lineDiff, reviewUsage, targetName, textHash, validCrossUnavailable, validDiagnosisLink, validFollowup, voidedRecords, type LedgerEntry, type ReviewEntry,
 } from "./review-log.ts";
-import { checkOut, realTarget } from "./review-files.ts";
+import { checkOut, readReviewRecord, realTarget } from "./review-files.ts";
 import { recordedStage, reviewScope, type ReviewScope } from "./review-scope.ts";
 import { crossVerify, type Rereview, type VerifyKind } from "./verify.ts";
 import { assessStructuredReview, effectiveBlocking, evidenceGaps, hasStructuredReviewFence, isStructuredStage, type StructuredAssessment } from "./structured-review.ts";
@@ -51,11 +52,11 @@ function clearPending(recordFile: string): void {
 export function evidenceRereviewBase(ledgerTarget: string, name: string, criteria: readonly string[], entries: readonly LedgerEntry[]): ReviewEntry | undefined {
   const voided = voidedRecords(entries);
   const row = entries.findLast((entry): entry is ReviewEntry => entry.type === "review" && entry.target === name &&
-    entry.verdict === "unknown" && !entry.stale && !voided.has(`${entry.target}\0${entry.record}`) &&
+    entry.verdict === "unknown" && !entry.stale && !entry.followup && !voided.has(`${entry.target}\0${entry.record}`) &&
     entry.required_criteria !== undefined && entry.structured_stage !== undefined);
   if (!row?.structured_stage || !matchingCriteria(criteria, row.required_criteria)) return undefined;
   try {
-    const record = JSON.parse(readFileSync(join(dirname(ledgerTarget), row.record), "utf8"));
+    const record = JSON.parse(readReviewRecord(ledgerTarget, row.record));
     const text = record.result?.text;
     if (typeof text !== "string" || textHash(text) !== row.result_hash) return undefined;
     const assessment = assessStructuredReview(row.structured_stage, text, row.required_criteria,
@@ -75,7 +76,7 @@ export function loadRereview(ledgerTarget: string, base: ReviewEntry, current: s
   if (!existsSync(file)) throw new AgentError("invalid_request", `재검토 기준점의 기록 파일이 없다: ${file}`);
   let record: { result?: { text?: unknown }; review?: { hash?: unknown; snapshot?: unknown; structured_stage?: unknown;
     required_criteria?: unknown; permission_basis?: unknown; permission?: unknown } };
-  try { record = JSON.parse(readFileSync(file, "utf8")); } catch { throw new AgentError("invalid_request", `재검토 기준점의 기록 파일을 읽을 수 없다: ${file}`); }
+  try { record = JSON.parse(readReviewRecord(ledgerTarget, base.record)); } catch { throw new AgentError("invalid_request", `재검토 기준점의 기록 파일을 읽을 수 없다: ${file}`); }
   const snapshot = record.review?.snapshot;
   const text = record.result?.text;
   if (typeof snapshot !== "string" || typeof text !== "string" || reviewHash(snapshot) !== base.hash || textHash(text) !== base.result_hash) {
@@ -130,7 +131,7 @@ function recoverOrphans(target: string, name: string, kindFor: (owner: string) =
   for (const rel of orphanRecords(target, ledger)) {
     const file = join(dirname(target), rel);
     let rec: { pending?: unknown; verifier?: unknown; cross?: unknown; cross_unavailable?: unknown; source?: unknown; result?: { text?: unknown; provider?: { value?: unknown }; duration_ms?: unknown; usage?: unknown }; review?: { target?: unknown; hash?: unknown; verdict?: unknown; kind?: unknown; call_id?: unknown; rereview_of?: unknown; snapshot?: unknown; followup?: unknown; confirmation_issue?: unknown; structured_stage?: unknown; after_diagnosis?: unknown; required_criteria?: unknown; permission_basis?: unknown; permission?: unknown; stale?: unknown } };
-    try { rec = JSON.parse(readFileSync(file, "utf8")); } catch { throw new LedgerError(`원장에 없는 검토 기록을 읽을 수 없다: ${file} — 확인해 고치거나 지운 뒤 다시 실행한다`); }
+    try { rec = JSON.parse(readReviewRecord(target, rel)); } catch { throw new LedgerError(`원장에 없는 검토 기록을 읽을 수 없다: ${file} — 확인해 고치거나 지운 뒤 다시 실행한다`); }
     // 기록은 그 기록의 대상에 귀속한다 — 같은 폴더의 다른 대상(예: TASK.md와 구현 diff) 기록을 지금 대상의 fail로 가져가지 않는다
     const owner = typeof rec.review?.target === "string" && rec.review.target !== "" ? rec.review.target : name;
     const hash = typeof rec.review?.hash === "string" ? rec.review.hash : "";
@@ -203,7 +204,7 @@ function recoverScopeOrphans(scope: ReviewScope, now: () => Date): string[] {
   });
 }
 
-/** Keep the most recent definitive review for the stage across its ledgers. */
+/** 후속 판정은 범위가 달랐으므로 일반 재검토 기준에는 쓰지 않는다. */
 function scopedReviewBase(scope: ReviewScope, entries: readonly LedgerEntry[]) {
   let base: { ledgerTarget: string; entry: ReviewEntry } | undefined;
   for (const ledgerTarget of scope.ledgerTargets) {
@@ -211,7 +212,7 @@ function scopedReviewBase(scope: ReviewScope, entries: readonly LedgerEntry[]) {
     const voided = voidedRecords(rows);
     for (const entry of rows) {
       if (entry.type !== "review" || entry.interrupted || entry.verdict === "unknown" ||
-          entry.followup?.type === "confirmation" || voided.has(`${entry.target}\0${entry.record}`) ||
+          entry.followup || voided.has(`${entry.target}\0${entry.record}`) ||
           recordedStage(scope, ledgerTarget, entry) !== scope.stage) continue;
       if (!base || base.entry.at <= entry.at) base = { ledgerTarget, entry };
     }
@@ -248,7 +249,10 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
     const name = scope?.name ?? targetName(target);
 
     release = acquireLock(scope?.lockTarget ?? target);
-    const artifact = readFileSync(target, "utf8");
+    const content = readFileSync(target);
+    let artifact: string;
+    try { artifact = scope?.stage === "pre" ? utf8(content) : content.toString("utf8"); }
+    catch { throw new AgentError("invalid_request", "검토 대상이 NUL 없는 UTF-8 텍스트로 확인되지 않는다"); }
     const hash = reviewHash(artifact);
     // 구현 후 검토의 입력은 diff다. 형식 오류가 있으면 원장에 쓰지 않는다.
     if (scope?.stage === "post") {
@@ -265,9 +269,10 @@ export async function verifyCommand(args: string[], deps: VerifyCliDeps): Promis
     const recovered = scope ? recoverScopeOrphans(scope, now) : recoverOrphans(ledgerTarget, name, () => kind, now);
     const entries = readLedger(ledgerTarget);
     const history = reviewHistory(entries, name);
-    const evidenceBase = criterionIds && evidenceRereviewBase(ledgerTarget, name, criterionIds, entries);
+    const definitive = scope && scopedReviewBase(scope, entries);
+    const evidenceBase = scope && !definitive && criterionIds && evidenceRereviewBase(ledgerTarget, name, criterionIds, entries);
     const base = scope
-      ? scopedReviewBase(scope, entries) ?? (evidenceBase ? { ledgerTarget, entry: evidenceBase } : undefined)
+      ? definitive ?? (evidenceBase ? { ledgerTarget, entry: evidenceBase } : undefined)
       : history.base ? { ledgerTarget, entry: history.base } : undefined;
     const rereview = base && loadRereview(base.ledgerTarget, base.entry, artifact, kind, scope);
     const notices = base && base.ledgerTarget === ledgerTarget && base.entry.target === name &&

@@ -1,5 +1,7 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, join, resolve, sep } from "node:path";
+import { LEDGER_LIMIT, regularBytes, utf8 } from "../project/handoff-files.ts";
+import { safeTeamPath } from "../team/store.ts";
 import { AgentError } from "./contract.ts";
 import { ledgerPath, lockPath, RECORDS_DIR, RECOVERY_LOCK_FILE } from "./review-log.ts";
 import type { ReviewScope } from "./review-scope.ts";
@@ -7,6 +9,10 @@ import type { ReviewScope } from "./review-scope.ts";
 /** 링크 별칭으로 열어도 같은 대상에는 같은 원장을 쓴다 */
 export function realTarget(path: string): string {
   try { return realpathSync.native(path); } catch { throw new AgentError("invalid_request", `대상이 없다: ${path}`); }
+}
+
+export function readReviewRecord(ledgerTarget: string, record: string): string {
+  return utf8(regularBytes(safeTeamPath(dirname(ledgerTarget), record), LEDGER_LIMIT));
 }
 
 export function checkOut(out: string, target: string, ledgers: readonly string[], scope?: ReviewScope): void {

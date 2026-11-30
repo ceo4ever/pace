@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeResult, type Executor } from "../src/agent/contract.ts";
 import { readLedger } from "../src/agent/review-log.ts";
@@ -77,6 +77,50 @@ test("verify의 --out으로 옛 검토 기록을 덮어쓸 수 없다", async ()
     assert.equal(readFileSync(path, "utf8"), "archived record\n");
   }
   assert.deepEqual(readLedger(h.target), []);
+});
+
+test("사전 verify는 NUL이나 손상된 UTF-8을 실행과 기록 전에 거부한다", async () => {
+  for (const bytes of [[0], [0xc3, 0x28]]) {
+    const h = fixture();
+    writeFileSync(h.target, Buffer.concat([Buffer.from(initial), Buffer.from(bytes)]));
+    const result = await h.verify(raw());
+    assert.equal(result.status, 2);
+    assert.match(result.body.error.message, /UTF-8/);
+    assert.equal(result.executed, 0);
+    assert.deepEqual(readLedger(h.target), []);
+    assert.equal(existsSync(h.records), false);
+  }
+});
+
+test("옛 상위 한정 확인은 일반 재검토의 기준으로 쓰지 않는다", async () => {
+  const h = fixture();
+  assert.equal((await h.verify(raw())).status, 0);
+  assert.equal((await h.verify(raw())).status, 0);
+  const rows = readLedger(h.target);
+  const last = rows.findLast((row) => row.type === "review");
+  assert.equal(last?.type, "review");
+  if (last?.type !== "review") throw new Error("두 번째 리뷰 행이 없다");
+  last.followup = { type: "upper", id: "fixture-upper" };
+  writeFileSync(join(h.directory, "REVIEW-LOG.jsonl"), rows.map((row) => JSON.stringify(row)).join("\n") + "\n");
+  const result = await h.verify(raw());
+  assert.equal(result.status, 0);
+  assert.equal(result.body.review.rereview_of, "review-records/R1.json");
+});
+
+test("재검토는 링크가 된 이전 판정 기록을 읽거나 덮어쓰지 않는다", { skip: process.platform === "win32" }, async () => {
+  const h = fixture();
+  assert.equal((await h.verify(raw())).status, 0);
+  const before = readLedger(h.target);
+  const record = join(h.records, "R1.json");
+  const original = join(h.root, "archived-review.json");
+  renameSync(record, original);
+  const archived = readFileSync(original);
+  symlinkSync(original, record);
+  const result = await h.verify(raw());
+  assert.equal(result.status, 2);
+  assert.equal(result.executed, 0);
+  assert.deepEqual(readLedger(h.target), before);
+  assert.deepEqual(readFileSync(original), archived);
 });
 
 const reviewerLine = "- 구현 후 reviewer: 필요 — 시험 고정본\n";
