@@ -25,7 +25,8 @@
 
 - P024 제품 변경의 삭제 줄은 main 3776562 대비 src 4,012, 테스트 4,889, 문서·스킬·양식·팀 원본 341이다. 호스트 역할 생성물에서 삭제한 줄은 35다. 제거한 장치 옆에서 쓰이는 함수는 판정 원장의 안전한 판독, TASK v2 형식, 호출 원장과 경로 판독, 게이트 알림 집계, 마감 영수증이다.
 - P018~P022의 검토 수치와 개선 후보를 보존했다. 앞선 프로젝트의 생성 파일을 격리 사본에서 다시 만들었을 때 비교표 blocking이 P001 42→53, P004 10→6, P005 4→5, P006 20→25, P017 68→56으로 달라졌다. P017 T02는 blocking 25→18, tester 실패 3→1이다. 커밋된 옛 로그와 METRICS는 다시 쓰지 않았다.
-- 전체 테스트 시간은 기준선과 같은 `node scripts/test.ts`의 JUnit 보고로 마감 실행에서 측정한다. 측정값은 마감 결과와 함께 허브에 보낸다.
+- 재마감 전 전체 테스트를 [기준선](../../backlogs/BL261130_01_테스트를_원칙에_맞추는_정비/evidence/test-time-baseline-2026-11-30.md)과 같은 방식으로 잰 결과 벽시계 323.35초(기준 612초), 최상위 시험 시간 합 1,350.76초(기준 1,980초)였다. 파일 111개, 최상위 시험 1,358개이며 전체 1,365개 중 1,347개 통과, 실패 0개, 건너뜀 18개였다. `team-metrics.test.ts`는 521.8초에서 158.39초로 줄었다. 임시 PACE_HOME에서 `PACE_SKIP_BROWSER_E2E=1 node scripts/test.ts --test-reporter=junit --test-reporter-destination=<파일>`로 `2d4a0cf`를 측정했다. 이후 main의 추가 변경 `d76be9e`는 프로젝트 진행 상황 메모만 바꿨다.
+- 첫 측정은 304.50초에 `test/temp-lifecycle.test.ts`의 `active registered child is protected on explicit exit`에서 실패했다. 완료 표지에서 `true` 대신 빈 문자열을 읽었다. 해당 시험은 같은 환경에서 `node --test --test-name-pattern` 단독 실행과 위의 두 번째 전체 측정을 통과했다.
 
 ## 남은 한계
 
