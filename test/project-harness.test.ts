@@ -1344,6 +1344,48 @@ test("비밀 노출 탐지: 코드 파일의 코드 표현식은 넘기고 리�
   assert.deepEqual(findSecrets(dir).sort(), ["leak.mjs", "note.md"]);
 });
 
+test("비밀 노출 탐지: diff와 검토 기록에서 코드 헝크의 원본 줄만 표현식으로 본다", () => {
+  const dir = tempDir("pace-secret-diff-");
+  const expr = "const password = randomBytes(24).toString('hex');";
+  const kv = "password";
+  const value = "example" + "12345literal";
+  const literal = `const ${kv} = "${value}";`;
+  const diff = (path: string, line = expr) =>
+    `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-empty\n+${line}\n`;
+  const benign = diff("src/example.ts");
+  const record = (snapshot: string, text: string = "") =>
+    JSON.stringify({ review: { snapshot }, result: { text } });
+  write(join(dir, "ok.diff"), benign);
+  write(join(dir, "ok.patch"), benign.replaceAll("\n", "\r\n"));
+  write(join(dir, "review-records", "R1.json"), record(benign));
+  write(join(dir, "H-snapshot.json"), record("", "Patch\n```diff\n" + benign + "```"));
+  assert.deepEqual(findSecrets(dir), []);
+
+  const blocked = {
+    "literal.diff": diff("src/example.ts", literal),
+    "compact.diff": diff("src/example.ts", expr.replace(" = ", "=")),
+    "markdown.diff": diff("guide.md"),
+    "config.diff": diff("settings.yaml"),
+    "mixed.diff": benign + diff("settings.yaml"),
+    "outside.diff": benign + "+" + expr + "\n",
+    "truncated.diff": benign.replace("@@ -1 +1 @@", "@@ -1 +1,2 @@"),
+    "old-config.diff": benign.replace("--- a/src/example.ts", "--- a/settings.yaml").replace("-empty", "-" + expr),
+    "token-shapes.diff": diff("src/example.ts", expr + " // " + "AK" + "IA" + "A1".repeat(8)),
+    "bearer.diff": diff("src/example.ts", "Authorization: " + "Bearer " + "abc1".repeat(6)),
+    "jwt.diff": diff("src/example.ts", "ey" + "J" + "abc".repeat(4) + "." + "def".repeat(4) + "." + "ghi".repeat(3)),
+    "pem.diff": diff("src/example.ts", "-----BEGIN " + "PRIVATE KEY" + "-----"),
+    "normal.json": record(benign),
+    "review-records/R2.json": record(diff("src/example.ts", literal)),
+    "review-records/R3.json": JSON.stringify({ review: { snapshot: benign }, warnings: { token: value } }),
+    "review-records/R4.json": JSON.stringify({ extra: { review: { snapshot: benign } } }),
+    "review-records/R5.json": `{"review":{"snapshot":${JSON.stringify(diff("src/example.ts", literal))},"snapshot":${JSON.stringify(benign)}}}`,
+    "review-records/R6.json": record(benign).slice(0, -1),
+    "review-records/R7.json": record(benign, `token: ${value}`),
+  };
+  for (const [path, text] of Object.entries(blocked)) write(join(dir, path), text);
+  assert.deepEqual(findSecrets(dir).map((file) => file.replaceAll("\\", "/")).sort(), Object.keys(blocked).sort());
+});
+
 /** 호출 인자를 기록하는 가짜 orca. mode=fail이면 worker-start가 실패한다. */
 function fakeOrca(mode: "ok" | "fail" | "runId" = "ok"): { bin: string; log: string; preload: string } {
   const dir = tempDir("pace-fake-orca-");
