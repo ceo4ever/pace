@@ -8,7 +8,7 @@ import { inputHash, InputSnapshot, InputSnapshotError } from "../core/input-snap
 import { packageRoot } from "../core/paths.ts";
 import type { TeamMember } from "../team/model.ts";
 import { loadTeamMember, safeTeamPath } from "../team/store.ts";
-import { summarizeAgentCalls, type AgentCall, type AgentCallLedger, type AgentCallSource, type AgentCallTotals } from "./agent-calls.ts";
+import { summarizeAgentCalls, type AgentCallLedger, type AgentCallTotals } from "./agent-calls.ts";
 import { collectDashboardSuggestions, dashboardOpenRequests, type DashboardSuggestion } from "./dashboard-suggestions.ts";
 import { readEvents, type ProjectEvent } from "./event-log.ts";
 import { findProject, openRepo, readState, statsRepo, tableRows, type Repo } from "./harness.ts";
@@ -120,14 +120,14 @@ function taskFlow(contract: string, events: ProjectEvent[], pendingTasks: Set<st
   return [...tasks.values()];
 }
 
-function dashboardCalls(ledger: AgentCallLedger, isReviewer: (row: AgentCall, sources: AgentCallSource[]) => boolean): DashboardCalls {
+function dashboardCalls(ledger: AgentCallLedger, isReviewer: (name: string, roots: readonly string[]) => boolean): DashboardCalls {
   if (ledger.state !== "recorded") return { state: ledger.state };
   const agents = [...Map.groupBy(ledger.rows, (call) => call.agent)].sort(([left], [right]) => left.localeCompare(right, "en"));
   return { state: "recorded", agents: agents.map(([name, rows]) => ({
     name, totals: summarizeAgentCalls(rows),
     tasks: [...Map.groupBy(rows, (row) => row.task)].map(([task, calls]) => ({ task, totals: summarizeAgentCalls(calls) })),
     periods: rows.toSorted((left, right) => left.at.localeCompare(right.at) || left.id.localeCompare(right.id)).flatMap((row) =>
-      row.duration_ms.value === null ? [] : [{ task: row.task, start: row.at, durationMs: row.duration_ms.value, reviewer: isReviewer(row, ledger.sources.get(row.id)!) }]),
+      row.duration_ms.value === null ? [] : [{ task: row.task, start: row.at, durationMs: row.duration_ms.value, reviewer: isReviewer(name, ledger.sources.get(row.id)!) }]),
   })) };
 }
 
@@ -145,29 +145,22 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
     return entry.isDirectory() && id ? [id] : [];
   }).sort();
   const inputs = new InputSnapshot();
-  const members = new Map<string, Pick<TeamMember, "role" | "hash"> | undefined>();
-  const memberFor = (root: string, name: string) => {
+  const roles = new Map<string, TeamMember["role"] | undefined>();
+  const roleFor = (root: string, name: string) => {
     const key = `${root}\0${name}`;
-    if (!members.has(key)) {
+    if (!roles.has(key)) {
       try {
-        const { role, hash } = loadTeamMember(root, name, inputs);
-        members.set(key, { role, hash });
+        roles.set(key, loadTeamMember(root, name, inputs).role);
       } catch (error) {
         if (error instanceof InputSnapshotError) throw error;
-        members.set(key, undefined);
+        roles.set(key, undefined);
       }
     }
-    return members.get(key);
+    return roles.get(key);
   };
-  const isReviewer = (row: AgentCall, sources: AgentCallSource[]) => {
-    const definitions = sources.flatMap(({ root, definition }) => {
-      const member = memberFor(root, row.agent);
-      return member ? [{ ...member, definition }] : [];
-    });
-    const matching = definitions.find(({ hash }) => hash === row.definition);
-    if (matching) return matching.role === "reviewer";
-    const recorded = definitions.filter(({ definition }) => definition === row.definition);
-    return recorded.length > 0 && recorded.every(({ role }) => role === "reviewer");
+  const isReviewer = (name: string, roots: readonly string[]) => {
+    const knownRoles = roots.map((root) => roleFor(root, name)).filter((role) => role !== undefined);
+    return knownRoles.length > 0 && knownRoles.every((role) => role === "reviewer");
   };
   const projects = projectIds.map((id) => {
     const ref = findProject(main, id);
@@ -179,8 +172,8 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
     const contract = bytes.toString("utf8");
     const state = readState(contract);
     const logPath = safeTeamPath(source.root, `${directory}/log.jsonl`);
-    const log = lstatSync(logPath, { throwIfNoEntry: false }) ? pathToFileURL(logPath).href : null;
     const events = readEvents(join(source.root, directory), inputs).filter((event) => event.p === id);
+    const log = inputs.files.has(logPath) ? pathToFileURL(logPath).href : null;
     let calls: DashboardCalls = { state: "missing" };
     const stats = collectDashboard(source, ref, {
       now: generated, includeMainCalls: true, sessionTokens: recount,

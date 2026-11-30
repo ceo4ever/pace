@@ -118,7 +118,9 @@ test("project dashboard uses one merged call ledger for measured periods, task c
   }), { applyDefinition: true });
   f.addCall(call(2, 3, { engine: "claude", duration_ms: measured(2000) }));
   f.addCall(call(3, 7, { task: null }));
-  f.addCall(call(4, 4, { duration_ms: measured(1000) }), f.root);
+  recordAgentCall({ root: f.root, directory: active, task: "T01" }, call(4, 4, {
+    definition: loadTeamMember(f.worktree, "team-checker").hash, duration_ms: measured(1000),
+  }), { applyDefinition: true });
   const repo = openRepo(f.root), ref = findProject(repo, "P002"), now = at(9);
   const collect = () => collectProjectDashboard(repo, now, false);
   const dashboard = collect();
@@ -129,7 +131,7 @@ test("project dashboard uses one merged call ledger for measured periods, task c
   if (recorded!.calls.state !== "recorded") assert.fail("calls missing");
   const [reviewer] = recorded!.calls.agents;
   assert.deepEqual(reviewer!.periods, [
-    { task: "T01", start: at(2), durationMs: 4000, reviewer: true },
+    { task: "T01", start: at(2), durationMs: 4000, reviewer: false },
     { task: "T01", start: at(3), durationMs: 2000, reviewer: false },
     { task: "T01", start: at(4), durationMs: 1000, reviewer: true },
   ]);
