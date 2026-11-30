@@ -9,7 +9,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> 현재 버전 PACE 0.1.7 (`pace --version`).
+> 현재 버전 PACE 0.1.8 (`pace --version`).
 
 ## 무엇을 하나
 
@@ -52,7 +52,7 @@ scripts\install.cmd               # 저장소 안에서 (PowerShell은 .\scripts
 irm https://raw.githubusercontent.com/ceo4ever/pace/main/scripts/get.ps1 | iex   # 원격 설치
 ```
 
-원격 설치는 GitHub의 최신 공개 정식 릴리즈 소스 아카이브를 임시 폴더에 받아 검사하고 설치한다. Git 없이 실행할 수 있으며, 예전 설치 캐시인 `~/.local/share/pace`와 Windows의 `%LOCALAPPDATA%\pace`는 그대로 둔다. 설치 뒤 임시 폴더를 정리한다. 성공하면 결과 한 줄(`✓ PACE 0.1.7 설치 완료` 또는 `업데이트 완료`)이 표시된다. 온보딩은 `pace onboard` 또는 새 세션 첫 메시지로 시작한다.
+원격 설치는 GitHub의 최신 공개 정식 릴리즈 소스 아카이브를 임시 폴더에 받아 검사하고 설치한다. Git 없이 실행할 수 있으며, 예전 설치 캐시인 `~/.local/share/pace`와 Windows의 `%LOCALAPPDATA%\pace`는 그대로 둔다. 설치 뒤 임시 폴더를 정리한다. 성공하면 결과 한 줄(`✓ PACE 0.1.8 설치 완료` 또는 `업데이트 완료`)이 표시된다. 온보딩은 `pace onboard` 또는 새 세션 첫 메시지로 시작한다.
 
 | 상황 | 스크립트 동작 |
 |---|---|
