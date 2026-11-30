@@ -17,8 +17,11 @@ export interface DashboardSuggestion {
 
 interface OpenQuestion { event: ProjectEvent; task?: string; }
 
+// A finished project leaves the owner no next action, so it produces no suggestions.
+const closed = (state: string) => state === "병합 대기" || state === "완료";
+
 export function dashboardOpenRequests(events: ProjectEvent[], generated: string, state: string): OpenQuestion[] {
-  if (state === "병합 대기" || state === "완료") return [];
+  if (closed(state)) return [];
   const limit = Date.parse(generated);
   const inside = (at: string) => Date.parse(at) <= limit;
   // A recorded answer is enough for the local view. The team metrics separately prove receipt coverage.
@@ -30,13 +33,13 @@ export function dashboardOpenRequests(events: ProjectEvent[], generated: string,
   }).sort((a, b) => Date.parse(a.event.ts) - Date.parse(b.event.ts));
 }
 
-function logSuggestions(events: ProjectEvent[], pending: OpenQuestion[], log: string, generated: string, state: string): DashboardSuggestion[] {
+function logSuggestions(events: ProjectEvent[], pending: OpenQuestion[], log: string, generated: string): DashboardSuggestion[] {
   const evidence = (event: ProjectEvent): Evidence => ({ file: `log.jsonl · ${event.type}`, href: log, at: event.ts });
   const open: DashboardSuggestion[] = pending.map(({ event, task }) => ({
     kind: "question", title: event.msg, ...(task ? { task } : {}), evidence: evidence(event),
   }));
   const current = events.filter(({ ts }) => Date.parse(ts) <= Date.parse(generated));
-  const legacy: DashboardSuggestion[] = state === "병합 대기" || state === "완료" ? [] : current.filter(unlinkedRequestEvent).map((event) => ({
+  const legacy: DashboardSuggestion[] = current.filter(unlinkedRequestEvent).map((event) => ({
     kind: "unlinked", title: "연결 확인 안 됨", evidence: evidence(event),
   }));
   const latest = new Map<string, ProjectEvent>();
@@ -95,9 +98,10 @@ export function collectDashboardSuggestions(input: {
   events: ProjectEvent[]; pending: OpenQuestion[]; log: string | null;
 }): DashboardSuggestion[] {
   const { root, project, contract, state, generated, events, pending, log } = input;
+  if (closed(state)) return [];
   const path = sourceBacklog(root, project, contract);
   return [
-    ...(log ? logSuggestions(events, pending, log, generated, state) : []),
+    ...(log ? logSuggestions(events, pending, log, generated) : []),
     ...(path ? backlogSuggestions(path) : []),
   ];
 }

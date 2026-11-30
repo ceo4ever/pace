@@ -7,6 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { recordEvent } from "../src/project/event-log.ts";
 import { findProject, openRepo, statsRepo } from "../src/project/harness.ts";
 import { collectDashboard } from "../src/project/metrics-report.ts";
+import { completeGateEvent } from "../src/project/team-metrics.ts";
+import { collectDashboardSuggestions } from "../src/project/dashboard-suggestions.ts";
 import { collectProjectDashboard } from "../src/project/project-dashboard.ts";
 import { runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
 
@@ -240,4 +242,18 @@ test("project dashboard suggestions follow valid gates, linked questions and ope
   assert.match(readFileSync(staleSource, "utf8"), /화면 검토/);
   write(f.contract, readFileSync(f.contract, "utf8").replace("상태: 진행", "상태: 병합 대기"));
   assert.deepEqual(refresh(), []);
+});
+
+test("project dashboard suggests gate and source decisions only while the project is open", () => {
+  const root = tempDir(), project = "projects/P003_260101_게이트";
+  write(join(root, "backlogs", "BL260101_02_출처", "BACKLOG.md"), "## 미결\n\n| # | 질문 | 결정 주체 |\n|---|---|---|\n| Q1 | 남은 결정 | 허브 |\n");
+  const contract = "# P003\n- 출처: [출처](../../backlogs/BL260101_02_출처/BACKLOG.md)\n";
+  const events = [{ p: "P003", ts: at(1), type: "gate", by: "cli", t: "T01", msg: "check: contract", ok: false, data: { check: 1, notices: 1, notice_contract: 1 } }] as Parameters<typeof collectDashboardSuggestions>[0]["events"];
+  assert.ok(events.every(completeGateEvent));
+  const suggest = (state: string) => collectDashboardSuggestions({
+    root, project, contract, state, generated: at(2), events, pending: [], log: "file:///log.jsonl",
+  }).map(({ kind }) => kind);
+  assert.deepEqual(suggest("진행"), ["gate", "backlog"]);
+  assert.deepEqual(suggest("병합 대기"), []);
+  assert.deepEqual(suggest("완료"), []);
 });
