@@ -47,3 +47,7 @@
 {"ts":"2026-11-30T08:40:00.475Z","p":"P024","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-11-30T08:40:00.475Z","p":"P024","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:3d1ea3f1cb5439260d7a3b79","data":{"finish":1,"candidate_checked":1}}
 {"ts":"2026-11-30T08:41:49.369Z","p":"P024","type":"merge","by":"coordinator","msg":"merge","ok":true,"data":{"approved":1,"commits":19}}
+{"ts":"2026-11-30T08:42:13.875Z","p":"P024","type":"decision","by":"agent","msg":"(허브 판단) 병합 전 교차 검토(Claude, 47a198a pass → 재마감 28062ea 재확인 pass). should_fix 1(호스트 역할 생성물 미동기화)·nit 2(브레인 낡은 줄, main 직접 마감의 새 숨긴 수정 거부)는 반영. nit 2(직접 마감 목차 재생성 뒤 실패 시 재시도 막힘, readTeamEvents 직접 시험 없음)는 피해가 작아 그대로 두고 이슈·다음 프로젝트로 넘김","src":"main 판단"}
+{"ts":"2026-11-30T08:42:19.415Z","p":"P024","type":"review","by":"agent","msg":"pace-reviewer recheck pass blocking 0 should_fix 0 (28062ea, 교차 Claude). 직전 지적 해소 확인","data":{"blocking":0,"should_fix":0,"tester":0,"reviewer":1,"pass":1,"fail":0}}
+{"ts":"2026-11-30T08:42:19.605Z","p":"P024","type":"decision","by":"agent","msg":"(허브 판단) 예상 대비 실제 — 예상 2.5~3.5시간·Codex 40만, 실제 작업자 76분+재마감 약 20분·Codex 약 29만. 병합까지 200분은 허브 한도 대기와 다른 세션의 main 병합 대기 포함. 전체 테스트 벽시계 612초 → 약 340초","src":"main 판단"}
+{"ts":"2026-11-30T08:42:19.786Z","p":"P024","type":"decision","by":"agent","msg":"(허브 판단) 남은 것 — 착수판에도 있던 한계 3건(줄 끝 정규화, 실패 복원이 훅의 동시 편집을 덮음, 끝 개행 없는 로그 이어쓰기)은 이슈로 올림. Q6의 허가 전용 링크·Gitlink 차단 제거는 owner 보고 항목. 옛 소진 메모리 규칙은 허브가 고침","src":"main 판단"}
