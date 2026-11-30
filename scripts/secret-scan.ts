@@ -9,8 +9,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { hasSecret } from "../src/project/harness.ts";
-import { isCodeFile } from "../src/project/secrets.ts";
+import { fileHasSecret, hasSecret, isCodeFile } from "../src/project/secrets.ts";
 
 /** 비밀처럼 보이는 예시를 일부러 담은 곳 — 이유와 함께만 더한다. */
 const IGNORE: [string, string][] = [
@@ -40,6 +39,17 @@ const CANVAS_FALSE_POSITIVES = new Map<string, string>(([
   ["framework-319ad94eef5a05ff.js", "ff49e81eb02dd0ada4fee63e6776fec738f1a411d5372430384f575375a140ea"],
   ["polyfills-42372ed130431b0a.js", "0973c1d64c88adc8e3c950410cb58b288f72118d5965b78049438deb8f2f9683"],
 ] as const).map(([name, hash]) => [CANVAS_DIR + name, hash]));
+
+// 검토 JSON의 스냅숏을 풀어 검사하면서 드러난 보관본 오탐. 경로와 Git에 저장된 LF 지문이 모두 일치할 때만 제외한다.
+const P009_TASKS = "projects/P009_261123_프로젝트_맞춤_에이전트_팀/tasks/";
+const ARCHIVED_REVIEW_FALSE_POSITIVES = new Map([
+  // 매개변수 타입 표기.
+  [P009_TASKS + "T05_공유_자원_잠금/evidence/review-records/R1.json", "051f5e984b41c66eb2d15343e730b5e0eb0785f3ced125e1639fb1183930ac7c"],
+  // 인덱스 접근.
+  [P009_TASKS + "T06_팀_측정과_회고/evidence/review-records/R12.json", "7254d40a54d64d15ba208afb9c7f8217092587a08f3d966ecd4d058e42a33bfc"],
+  // 검토 대상의 테스트가 원문 비저장을 확인하는 합성 표식이다.
+  [P009_TASKS + "T09_에이전트_소통_계약(봉투_JSON과_본문_markdown)/evidence/review-records/R1.json", "1e7280287eb8ba21da990beaebd16de78dcd411ccebeee0587ca4553cae60b45"],
+]);
 
 // 자동 생성 대시보드(window.PACE_DATA = JSON) — 파일째 제외하지 않고 JSON을 풀어 문자열 값마다 검사한다(유니코드·줄바꿈 이스케이프가 판정을 가리지 않게).
 // 풀 수 없으면 원문 그대로 검사한다.
@@ -99,13 +109,15 @@ for (const file of files) {
   }
   const expectedHash = CANVAS_FALSE_POSITIVES.get(file);
   if (expectedHash && createHash("sha256").update(bytes).digest("hex") === expectedHash) continue;
+  const archivedHash = ARCHIVED_REVIEW_FALSE_POSITIVES.get(file);
+  if (archivedHash && createHash("sha256").update(bytes.toString("latin1").replaceAll("\r\n", "\n"), "latin1").digest("hex") === archivedHash) continue;
   if (bytes.subarray(0, 8000).includes(0)) continue;
   scanned++;
   const text = bytes.toString("utf8");
-  if (file === DASHBOARD_DATA ? dashboardHasSecret(text) : hasSecret(text, { code: isCodeFile(file) })) found.push(file);
+  if (file === DASHBOARD_DATA ? dashboardHasSecret(text) : fileHasSecret(file, text)) found.push(file);
 }
 if (found.length > 0) {
   console.error(`비밀 노출 의심 ${found.length}건 — 원문을 지우고 환경 변수 이름으로:\n${found.map((f) => `- ${f}`).join("\n")}`);
   process.exit(1);
 }
-console.log(`비밀 검사 통과: ${scanned}개 파일 (제외: ${IGNORE.map(([p]) => p).join(", ")}; Canvas 묶음 JS 5개는 경로·SHA-256 일치 시 제외)`);
+console.log(`비밀 검사 통과: ${scanned}개 파일 (제외: ${IGNORE.map(([p]) => p).join(", ")}; Canvas 묶음 JS 5개와 P009 보관 검토 기록 3개는 경로·SHA-256 일치 시 제외)`);

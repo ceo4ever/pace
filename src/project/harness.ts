@@ -12,7 +12,7 @@ import { assertBacklogPath, listBriefs, resolveBacklog } from "./backlog.ts";
 import { eventLines, memoDateTime, recordEvent } from "./event-log.ts";
 import { LEDGER_LIMIT, regularBytes, utf8 } from "./handoff-files.ts";
 import { handoffCommitPrivacyIssues, handoffPrivacyIssues } from "./handoff-private.ts";
-import { hasSecret, isCodeFile } from "./secrets.ts";
+import { fileHasSecret } from "./secrets.ts";
 export { hasSecret } from "./secrets.ts";
 import { assertMetricsDestination, refreshProjectMetrics, metricsSummaryIssues, collectDashboard } from "./metrics-report.ts";
 import { assertTeamCommitReceipts, retrospectiveFile } from "./team-input.ts";
@@ -1721,8 +1721,7 @@ export function findSecrets(dir: string): string[] {
     const bytes = readFileSync(file);
     if (bytes.subarray(0, 8000).includes(0)) continue; // 바이너리(스크린샷 등)
     const text = bytes.toString("utf8");
-    // 코드 파일은 코드 표현식 오탐만 뺀다(사용자 결정 — secret-scan과 같은 규칙), 리터럴은 그대로 잡는다
-    if (hasSecret(text, { code: isCodeFile(file) })) found.push(relative(dir, file));
+    if (fileHasSecret(file, text)) found.push(relative(dir, file));
   }
   return found;
 }
