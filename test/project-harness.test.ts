@@ -2,7 +2,7 @@ import { createProjectCalls } from "./project-call.ts";
 import { renderDashboardEntry } from '../src/project/dashboard-layout.ts';
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, cpSync, existsSync, linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -748,6 +748,40 @@ test("finish: 기준 브랜치를 merge로 반영한 프로젝트를 마감하�
   const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(h.main, "rev-parse", "project/P001"));
   assert.equal(merged.status, 0, merged.stdout + merged.stderr);
   assert.equal(readFileSync(join(h.main, "src/probe.ts"), "utf8"), "export const probe = 2;\n");
+});
+
+function assertMergedDespiteCleanup(h: { home: string; main: string }) {
+  assert.equal(git(h.main, "status", "--porcelain"), "", "병합 뒤 main은 깨끗해야 한다");
+  const dir = readdirSync(join(h.main, "projects")).find((d) => d.startsWith("P001_"))!;
+  const rows = readFileSync(join(h.main, "projects", dir, "log.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.ok(!rows.some((r) => r.type === "merge" && r.ok === false), "정리 실패가 병합 실패 사건으로 남으면 안 된다");
+  assert.match(runCli(h.home, h.main, "list").stdout, /P001 .* · 완료/);
+}
+
+test("merge: 병합 커밋 뒤 worktree 제거가 실패해도 성공으로 끝내고 목록은 완료로 보인다", () => {
+  const h = finishedTaskProject();
+  git(h.wt, "rebase", "-q", "main");
+  assert.equal(runCli(h.home, h.wt, "finish", "P001").status, 0);
+  git(h.main, "worktree", "lock", h.wt);
+  const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(h.main, "rev-parse", "project/P001"));
+  assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+  assert.match(merged.stdout, /worktree 제거 실패로 worktree와 브랜치를 보존했다/);
+  assert.equal(git(h.main, "rev-parse", "--verify", "-q", "project/P001") !== "", true, "등록이 남은 worktree의 브랜치는 보존한다");
+  assertMergedDespiteCleanup(h);
+});
+
+test("merge: Windows에서 폴더가 사용 중이면 등록만 해제된 뒤 브랜치를 지운다", { skip: process.platform !== "win32" }, () => {
+  const h = finishedTaskProject();
+  git(h.wt, "rebase", "-q", "main");
+  assert.equal(runCli(h.home, h.wt, "finish", "P001").status, 0);
+  const holder = spawn(process.execPath, ["-e", "setTimeout(() => {}, 15000)"], { cwd: h.wt, stdio: "ignore" });
+  try {
+    const merged = runCli(h.home, h.main, "merge", "P001", "--yes", "--by", "coordinator", "--commit", git(h.main, "rev-parse", "project/P001"));
+    assert.equal(merged.status, 0, merged.stdout + merged.stderr);
+    assert.match(merged.stdout, /worktree 등록은 해제됐으나 폴더가 남았다/);
+    assert.match(merged.stdout, /브랜치 삭제: project\/P001/);
+    assertMergedDespiteCleanup(h);
+  } finally { holder.kill(); }
 });
 
 const minimalClose = "# 마감\n## 기준 대조\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | CLI |\n## 보안\n검사\n## 정본 반영\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| docs/README.md | 해당 없음 | 변경 없음 |\n## 지표\n[집계](METRICS.md)\n작업 시간을 확인했다.\n";

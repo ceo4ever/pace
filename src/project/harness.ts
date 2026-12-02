@@ -2246,10 +2246,26 @@ function applyMergeRaw(repo: Repo, plan: MergePlan, attempt: { merged: boolean; 
       done.push("worktree 추적 상태가 숨겨졌거나 확인할 수 없어 제거하지 않았다");
       return done;
     }
-    git(repo.root, [...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []), "worktree", "remove", plan.worktree]);
-    done.push(`worktree 제거: ${plan.worktree}`);
+    // The merge commit is already recorded: cleanup failures are notes, never a failed merge.
+    // On Windows a process holding the folder (cwd, open file) makes `worktree remove` fail after Git
+    // has already dropped the registration, leaving only the folder.
+    const removed = gitSpawn(repo.root, [...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []), "worktree", "remove", plan.worktree]);
+    if (removed.status !== 0) {
+      const reason = (removed.stderr || removed.error?.message || "").trim().split("\n")[0];
+      let registered: string | null;
+      try { registered = worktreeOf(repo, plan.ref.branch); } catch { registered = plan.worktree; }
+      if (registered !== null) {
+        done.push(`worktree 제거 실패로 worktree와 브랜치를 보존했다(${reason}): 사용 중인 프로세스를 닫고 정리한다`);
+        return done;
+      }
+      done.push(`worktree 등록은 해제됐으나 폴더가 남았다(${reason}): ${plan.worktree} — 사용 중인 프로세스를 닫고 지운다`);
+    } else done.push(`worktree 제거: ${plan.worktree}`);
   }
-  git(repo.root, ["branch", "-d", plan.ref.branch]);
+  const deleted = gitSpawn(repo.root, ["branch", "-d", plan.ref.branch]);
+  if (deleted.status !== 0) {
+    done.push(`브랜치 삭제 실패로 보존했다(${(deleted.stderr || "").trim().split("\n")[0]}): ${plan.ref.branch}`);
+    return done;
+  }
   done.push(`브랜치 삭제: ${plan.ref.branch}`);
   return done;
 }
@@ -2298,8 +2314,11 @@ export function listProjects(repo: Repo, options: { active?: boolean; strictGit?
       const mainText = () => readFileSync(join(repo.mainRoot, rel), "utf8");
       if (options.active && readState(mainText()) === "완료") continue;
       const worktree = worktrees.get(ref.branch) ?? null;
+      // main's 완료 is authoritative: a branch or folder left behind by cleanup must not revive 병합 대기.
       const text =
-        worktree && existsSync(join(worktree, rel))
+        readState(mainText()) === "완료"
+          ? mainText()
+          : worktree && existsSync(join(worktree, rel))
           ? readFileSync(join(worktree, rel), "utf8")
           : branches.has(ref.branch)
             ? projectBranchText(repo, ref, rel, options.strictGit ?? false) || mainText()
