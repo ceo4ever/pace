@@ -3,3 +3,5 @@
 {"ts":"2026-12-04T13:40:07.942Z","p":"P027","type":"note","by":"agent","msg":"두 대시보드의 상대 경로 자산 복사와 구형 로더 전환을 구현했다. 첫 headless 실행에서 프로젝트 공통 CSS 요청이 빠진 것을 찾아 같은 묶음에 포함했고 재실행에서 두 화면 렌더와 요청 경계를 확인했다. 다음에는 자산 목록을 확인할 때 CSS @import의 전이 경로도 먼저 대조한다."}
 {"ts":"2026-12-04T13:46:42.815Z","p":"P027","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-12-04T13:46:42.815Z","p":"P027","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:68cca747c06fbd2045418470","data":{"finish":1,"candidate_checked":1}}
+{"ts":"2026-12-04T13:54:45.188Z","p":"P027","type":"finish","by":"cli","msg":"finish","ok":true}
+{"ts":"2026-12-04T13:54:45.188Z","p":"P027","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:efc843ddd23d1a83a5747813","data":{"finish":1,"candidate_checked":1}}
