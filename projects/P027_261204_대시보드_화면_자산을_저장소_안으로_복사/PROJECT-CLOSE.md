@@ -27,7 +27,7 @@ Git 인덱스에 있는 복사본 경로는 처리하기 전에 거부한다. �
 |---|---|---|
 | [docs/DASHBOARD.md](../../docs/DASHBOARD.md) · [docs/README.md](../../docs/README.md) | 반영 | 파일 복사, 상대 로더, Git 제외, 업데이트 경로를 반영했다. |
 | [init 안내](../../src/project/dashboard-init.ts) · [OPAL 가져오기](../../docs/ADOPT-OPAL.md) | 반영 | 실제 복사 위치와 전환 결과를 안내한다. |
-| 브레인 | 반영 | P003의 PC별 Git 변경 방지 목적과 P027에서 참조 대상을 바꾼 계기를 기록했다. [백로그 대시보드 자동 갱신과 Git 경계](../../.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md) |
+| 브레인 | 반영 | P003의 PC별 Git 변경 방지 목적과 P027에서 참조 대상을 바꾼 계기를 기록했다. [백로그 대시보드 자동 갱신과 Git 경계](../../.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md) · [OPAL 전환 결정](../../.pace/brain/pages/concept/opal-가져오기-adopt-opal-결정과-함정.md) |
 
 ## 남은 일
 

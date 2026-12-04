@@ -246,3 +246,8 @@
 ## [2026-12-04] update | 작업 하네스 실측 함정 (.pace/brain/pages/concept/작업-하네스-실측-함정.md)
 ## [2026-12-04] lint | P026의 비밀 판정 변경과 맞닿은 작업 하네스 및 메모리 페이지를 대조했다. 검토 기록의 CRLF 처리와 경로 없는 메모리 판정 경계를 반영했다.
 ## [2026-12-04] update | 백로그 대시보드 자동 갱신과 Git 경계 (.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md)
+## [2026-12-04] update | OPAL 가져오기 adopt opal 결정과 함정 (.pace/brain/pages/concept/opal-가져오기-adopt-opal-결정과-함정.md)
+## [2026-12-04] update | 정의서 크기·분리 기준과 다운사이즈 검증 (.pace/brain/pages/concept/정의서-크기-분리-기준과-다운사이즈-검증.md)
+## [2026-12-04] update | 참여 소통 원장의 증명 경계 (.pace/brain/pages/concept/참여-소통-원장의-증명-경계.md)
+## [2026-12-04] update | 작업 하네스 흐름 (.pace/brain/pages/flow/작업-하네스-흐름.md)
+## [2026-12-04] lint | P027이 바꾼 대시보드·OPAL·정의서·보안 표의 관련 페이지를 대조했다. 이전 하네스·팀 지표 근거에서 비롯된 나머지 경고는 P027 이전 범위다.
