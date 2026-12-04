@@ -252,7 +252,7 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   assert.match(project, /- 출처: 대화 \d{4}-\d{2}-\d{2}/);
   project = project
     .replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 예약을 저장한다 | 테스트 |")
-    .replace("| 정본 | 바뀌는 것 |\n|---|---|\n| | |", "| 정본 | 바뀌는 것 |\n|---|---|\n| `docs/README.md` | 예약 안내 |\n| `docs/한글_안내/` | 한글 경로 정본 |");
+    .replace(/\| 정본 \| 바뀌는 것 \|\r?\n\|---\|---\|\r?\n\| \| \|/, "| 정본 | 바뀌는 것 |\n|---|---|\n| `docs/README.md` | 예약 안내 |\n| `docs/한글_안내/` | 한글 경로 정본 |");
   assert.match(created.stdout, /바로.*start/);
   assert.match(readFileSync(join(main, "backlogs/dashboard/data.js"), "utf8"), /예약 발송/);
   writeFileSync(join(mainProject, "PROJECT.md"), project);
@@ -356,7 +356,7 @@ test("프로젝트 전 과정: new → start → task → check → finish → m
   assert.equal(readFileSync(join(proj, "PROJECT.md"), "utf8"), projectBeforeLink);
   assert.equal(readFileSync(externalClose, "utf8"), originalClose + "\nPRIVATE_EXTERNAL_DOCUMENT\n");
   rmSync(closeFile); writeFileSync(closeFile, originalClose);
-  git(wt, "add", "-A"); git(wt, "commit", "-qm", "test: 일반 마감 문서 복원");
+  git(wt, "-c", "core.symlinks=true", "add", "-A"); git(wt, "commit", "-qm", "test: 일반 마감 문서 복원");
   const leak = runCli(home, wt, "finish", "P001");
   assert.equal(leak.status, 1);
   assert.match(leak.stdout, /비밀 노출 의심: .*log\.txt/);
@@ -1105,7 +1105,7 @@ test("check·done은 알림 수와 분류를 gate 사건에 남기고, 경로 �
   // 경로 안전 — 증거 기록 경로가 저장소 밖을 가리키면 알림이 아니라 막는다
   passTask(dir);
   const taskText = readFileSync(join(dir, "TASK.md"), "utf8");
-  writeFileSync(join(dir, "TASK.md"), taskText.replace("- 상태: 진행\n", "- 상태: 진행\n- TASK 형식: v2\n"));
+  writeFileSync(join(dir, "TASK.md"), taskText.replace(/- 상태: 진행(\r?\n)/, "- 상태: 진행$1- TASK 형식: v2$1"));
   write(join(dir, "PRE-REVIEW.json"), JSON.stringify({ version: 1, author: "openai", attempts: [{ hash: "0".repeat(64), provider: "anthropic", cross: true, status: "pass", blocking: 0, evidence: "../outside", continuity: "new" }] }));
   const before = readFileSync(join(proj, "PROJECT.md"), "utf8");
   for (const name of ["check", "done"]) {
