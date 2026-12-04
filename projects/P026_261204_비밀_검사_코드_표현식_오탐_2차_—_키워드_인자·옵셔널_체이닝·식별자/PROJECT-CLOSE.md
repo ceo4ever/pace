@@ -9,7 +9,7 @@
 | P-1 | 통과 | `node --test test/secret-precision.test.ts` 11개 통과. Python 키워드 인자·JavaScript 옵셔널 호출과 단일 속성 값·CRLF diff를 원본 코드, 헝크, 검토 기록에서 대조했다. |
 | P-2 | 통과 | 같은 회귀 시험에서 따옴표 리터럴, 공백 없는 설정 파일 값, 연속 숫자 세 자리 이상의 값, 비밀 종류 접미사가 없는 값, 비코드 파일과 헝크, diff 밖 JSON의 차단을 확인했다. 기존 토큰 형태 시험을 유지했다. |
 | P-3 | 통과 | P088 프로젝트 폴더에서 작업본의 `findSecrets`를 읽기 전용 실행했다. 기존 9건에서 0건으로 줄었다. 변경할 수 없는 T07 검토 스냅숏도 검사했다. |
-| P-4 | 통과 | 마감 결과는 `TEAM-FINISH.json`에서 확인한다. `pace project finish P026`이 보안 검사와 전체 `npm run check`를 실행한다. Node 24.22.3, 프로세스 범위 `RemoteSigned`, 임시 시험 저장소 줄 끝 설정, 팀 템플릿 한 파일의 LF 체크아웃을 사용했다. Orca 설정에 따라 브라우저 E2E는 껐다. |
+| P-4 | 실패 | `pace project finish P026`의 보안 검사는 통과했다. 전체 `npm run check`는 기존 Windows 경로 시험에서 종료 코드 1을 반환했다. Node 24.22.3, 프로세스 범위 `RemoteSigned`, 임시 시험 저장소 줄 끝 설정, 팀 템플릿 한 파일의 LF 체크아웃을 사용했다. Orca 설정에 따라 브라우저 E2E는 껐다. |
 | P-5 | 통과 | Anthropic Claude Opus 5.5가 `70f6240`을 main과 대조한 뒤 최종 코드 `56ab309`의 속성 값 변경을 독립 재검토했다. 최종 판정 통과, 차단 0건, 경미 4건. [프로젝트 사건 로그](log.jsonl) |
 
 ## 보안
@@ -24,7 +24,9 @@ Python 한 줄 호출에서 키워드 인자의 멤버 접근 값 바로 뒤에 
 
 두 번째 검사에서는 Git for Windows의 시스템 기본 `core.autocrlf=true`로 인해 임시 저장소의 줄 끝 경고가 변경 기반 검사를 전체 검사로 전환시켰다. main 코드에서도 같은 전환을 재현했다. 시험 프로세스의 임시 Git 구성에서 `pace-test-run-*` 하위 저장소만 `core.autocrlf=false`로 적용하자 실패했던 시험 두 개가 통과했다.
 
-P026 변경과 무관한 기존 실패도 확인했다. `test/team.test.ts`가 팀 원본을 LF로 가정해 Windows의 CRLF 체크아웃에서 실패했고, main `d92d259`에서도 스키마와 실행 지시 시험 두 건의 같은 실패를 재현했다. `templates/team/member.md`만 HEAD의 LF 바이트로 일시 사용하자 관련 시험 11개가 모두 통과했다. 마감 재실행에 같은 체크아웃 바이트를 사용하고 기존 CRLF를 복원한다.
+P026 변경과 무관한 CRLF 실패도 확인했다. `test/team.test.ts`가 팀 원본을 LF로 가정해 Windows의 CRLF 체크아웃에서 실패했고, main `d92d259`에서도 스키마와 실행 지시 시험 두 건의 같은 실패를 재현했다. `templates/team/member.md`만 HEAD의 LF 바이트로 일시 사용하자 관련 시험 11개가 모두 통과했다. 재마감 후 원래 CRLF를 복원하고 사본과 SHA-256이 같은지 대조했다. [프로젝트 이슈](../../backlogs/memory/windows-팀-템플릿-crlf-검사-실패.md)
+
+재마감에서는 다른 기존 Windows 경로 전제가 전체 검사를 막았다. `test/team-metrics.test.ts`의 T05 세 경우는 합성 프로젝트의 절대 경로를 중복 결합해 `ENOENT`로 실패했다. `test/team.test.ts`의 역할 메모리 시험은 Git 무시 파일의 복제를 올바르게 거부했지만 Windows 경로 구분자가 시험의 기대와 달라 실패했다. main `d92d259`에서 해당 네 시험을 따로 실행해 같은 실패를 재현했다.
 
 ## 정본 반영
 
@@ -34,7 +36,7 @@ P026 변경과 무관한 기존 실패도 확인했다. `test/team.test.ts`가 �
 
 ## 남은 일
 
-main 병합과 설치는 허브가 맡는다. P026은 P088 파일을 읽기 전용으로 검사했다.
+기존 Windows 시험의 경로 문제 해결과 전체 검사 재실행이 남았다. P026은 P088 파일을 읽기 전용으로 검사했다. main 병합과 설치는 마감 이후 허브가 맡는다.
 
 ## 지표
 
