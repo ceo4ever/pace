@@ -134,8 +134,6 @@ test("비밀 검사: Python 키워드 인자와 JavaScript 표현식은 원본 �
     ["sample.py", `${assign("token", "result.conflict.check_token")}\n${assign("token", "None")}\n${assign("token", "object", ": ")}`],
     ["sample.mjs", assign("const token", "form?.querySelector('input')")],
     ["sample.mjs", assign("const token", "form.input?.readValue?.()")],
-    ["sample.mjs", `const payload = '(async () => {'\n  + 'const {csrf_token} = await response.json();'\n  + '{${assign('"X-CSRF-Token"', "csrf_token", ":")},'`],
-    ["sample.ts", `const csrfToken2 = state.currentToken;\nconst payload = {${assign('"X-CSRF-Token"', "csrfToken2", ": ")}}`],
   ] as const;
   for (const [file, text] of cases) {
     const lines = text.split("\n");
@@ -175,16 +173,17 @@ test("비밀 검사: 표현식과 같은 문맥의 리터럴·압축 설정·불
   }
 });
 
-test("비밀 검사: 속성 값은 같은 코드 쪽에서 표현식에 바인딩된 이름만 통과한다", () => {
+test("비밀 검사: 속성 값의 단일 식별자는 앞선 선언과 관계없이 검사한다", () => {
   const property = `{${assign('"X-CSRF-Token"', "csrf_token", ":")}}`;
-  const binding = "const csrf_token = state.currentToken;";
-  const literal = `const csrf_token = ${JSON.stringify(FAKE)};`;
-  assert.equal(fileHasSecret("sample.mjs", property), true);
-  assert.equal(fileHasSecret("sample.mjs", literal + "\n" + property), true);
-  assert.equal(fileHasSecret("sample.mjs", "// " + binding + "\n" + property), true);
-  const header = "--- a/sample.mjs\n+++ b/sample.mjs\n@@ -1 +1 @@\n";
-  assert.equal(fileHasSecret("change.diff", header + `-${binding}\n+${property}\n`), true);
-  assert.equal(fileHasSecret("change.diff", header + `-empty\n+${property}\n` + header + `-empty\n+${binding}\n`), true);
+  const binding = "let csrf_token = state.currentToken;";
+  const reassignment = `csrf_token = ${JSON.stringify(FAKE)};`;
+  const cases = [[property], [binding, property], ["/*", binding, "*/", property], [binding, reassignment, property]];
+  for (const lines of cases) {
+    const patch = ["--- a/sample.mjs", "+++ b/sample.mjs", `@@ -1 +1,${lines.length} @@`, "-empty", ...lines.map((line) => `+${line}`), ""].join("\n");
+    assert.equal(fileHasSecret("sample.mjs", lines.join("\n")), true);
+    assert.equal(fileHasSecret("change.diff", patch), true);
+    assert.equal(fileHasSecret("review-records/R1.json", JSON.stringify({ review: { snapshot: patch } })), true);
+  }
 });
 
 test("secret-scan: 같은 문장도 마크다운·설정에서는 잡고 코드 파일에서는 표현식이면 통과, 코드 파일의 리터럴은 잡는다", () => {

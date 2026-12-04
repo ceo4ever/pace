@@ -29,8 +29,7 @@ function isCodeExpression(value: string, sepRaw: string): boolean {
 /** 코드 표현식 완화를 적용할 코드 파일 확장자 — 마크다운·설정·기타 파일은 적용하지 않는다. */
 const CODE_FILE = /\.(?:ts|js|mjs|cjs|tsx|jsx|py)$/i;
 type CodeLanguage = "python" | "javascript";
-type DiffSide = "+" | "-";
-type CodeMatch = { language?: CodeLanguage; start: number; hunk?: { start: number; side: DiffSide } };
+type CodeMatch = { language?: CodeLanguage; start: number };
 
 export function isCodeFile(path: string): boolean {
   return CODE_FILE.test(path);
@@ -44,41 +43,21 @@ const PYTHON_NAME = "[a-z_]+[0-9]{0,2}";
 const PYTHON_ACCESS = new RegExp(`^${PYTHON_NAME}(?:\\.${PYTHON_NAME})+$`);
 const PYTHON_CALL = new RegExp(`^${PYTHON_NAME}(?:\\.${PYTHON_NAME})*\\(`);
 const OPTIONAL_CALL = /^[a-z_$][A-Za-z_$]*\d{0,2}(?:(?:\.|\?\.)[A-Za-z_$][A-Za-z_$]*\d{0,2})*(?:\?\.)?\(/;
-const PROPERTY_IDENTIFIER = /^(?:[a-z]{2,12}(?:_[a-z]{2,12})+|[a-z]{2,12}(?:[A-Z][a-z]{1,11})+)\d{0,2}$/;
-
-function hasPropertyBinding(text: string, before: number, identifier: string, hunk: CodeMatch["hunk"]): boolean {
-  // 이름 모양을 흉내 낸 설정 값도 있다. 같은 파일이나 헝크의 앞 코드에서 표현식 바인딩을 확인한다.
-  const declaration = new RegExp(`^[ \\t]*(?:\\+[ \\t]*["']|export[ \\t]+)?(?:const|let|var)[ \\t]+(?:${identifier}|\\{[ \\t]*${identifier}[ \\t]*\\})[ \\t]*=[ \\t]*(?:await[ \\t]+)?([^\\s"']+)`);
-  const lines = text.slice(hunk?.start ?? 0, before).split("\n");
-  for (const line of lines) {
-    if (hunk && line[0] !== " " && line[0] !== hunk.side) continue;
-    const match = declaration.exec(hunk ? line.slice(1) : line);
-    if (match && isCodeExpression(match[1]!, "= ")) return true;
-  }
-  return false;
-}
 
 function isFileCodeExpression(text: string, match: RegExpMatchArray, code: CodeMatch): boolean {
   const [raw, separator = "", quote, value = ""] = match;
   if (!code.language || quote || /[\r\n]/.test(separator)) return false;
-  if (code.language === "javascript" && separator.length > 1 && OPTIONAL_CALL.exec(value)?.[0].includes("?.")) return true;
+  if (code.language === "javascript") return separator.length > 1 && OPTIONAL_CALL.exec(value)?.[0].includes("?.") === true;
+  if (separator !== "=") return false;
   const start = match.index!;
   const end = start + raw.length;
   const lineStart = Math.max(code.start, text.lastIndexOf("\n", start - 1) + 1);
   const before = text.slice(lineStart, start);
-  if (code.language === "python") {
-    if (separator !== "=" || before.includes("#")) return false;
-    const inline = /(?:\b[A-Za-z_]\w*\(|,)[ \t]*$/.test(before);
-    if (inline) return PYTHON_CALL.test(value) || PYTHON_ACCESS.test(value) || /^token\)\.[a-z_]+$/.test(value);
-    // 여러 줄 호출에서 인자 앞에는 들여쓰기가, 뒤에는 쉼표나 조건식이 온다.
-    return /^[ \t]+$/.test(before) && PYTHON_ACCESS.test(value) &&
-      /^[ \t]*(?:,|if\b)/.test(text.slice(end));
-  }
-  if (separator.trim() !== ":" || !PROPERTY_IDENTIFIER.test(value)) return false;
-  const openingQuote = /[,{][ \t]*(["'])(?:[A-Za-z][A-Za-z0-9]*-)*$/.exec(before)?.[1];
-  const closingQuote = /^[A-Za-z_-]+(["'])[ \t]*:/.exec(raw)?.[1];
-  return openingQuote !== undefined && openingQuote === closingQuote && /^[ \t]*[,}]/.test(text.slice(end)) &&
-    hasPropertyBinding(text, lineStart, value, code.hunk);
+  if (before.includes("#")) return false;
+  const inline = /(?:\b[A-Za-z_]\w*\(|,)[ \t]*$/.test(before);
+  if (inline) return PYTHON_CALL.test(value) || PYTHON_ACCESS.test(value) || /^token\)\.[a-z_]+$/.test(value);
+  // 여러 줄 호출에서 인자 앞에는 들여쓰기가, 뒤에는 쉼표나 조건식이 온다.
+  return /^[ \t]+$/.test(before) && PYTHON_ACCESS.test(value) && /^[ \t]*(?:,|if\b)/.test(text.slice(end));
 }
 
 function isBenign(value: string, quote: string, sep: string, code: boolean): boolean {
@@ -156,9 +135,6 @@ function diffCodeLines(text: string): CodeRange[] {
       continue;
     }
     const body: CodeRange[] = [];
-    const hunkStart = lines[i]!.end + 1;
-    const beforeHunk = { start: hunkStart, side: "-" } as const;
-    const afterHunk = { start: hunkStart, side: "+" } as const;
     while (before > 0 || after > 0) {
       const next = lines[i + 1];
       if (next?.text === "\\ No newline at end of file") { i++; continue; }
@@ -170,7 +146,7 @@ function diffCodeLines(text: string): CodeRange[] {
       if (before < 0 || after < 0) break;
       if (paths.after && (mark === "+" || paths.before)) {
         const language = mark === "+" || paths.before === paths.after ? paths.after : mark === "-" ? paths.before : undefined;
-        body.push({ start: next.start + 1, end: next.end, language, hunk: mark === "-" ? beforeHunk : afterHunk });
+        body.push({ start: next.start + 1, end: next.end, language });
       }
     }
     if (before === 0 && after === 0) {
