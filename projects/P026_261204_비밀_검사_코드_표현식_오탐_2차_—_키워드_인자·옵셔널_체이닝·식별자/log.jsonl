@@ -25,3 +25,4 @@
 {"ts":"2026-12-04T06:05:54.712Z","p":"P026","type":"gate","by":"cli","msg":"finish: checks","ok":false,"data":{"finish":1}}
 {"ts":"2026-12-04T06:25:42.380Z","p":"P026","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-12-04T06:25:42.380Z","p":"P026","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:1a039ea6b7ef78bbad7a8066","data":{"finish":1,"candidate_checked":1}}
+{"ts":"2026-12-04T06:26:22.778Z","p":"P026","type":"merge","by":"coordinator","msg":"merge","ok":true,"src":"merge:a0bc451b6132334492239461","data":{"approved":1,"commits":15}}
