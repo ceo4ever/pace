@@ -43,11 +43,16 @@ const PYTHON_NAME = "[a-z_]+[0-9]{0,2}";
 const PYTHON_ACCESS = new RegExp(`^${PYTHON_NAME}(?:\\.${PYTHON_NAME})+$`);
 const PYTHON_CALL = new RegExp(`^${PYTHON_NAME}(?:\\.${PYTHON_NAME})*\\(`);
 const OPTIONAL_CALL = /^[a-z_$][A-Za-z_$]*\d{0,2}(?:(?:\.|\?\.)[A-Za-z_$][A-Za-z_$]*\d{0,2})*(?:\?\.)?\(/;
+const SECRET_PROPERTY_SNAKE = /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*_(?:token|secret|password|passwd|key)$/;
+const SECRET_PROPERTY_CAMEL = /^[a-z][a-z0-9]*(?:[A-Z][a-z0-9]*)*(?:Token|Secret|Password|Key)$/;
 
 function isFileCodeExpression(text: string, match: RegExpMatchArray, code: CodeMatch): boolean {
   const [raw, separator = "", quote, value = ""] = match;
   if (!code.language || quote || /[\r\n]/.test(separator)) return false;
-  if (code.language === "javascript") return separator.length > 1 && OPTIONAL_CALL.exec(value)?.[0].includes("?.") === true;
+  if (code.language === "javascript") {
+    if (separator.trim() === ":" && !/\d{3}/.test(value) && (SECRET_PROPERTY_SNAKE.test(value) || SECRET_PROPERTY_CAMEL.test(value))) return true;
+    return separator.length > 1 && OPTIONAL_CALL.exec(value)?.[0].includes("?.") === true;
+  }
   if (separator !== "=") return false;
   const start = match.index!;
   const end = start + raw.length;

@@ -134,12 +134,17 @@ test("비밀 검사: Python 키워드 인자와 JavaScript 표현식은 원본 �
     ["sample.py", `${assign("token", "result.conflict.check_token")}\n${assign("token", "None")}\n${assign("token", "object", ": ")}`],
     ["sample.mjs", assign("const token", "form?.querySelector('input')")],
     ["sample.mjs", assign("const token", "form.input?.readValue?.()")],
+    ["sample.mjs", `const payload = '{${assign('"X-CSRF-Token"', "csrf_token", ":")},'`],
+    ["sample.ts", `{${assign('"X-CSRF-Token"', "csrfToken", ": ")}}`],
+    ["sample.js", `{${assign('"X-API-Key"', "session_api_key", ":")}}`],
+    ["sample.js", `{${assign('"X-API-Key"', "session12_api_key", ":")}}`],
   ] as const;
   for (const [file, text] of cases) {
     const lines = text.split("\n");
     const diff = (path: string) => [`--- a/${path}`, `+++ b/${path}`, `@@ -1 +1,${lines.length} @@`, "-empty", ...lines.map((line) => `+${line}`), ""].join("\r\n");
     const patch = diff(file);
     assert.equal(fileHasSecret(file, text), false, text);
+    assert.equal(fileHasSecret("note.md", text), true, text);
     assert.equal(fileHasSecret("change.diff", patch), false, text);
     assert.equal(fileHasSecret("review-records/R1.json", JSON.stringify({ review: { snapshot: patch } })), false, text);
     assert.equal(fileHasSecret("H-review.json", JSON.stringify({ result: { text: patch } })), false, text);
@@ -161,6 +166,13 @@ test("비밀 검사: 표현식과 같은 문맥의 리터럴·압축 설정·불
     ["sample.mjs", `const payload = {${quoted(header, "csrf_token", '"', ":")}}`],
     ["sample.mjs", `const payload = {${assign(header, opaque, ":")}}`],
     ["sample.mjs", `const payload = {${assign(header, "csrf_token" + "12345", ":")}}`],
+    ["sample.mjs", `const payload = {${assign(header, "abc123" + "def456ghi", ":")}}`],
+    ["sample.mjs", `const payload = {${assign(header, "csrfvalue" + "1234", ":")}}`],
+    ["sample.mjs", `const payload = {${assign(header, "session123" + "_token", ":")}}`],
+    ["sample.mjs", `const payload = {${assign(header, "session123" + "Token", ":")}}`],
+    ["settings.env", assign("token", "abc_token", "=")],
+    ["settings.yaml", assign("token", "abc_token", "=")],
+    ["sample.mjs", assign("token", "abc_token", "=")],
     ["sample.mjs", assign("token", `${opaque}?.querySelector()`, " = ")],
     ["sample.mjs", `const payload = {${assign(header, "AK" + "IA" + "A1".repeat(8), ":")}}`],
   ] as const;
@@ -173,10 +185,10 @@ test("비밀 검사: 표현식과 같은 문맥의 리터럴·압축 설정·불
   }
 });
 
-test("비밀 검사: 속성 값의 단일 식별자는 앞선 선언과 관계없이 검사한다", () => {
-  const property = `{${assign('"X-CSRF-Token"', "csrf_token", ":")}}`;
-  const binding = "let csrf_token = state.currentToken;";
-  const reassignment = `csrf_token = ${JSON.stringify(FAKE)};`;
+test("비밀 검사: 이름 경계를 벗어난 속성 값은 앞선 선언과 관계없이 차단한다", () => {
+  const property = `{${assign('"X-CSRF-Token"', "current_value", ":")}}`;
+  const binding = "let current_value = state.currentToken;";
+  const reassignment = `current_value = ${JSON.stringify(FAKE)};`;
   const cases = [[property], [binding, property], ["/*", binding, "*/", property], [binding, reassignment, property]];
   for (const lines of cases) {
     const patch = ["--- a/sample.mjs", "+++ b/sample.mjs", `@@ -1 +1,${lines.length} @@`, "-empty", ...lines.map((line) => `+${line}`), ""].join("\n");
