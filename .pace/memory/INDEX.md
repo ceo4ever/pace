@@ -31,6 +31,7 @@
 - [사건 로그 끝 개행 없으면 행이 이어 붙음](../../backlogs/memory/사건-로그-끝-개행-없으면-행이-이어-붙음.md) — log.jsonl 마지막 줄에 개행이 없으면 사건 기록기가 새 행을 같은 줄에 이어 써 두 행이 깨진다 — 쓰기 전 끝 개행을 확인한다
 - [역할 메모리 파일 하나 손상 시 역할 전체 정지](../../backlogs/memory/역할-메모리-파일-하나-손상-시-역할-전체-정지.md) — 역할 메모리 한 건의 형식 오류·비밀 의심이 그 역할 시작·호출·team sync를 모두 막고 remove도 막힌다 — 삭제는 엄격 판독 없이 허용하고 오류에 경로를 넣는다
 - [태스크 토큰이 누적값으로 겹쳐 태스크 밖이 음수](../../backlogs/memory/태스크-토큰이-누적값으로-겹쳐-태스크-밖이-음수.md) — P020 METRICS.md에서 T04~T06 토큰이 같은 누적값이고 태스크 밖이 음수다 — 병렬 태스크의 토큰 귀속을 stats에서 고친다
+- [Windows 워크트리 Codex 쓰기 모드 거부](../../backlogs/memory/windows-워크트리-codex-쓰기-모드-거부.md) — pace agent run --agent codex --mode p --write가 Windows git 워크트리에서 split writable roots 오류로 모든 명령을 거부한다 — 쓰기 루트를 하나로 만들거나 대체 경로를 마련하라
 - [Windows 팀 템플릿 CRLF 검사 실패](../../backlogs/memory/windows-팀-템플릿-crlf-검사-실패.md) — 팀 원본 템플릿을 CRLF로 체크아웃한 Windows에서도 기존 역할 시험이 통과하도록 줄 끝 가정을 정리한다.
 
 ## 지킬 것 · 하지 말 것
