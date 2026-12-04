@@ -3,16 +3,16 @@ type: concept
 title: 백로그 대시보드 자동 갱신과 Git 경계
 summary: 대시보드 최초 생성과 Git 자료 갱신의 경계를 유지하고 프로젝트 상태·인덱스 자료를 안전하게 보존한다
 tags: []
-sources: [code:src/project/dashboard.ts, code:src/project/dashboard-init.ts, code:src/cli.ts, code:src/project/harness.ts, test:test/dashboard-init.test.ts, code:src/project/adopt-opal.ts, test:test/backlog-dashboard.test.ts, test:test/project-harness.test.ts, doc:skills/pace-project-init/SKILL.md, doc:docs/DASHBOARD.md, code:src/dashboard/backlog/core.js, code:src/dashboard/backlog/app.js, doc:templates/backlog/BACKLOG.md, doc:skills/pace-project-init/references/backlog-format.md, code:src/project/dashboard-layout.ts, code:src/project/project-dashboard.ts, test:test/project-dashboard.test.ts]
+sources: [code:src/project/dashboard.ts, code:src/project/dashboard-init.ts, code:src/cli.ts, code:src/project/harness.ts, test:test/dashboard-init.test.ts, code:src/project/adopt-opal.ts, test:test/backlog-dashboard.test.ts, test:test/project-harness.test.ts, doc:skills/pace-project-init/SKILL.md, doc:docs/DASHBOARD.md, code:src/dashboard/backlog/core.js, code:src/dashboard/backlog/app.js, doc:templates/backlog/BACKLOG.md, doc:skills/pace-project-init/references/backlog-format.md, code:src/project/dashboard-layout.ts, code:src/project/project-dashboard.ts, test:test/project-dashboard.test.ts, code:src/project/dashboard-assets.ts, code:src/dashboard/project/page.html]
 related: [작업-하네스-흐름]
 created: 2026-11-07
-updated: 2026-11-30
+updated: 2026-12-04
 status: active
 ---
 
 ## 최초 생성과 갱신의 경계
 
-opi 완료 시 `pace backlog init`이 실행한 PACE 패키지의 `src/dashboard/backlog/` 공용 화면을 참조하는 진입 HTML과 대상 자료 snapshot을 만든다. 완성된 기존 대시보드는 보존하며 부분 init 복구·전환은 남은 UI가 생성한 공용 진입점이고 기존 snapshot이 유효한 경우에만 처리한다. 다르면 자료를 보존하고 충돌을 보고한다. `refresh`는 완성 대시보드의 자료만 갱신한다. 저장소가 없으면 refresh는 Git을 만들지 않고 안내 후 건너뛴다. 부분 설치나 불완전 Git 목록 조회는 snapshot과 사용자 파일을 보존하고 실패를 보고한다.
+opi 완료 시 `pace backlog init`이 실행한 PACE 패키지의 `src/dashboard/backlog/` 진입 HTML과 대상 자료 snapshot을 만들고 화면 자산을 열람 HTML 아래에 복사한다. 완성된 기존 대시보드는 보존하며 부분 init 복구·전환은 남은 UI가 생성한 공용 진입점이고 기존 snapshot이 유효한 경우에만 처리한다. 다르면 자료를 보존하고 충돌을 보고한다. `refresh`는 완성 대시보드의 자료만 갱신한다. 저장소가 없으면 refresh는 Git을 만들지 않고 안내 후 건너뛴다. 부분 설치나 불완전 Git 목록 조회는 snapshot과 사용자 파일을 보존하고 실패를 보고한다.
 
 완성된 dashboard의 자동 갱신은 backlog new·brief와 project new·start·task·done·finish·실제 merge 성공 후 수행한다. 원본 문서를 직접 편집한 에이전트는 커밋 전에 `pace backlog refresh`를 실행하며 저장소 개발용 기존 생성 스크립트도 호환된다. 대시보드가 없으면 `init`만 최초 생성 책임을 갖고 `refresh`는 생성하지 않는다.
 
@@ -50,15 +50,13 @@ Git 파일 열거가 경고를 stderr에 내면서 exit 0이어도 목록이 불
 
 ## 공통 설치본과 프로젝트별 자료
 
-화면·스타일·레이아웃은 src/dashboard/backlog에 한 번만 배포한다. 진입 HTML은 설치 CLI의 공통 자산을 file URL로 참조하고, 개발 CLI로 생성하면 해당 checkout을 참조한다. 프로젝트에는 backlogs/README.html과 backlogs/dashboard/data.js만 생성하며 공통 JS/CSS를 복제하지 않는다. 공용 코드 업데이트는 모든 공용 참조 화면에 새로고침 시 반영되지만 자료는 각 HTML 옆 data.js에서 읽어 분리한다. 데이터 경로를 유지한 이유는 기존 인덱스·자동 커밋·상태 갱신 정책을 바꾸지 않기 위해서다.
+공통 설치본에 있는 화면 자산을 열람 HTML 하위의 Git 제외 폴더에 복사한다. 복사본은 init·refresh·하네스 자료 갱신 또는 프로젝트 대시보드 게시에서 맞춘다. 진입 HTML과 자료 snapshot의 위치를 유지해 기존 Git 인덱스·자동 커밋·상태 갱신 정책이 같은 경로를 쓴다.
 
-로컬 HTML을 서버 없이 직접 열기 때문에 페이지가 설치 위치를 스스로 찾을 수 없다. 그래서 PC 경로는 Git 밖 파일로 분리한다(P003, 2026-11-18). 진입 HTML v2(`pace:backlog-shared:2`)는 PC 경로 없이 `dashboard/data.js`·`dashboard/local.js`만 defer로 읽고 모든 PC에서 같은 바이트다. `local.js`는 이 PC의 공용 자산 file URL을 JSON으로 담아 CSS를 붙이고 script를 `async=false`로 넣어 core → app 순서를 지킨다. `backlogs/dashboard/.gitignore`(커밋)가 `/local.js`를 뺀다 — 대상 저장소 루트 .gitignore는 건드리지 않는다. init은 .gitignore와 local.js를 만들고, 생성 함수(refresh·하네스 자료 갱신)는 제외 규칙이 이미 있을 때만 local.js를 맞춰 Git 변경을 새로 만들지 않는다(하네스 미커밋 검사 보호). 템플릿은 CRLF 체크아웃에서도 같은 바이트가 되도록 LF로 정규화한다.
+P003(2026-11-18)은 설치 위치에 따라 커밋 바이트가 달라지는 문제를 Git 밖 로더로 풀었다. P027(2026-12-04)에서는 Orca 미리보기가 저장소 밖 설치 파일 요청을 막고, 프로젝트 진입 HTML도 미리보기 프로토콜을 받아들이지 않는다는 실측을 근거로 로더의 목적지를 변경했다. 진입 HTML v2(`pace:backlog-shared:2`)는 기존 바이트를 유지한다. `local.js`는 `pace-assets/<내용 해시>/`의 실제 복사본을 열람 HTML 기준 상대 경로로 가리킨다. 로더가 새 복사본을 가리킨 뒤 목록·해시가 맞는 옛 복사본만 정리한다. Git 추적 파일·링크·사용자 변경은 보존한다.
 
-교차 검토(codex, 4차 pass)로 굳힌 안전 경계: ① 제외 판단은 `git check-ignore -q`와 `-v` 출처가 `backlogs/dashboard/.gitignore`이고 규칙이 `!`로 시작하지 않을 때만 — `-v`는 부정 규칙에 맞아도 종료 0이라 단독으로 쓰면 안 된다. info/exclude·전역 규칙에만 기대면 새 clone에 규칙이 없다. 규칙 파일 자체가 제외돼도 실패. ② 기존 .gitignore는 고치지 않는다(사용자 부정 규칙을 덧붙임으로 무력화하지 않음). ③ local.js 소유권은 URL 줄이 생성 형태 그대로(`JSON.stringify` 정본 일치 — 같은 줄 덧붙임·중복 키 거부)인 생성본만. ④ 추적 중인 local.js는 쓰지 않는다. ⑤ 부분 실패 복구는 이번에 쓴 파일이 쓴 내용 그대로일 때만 — 확인 직후 교체 경합은 잠금 없이 남는 좁은 창. refresh는 수정하지 않은 v2 진입점에서만 연결을 맞춘다.
+백로그의 기존 `backlogs/dashboard/.gitignore`는 `/local.js`만 빼고 그대로 둔다. 새 복사본 폴더의 `*` 규칙은 자산과 함께 원자적으로 배치한다. 새 clone에서 제외 규칙이 재현되도록 로더의 제외 출처를 확인한다. 새 로더는 생성 바이트가 일치할 때만 바꾼다. 옛 PACE 생성 로더는 원본 구조가 일치해야 한 번 갱신된다. 생성본 판정 때 사용한 구형 경로는 브라우저에 전달되지 않는다.
 
-버린 길: README.html을 Git에서 빼기(새 clone·worktree가 data.js만 있어 부분 설치로 판정되고 pull 때 파일이 지워짐), 공용 자산 복제(공용 설치본 결정 역행), 현행 유지(PC마다 Git 변경·커밋하면 다른 PC 화면 깨짐).
-
-v1(설치본 file URL을 직접 담음)은 판별용으로만 남는다. 경로만 다른 v1 생성본은 init이 v2로 바꾸고 refresh는 바꾸지 않는다. 고친 v1과 공용 참조가 아닌 기존 화면은 바이트를 보존해 전환하지 않았음을 알린다. OPAL 진입점은 v1과 표지·문구만 다르므로 v1 렌더와 비교한다. 자동 add/commit이나 초안 보호 우회는 하지 않는다.
+v1 진입 HTML(표지 `pace:backlog-shared:1`)은 판별용으로만 남는다. 경로만 다른 v1 생성본은 init이 v2로 바꾸고 refresh는 바꾸지 않는다. 고친 진입 HTML과 사용자 화면은 바이트를 보존한다. OPAL 진입점도 생성 원문을 확인한 뒤 v2와 로컬 자산으로 전환한다. 자동 add/commit이나 초안 보호 우회는 하지 않는다.
 
 ## 근거 변경 대조 (2026-11-24)
 
@@ -70,6 +68,6 @@ skills/pace-project-init/SKILL.md의 변경은 분석 단계의 서브에이전�
 
 ## 프로젝트 대시보드의 라이브 자료 경계
 
-진행 worktree 사건을 백로그 현황판의 추적 자료에 넣으면 상태를 읽기만 해도 양쪽 체크아웃에 변경과 충돌이 생긴다. P021은 공유 생성본을 Git 공용 디렉터리에 두었다. P023은 탐색기에서 찾기 쉽게 main 체크아웃의 `projects/dashboard/`로 옮겼다. main과 linked worktree는 검증한 main 경로 한 곳에 게시한다. 첫 게시가 Git 탐색과 겹쳐도 무시 규칙이 없는 폴더를 보지 않도록 `*` 한 줄짜리 `.gitignore`가 든 폴더째 임시 위치에서 원자적으로 배치한다. 별도 Git 디렉터리만 있고 `core.worktree` 설정이 없으면 linked worktree에서 primary 체크아웃을 알아낼 수 없다. 이 경우에는 쓰기 전에 갱신을 중단한다. 프로젝트 등록 범위와 지표 원천은 project list 및 stats를 따르고, SC01 진입 HTML은 공용 자산 경로를 `local.js`에서 읽는다.
+진행 worktree 사건을 백로그 현황판의 추적 자료에 넣으면 상태를 읽기만 해도 양쪽 체크아웃에 변경과 충돌이 생긴다. P021은 공유 생성본을 Git 공용 디렉터리에 두었다. P023은 탐색기에서 찾기 쉽게 main 체크아웃의 `projects/dashboard/`로 옮겼다. main과 linked worktree는 검증한 main 경로 한 곳에 게시한다. 첫 게시가 Git 탐색과 겹쳐도 무시 규칙이 없는 폴더를 보지 않도록 `*` 한 줄짜리 `.gitignore`가 든 폴더째 임시 위치에서 원자적으로 배치한다. 별도 Git 디렉터리만 있고 `core.worktree` 설정이 없으면 linked worktree에서 primary 체크아웃을 알아낼 수 없다. 이 경우에는 쓰기 전에 갱신을 중단한다. 프로젝트 등록 범위와 지표 원천은 project list 및 stats를 따르고, SC01 진입 HTML은 같은 폴더의 `local.js`에서 화면 자산 복사본의 상대 경로를 읽는다.
 
 자동 게시가 도구 세션까지 읽으면 계기 명령이 불필요하게 늦어진다. 수동 게시 때만 도구 세션 토큰을 새로 집계하고 그 시각을 함께 이월한다. 호출 원장은 stats와 같은 병합 원본을 자동·수동 게시 때마다 읽는다. 검토 사건은 판정 시각의 증거이므로 작업 구간으로 이어 붙이지 않는다. 검토 작업 시간은 팀 원본의 reviewer 호출 시간에서만 얻는다. 기존 백로그 현황판의 finish·merge 커밋 정책과 실패 전파를 보존하기 위해 새 화면은 다음 갱신 계기에 이를 반영한다. 상태 변경이 확정된 뒤 수집하며, 게시 실패는 경고로 격리한다. 경합 실측에서는 새 자료와 앞선 수동 토큰을 각각 보존했고, 강제 종료로 남은 게시 잠금은 소유 프로세스의 종료와 파일 신원으로 회수했다. 근거는 docs/DASHBOARD.md와 P021 T01 재검증이다.

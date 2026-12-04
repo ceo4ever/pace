@@ -323,14 +323,9 @@ test('legacy script remains usable from its own checkout', async () => {
   const { cp, readdir } = await import('node:fs/promises');
   const root = tempDir('pace-dashboard-script-');
   await mkdir(join(root, 'scripts'), { recursive: true });
-  await mkdir(join(root, 'src/project'), { recursive: true });
   await mkdir(join(root, 'backlogs/dashboard'), { recursive: true });
   await cp(resolve('scripts/backlog-dashboard.ts'), join(root, 'scripts/backlog-dashboard.ts'));
-  await cp(resolve('src/project/dashboard.ts'), join(root, 'src/project/dashboard.ts'));
-  await mkdir(join(root, 'src/core'), { recursive: true });
-  await cp(resolve('src/project/dashboard-layout.ts'), join(root, 'src/project/dashboard-layout.ts'));
-  await cp(resolve('src/core/paths.ts'), join(root, 'src/core/paths.ts'));
-  await cp(resolve('src/core/fsutil.ts'), join(root, 'src/core/fsutil.ts'));
+  await cp(resolve('src'), join(root, 'src'), { recursive: true });
   await writeFile(join(root, 'backlogs/README.html'), 'dashboard');
   await writeFile(join(root, 'backlogs/dashboard/data.js'), 'old');
   assert.equal(spawnSync('git', ['init', '-q', root]).status, 0);

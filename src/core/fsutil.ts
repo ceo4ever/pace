@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { randomBytes } from "node:crypto";
 
 /** 임시 파일에 다 쓴 뒤 공개한다. exclusive면 이미 있는 대상을 바꾸지 않는다. */
-export function writeFileAtomic(path: string, content: string, { exclusive = false } = {}): void {
+export function writeFileAtomic(path: string, content: string | Uint8Array, { exclusive = false } = {}): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = join(dirname(path), `.${randomBytes(6).toString("hex")}.tmp`);
   const fd = openSync(tmp, "wx");

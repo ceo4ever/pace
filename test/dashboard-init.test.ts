@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, readdirSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join, relative, toNamespacedPath } from 'node:path';
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, readdirSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, toNamespacedPath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { packageRoot } from '../src/core/paths.ts';
 import { initDashboard, isProtectedInitTarget } from '../src/project/dashboard-init.ts';
@@ -442,7 +442,7 @@ test("new Git initialization rejects the HOME and filesystem root boundaries bef
   assert.equal(existsSync(join(home, '.git')), false);
 });
 
-test('shared dashboard init keeps only project entry and data, and shares one runtime', () => {
+test('shared dashboard init copies its runtime into a Git-ignored folder below the entry', () => {
   const one = repo(), two = repo(), home = tempDir();
   for (const root of [one, two]) assert.equal(runPace(['backlog', 'init'], { cwd: root, home }).status, 0);
   const html = readFileSync(join(one, 'backlogs/README.html'), 'utf8');
@@ -450,10 +450,31 @@ test('shared dashboard init keeps only project entry and data, and shares one ru
   assert.doesNotMatch(html, /file:/);
   assert.equal(html, readFileSync(join(two, 'backlogs/README.html'), 'utf8'));
   for (const root of [one, two]) {
-    assert.deepEqual(readdirSync(join(root, 'backlogs/dashboard')).sort(), ['.gitignore', 'data.js', 'local.js']);
-    assert.match(readFileSync(join(root, 'backlogs/dashboard/local.js'), 'utf8'), /file:.*src\/dashboard\/backlog\/app\.js/);
+    assert.deepEqual(readdirSync(join(root, 'backlogs/dashboard')).sort(), ['.gitignore', 'data.js', 'local.js', 'pace-assets']);
+    const { local, assets } = installedBacklogAssets(root);
+    for (const name of ['style.css', 'core.js', 'app.js']) {
+      const copied = readFileSync(join(assets, name));
+      assert.deepEqual(copied, readFileSync(join(packageRoot, 'src/dashboard/backlog', name)));
+      assertNoAbsoluteAssets(copied.toString('utf8'));
+    }
+    assertNoAbsoluteAssets(local + html);
   }
 });
+
+function assertNoAbsoluteAssets(source: string): void {
+  assert.doesNotMatch(source, /(?:file|https?):\/\/|["'](?:\/\/|[a-z]:[/\\])[^"']|(?:src|href)\s*=\s*["']\/|(?:url\(|@import\s+)\s*["']?\//i);
+}
+
+function installedBacklogAssets(root: string): { local: string; assets: string } {
+  const local = readFileSync(join(root, 'backlogs/dashboard/local.js'), 'utf8');
+  const files = JSON.parse(/^  var u = (.+);$/m.exec(local)?.[1] ?? '{}') as Record<string, string>;
+  assert.deepEqual(Object.keys(files), ['style', 'core', 'app']);
+  assert.match(files.style!, /^dashboard\/pace-assets\/[a-f0-9]{64}\/style\.css$/);
+  const base = files.style!.slice(0, -'style.css'.length);
+  assert.equal(files.core, base + 'core.js');
+  assert.equal(files.app, base + 'app.js');
+  return { local, assets: dirname(join(root, 'backlogs', files.style!)) };
+}
 
 function copiedDashboard(root: string, custom = false): Buffer {
   const ui = JSON.parse(readFileSync(join(packageRoot, 'test/fixtures/backlog-dashboard-copy.json'), 'utf8')) as Record<string, string>;
@@ -481,18 +502,23 @@ function runtimeCopy(name: string): string {
   return app;
 }
 
-test('installed runtime URLs escape special paths and can rebind without touching project data', async () => {
-  const { pathToFileURL } = await import('node:url');
+test('P-3: init copies the new installation bytes and prunes removed files under special paths', () => {
   const first = runtimeCopy('PACE space # & 한글'), next = runtimeCopy('PACE next'), root = repo(), home = tempDir();
+  writeFileSync(join(first, 'src/dashboard/backlog/removed.css'), '/* removed after updating PACE */');
+  writeFileSync(join(next, 'src/dashboard/backlog/app.js'), '// updated application\n');
   const run = (app: string) => spawnSync(process.execPath, [join(app, 'bin/pace.ts'), 'backlog', 'init'], { cwd: root, encoding: 'utf8', env: { ...process.env, HOME: home, PACE_HOME: home } });
   assert.equal(run(first).status, 0);
-  const entry = join(root, 'backlogs/README.html'), data = join(root, 'backlogs/dashboard/data.js'), local = join(root, 'backlogs/dashboard/local.js');
-  // 특수 문자 경로는 JSON 문자열 안의 file URL로만 들어간다
-  assert.ok(readFileSync(local, 'utf8').includes(JSON.stringify(pathToFileURL(join(first, 'src/dashboard/backlog/app.js')).href)));
+  const entry = join(root, 'backlogs/README.html'), data = join(root, 'backlogs/dashboard/data.js');
+  const previous = installedBacklogAssets(root);
+  assert.ok(existsSync(join(previous.assets, 'removed.css')));
   const firstEntry = readFileSync(entry), original = readFileSync(data);
   const rebound = run(next);
-  assert.equal(rebound.status, 0);
-  assert.ok(readFileSync(local, 'utf8').includes(pathToFileURL(join(next, 'src/dashboard/backlog/app.js')).href));
+  assert.equal(rebound.status, 0, rebound.stderr);
+  const updated = installedBacklogAssets(root);
+  assertNoAbsoluteAssets(updated.local);
+  assert.equal(readFileSync(join(updated.assets, 'app.js'), 'utf8'), '// updated application\n');
+  assert.equal(existsSync(previous.assets), false);
+  assert.equal(existsSync(join(updated.assets, 'removed.css')), false);
   assert.deepEqual(readFileSync(entry), firstEntry, 'P-1: 설치본이 달라도 진입 HTML 바이트가 같다');
   assert.deepEqual(readFileSync(data), original);
   const edited = readFileSync(entry, 'utf8') + '<!-- user note -->';
@@ -509,17 +535,98 @@ const gitStatus = (root: string) => spawnSync('git', ['-C', root, 'status', '--p
 const runWith = (app: string, root: string, home: string, command = 'init') => spawnSync(process.execPath, [join(app, 'bin/pace.ts'), 'backlog', command], { cwd: root, encoding: 'utf8', env: { ...process.env, HOME: home, PACE_HOME: home } });
 
 test('P-2: 다른 설치본(PC)에서 init해도 커밋된 대시보드에 Git 변경이 없다', () => {
-  const pcA = runtimeCopy('pc-a'), pcB = runtimeCopy('pc-b'), root = repo(), home = tempDir();
-  const first = runWith(pcA, root, home);
+  const pcA = runtimeCopy('pc-a'), pcB = runtimeCopy('pc-b'), root = repo(), homeA = tempDir(), homeB = tempDir();
+  const first = runWith(pcA, root, homeA);
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /\.gitignore를 함께 커밋/);
   assert.equal(spawnSync('git', ['-C', root, 'check-ignore', '-q', 'backlogs/dashboard/local.js']).status, 0);
   commitAll(root);
   assert.equal(gitStatus(root), '');
-  const second = runWith(pcB, root, home);
+  const initial = installedBacklogAssets(root);
+  const second = runWith(pcB, root, homeB);
   assert.equal(second.status, 0, second.stderr);
   assert.equal(gitStatus(root), '', 'PC 경로 변경은 Git 밖 local.js에만 생긴다');
-  assert.ok(readFileSync(join(root, 'backlogs/dashboard/local.js'), 'utf8').includes(pathToFileURL(join(pcB, 'src/dashboard/backlog/core.js')).href));
+  assert.deepEqual(installedBacklogAssets(root), initial);
+  const third = runWith(pcB, root, homeB, 'refresh');
+  assert.equal(third.status, 0, third.stderr);
+  assert.equal(gitStatus(root), '');
+});
+
+test('P-4/P-5: refresh and init replace the old generated loader but preserve edited URLs', () => {
+  const home = tempDir();
+  for (const command of ['refresh', 'init', 'tracked refresh']) {
+    const root = repo();
+    assert.equal(runPace(['backlog', 'init'], { cwd: root, home }).status, 0);
+    commitAll(root);
+    const current = installedBacklogAssets(root);
+    renameSync(dirname(current.assets), join(tempDir(), 'new-layout'));
+    const loader = join(root, 'backlogs/dashboard/local.js');
+    const base = pathToFileURL(join(tempDir(), '외부 설치 #', 'src/dashboard/backlog') + '/').href;
+    const old = current.local.replace(/dashboard\/pace-assets\/[a-f0-9]{64}\//g, base);
+    const run = () => {
+      if (command !== 'tracked refresh') return runPace(['backlog', command], { cwd: root, home });
+      const module = new URL('../src/project/dashboard.ts', import.meta.url).href;
+      return spawnSync(process.execPath,
+        ['--input-type=module', '-e', `import { generateDashboard } from ${JSON.stringify(module)}; generateDashboard(process.cwd(), true);`],
+        { cwd: root, encoding: 'utf8', env: { ...process.env, PACE_HOME: home } });
+    };
+    writeFileSync(loader, old.replace(base + 'core.js', 'file:///D:/user/core.js'));
+    const rejected = run();
+    assert.match(rejected.stderr, /고친/);
+    assert.match(readFileSync(loader, 'utf8'), /user\/core/);
+    writeFileSync(loader, old);
+    const converted = run();
+    assert.equal(converted.status, 0, converted.stderr);
+    assert.equal(readFileSync(loader, 'utf8'), current.local);
+    assert.equal(gitStatus(root), '');
+  }
+});
+
+test('P-6: a user folder with the planned asset name and ignore rule is preserved', () => {
+  const root = repo(), home = tempDir();
+  const folder = join(root, 'backlogs/dashboard/pace-assets');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, '.gitignore'), '*\n');
+  writeFileSync(join(folder, 'app.js'), '// user file');
+  const before = treeSnapshot(root);
+  const result = runPace(['backlog', 'init'], { cwd: root, home });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /PACE가 만든 대시보드 자산 폴더인지 확인할 수 없어 보존/);
+  assert.equal(treeSnapshot(root), before);
+});
+
+test('P-6: refresh preserves user files, modified copies, tracked files and symlinks', () => {
+  const root = repo(), home = tempDir(), next = runtimeCopy('updated runtime');
+  assert.equal(runPace(['backlog', 'init'], { cwd: root, home }).status, 0);
+  commitAll(root);
+  const before = installedBacklogAssets(root);
+  const copiedCore = join(before.assets, 'core.js');
+  const user = join(before.assets, 'extra.css');
+  writeFileSync(user, '/* user */');
+  writeFileSync(copiedCore, '// modified by user');
+  const outside = join(tempDir(), 'outside.js');
+  writeFileSync(outside, '// outside');
+  if (process.platform !== 'win32') {
+    unlinkSync(join(before.assets, 'app.js'));
+    symlinkSync(outside, join(before.assets, 'app.js'));
+  }
+  const gitPath = relative(root, user);
+  assert.equal(spawnSync('git', ['-C', root, 'add', '-f', '--', gitPath]).status, 0);
+  writeFileSync(join(next, 'src/dashboard/backlog/app.js'), '// updated');
+  const rejected = runWith(next, root, home, 'refresh');
+  assert.match(rejected.stderr, /추적 중/);
+  assert.deepEqual(installedBacklogAssets(root), before);
+  assert.equal(readFileSync(join(before.assets, 'style.css'), 'utf8'), readFileSync(join(packageRoot, 'src/dashboard/backlog/style.css'), 'utf8'));
+  assert.equal(spawnSync('git', ['-C', root, 'reset', '-q', 'HEAD', '--', gitPath]).status, 0);
+  const refreshed = runWith(next, root, home, 'refresh');
+  assert.equal(refreshed.status, 0, refreshed.stderr);
+  assert.notEqual(installedBacklogAssets(root).assets, before.assets);
+  assert.equal(existsSync(join(before.assets, 'style.css')), false);
+  assert.equal(readFileSync(user, 'utf8'), '/* user */');
+  assert.equal(readFileSync(copiedCore, 'utf8'), '// modified by user');
+  assert.equal(readFileSync(outside, 'utf8'), '// outside');
+  if (process.platform !== 'win32') assert.equal(readFileSync(join(before.assets, 'app.js'), 'utf8'), '// outside');
+  assert.equal(gitStatus(root), '');
 });
 
 test('P-3: 수정하지 않은 v1 진입점은 v2로 바꾸고, 고친 v1 진입점은 보존한다', async () => {

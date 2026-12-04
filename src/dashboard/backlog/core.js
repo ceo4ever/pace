@@ -2,7 +2,22 @@
 'use strict';
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const safePath = p => /^(backlogs|projects)\//.test(p) && !p.split('/').some(x=>!x || x==='.' || x==='..' || x.startsWith('.') || /^(node_modules)$/i.test(x) || /\.local\./i.test(x)) && !/^backlogs\/(?:backup\/)?[^/]+\/sources(?:\/|$)/i.test(p) && !/(secret|credential|token|private|\.env)/i.test(p);
-const resolvePath = (base, rel) => { try { const u=new URL(rel, 'https://local.invalid/'+base); if(u.origin!=='https://local.invalid')return null; const p=decodeURIComponent(u.pathname.slice(1)); return safePath(p)?p:null; }catch{return null} };
+function resolvePath(base,rel){
+  const link=rel.trim().replace(/[\t\n\r]/g,'').replaceAll('\\','/').split(/[?#]/,1)[0];
+  if(!link)return safePath(base)?base:null;
+  if(/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(link))return null;
+  const absolute=link.startsWith('/');
+  const parts=absolute?[]:base.split('/').slice(0,-1);
+  try{
+    for(const raw of (absolute?link.slice(1):link).split('/')){
+      const part=decodeURIComponent(raw);
+      if(part==='..')parts.pop();
+      else if(part!=='.')parts.push(part);
+    }
+    const path=parts.join('/');
+    return safePath(path)?path:null;
+  }catch{return null}
+}
 
 const backlogFilters = ['대기','진행','완료','보류','기타','전체'];
 const backlogLabel = value => value==='대기'?'발의':value;

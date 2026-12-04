@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { recordAgentCall, unknownCallValue, type AgentCall } from "../src/project/agent-calls.ts";
@@ -12,6 +12,7 @@ import { completeGateEvent } from "../src/project/event-log.ts";
 import { collectDashboardSuggestions } from "../src/project/dashboard-suggestions.ts";
 import { collectProjectDashboard } from "../src/project/project-dashboard.ts";
 import { loadTeamMember } from "../src/team/store.ts";
+import { packageRoot } from "../src/core/paths.ts";
 import { runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
 
 const active = "projects/P002_260101_진행";
@@ -73,6 +74,13 @@ function fixture() {
   const snapshot = (): Snapshot => JSON.parse(raw().slice("window.PACE_PROJECT_DASHBOARD = ".length, -2));
   const addCall = (row: AgentCall, checkout = worktree) => recordAgentCall({ root: checkout, directory: active, task: row.task }, row);
   return { home, configEnv, root, worktree, pace, git, dir, contract, event, addCall, cache, raw, snapshot };
+}
+
+function projectAssets(cache: string): string {
+  const loader = readFileSync(join(cache, "local.js"), "utf8");
+  const dir = /^window\.PACE_PROJECT_ASSETS = "(\.\/pace-assets\/[a-f0-9]{64}\/)";\n$/.exec(loader)?.[1];
+  assert.ok(dir, loader);
+  return join(cache, dir);
 }
 
 test("project dashboard reads the owning worktree and uses stats and the recorded task sequence", () => {
@@ -183,6 +191,15 @@ test("project dashboard CLI opens the shared main entry, freezes tokens and isol
   const entry = join(f.cache, "index.html");
   assert.equal(readFileSync(join(f.home, "opened"), "utf8").trim(), pathToFileURL(entry).href);
   assert.equal(readFileSync(entry, "utf8"), readFileSync(new URL("../src/dashboard/project/page.html", import.meta.url), "utf8").replaceAll("\r\n", "\n"));
+  const assets = projectAssets(f.cache);
+  for (const name of ["style.css", "app.js"]) {
+    assert.deepEqual(readFileSync(join(assets, name)), readFileSync(join(packageRoot, "src/dashboard/project", name)));
+  }
+  assert.deepEqual(readFileSync(join(assets, "backlog.css")), readFileSync(join(packageRoot, "src/dashboard/backlog/style.css")));
+  assert.match(readFileSync(join(assets, "style.css"), "utf8"), /^@import "\.\/backlog\.css";/);
+  for (const file of [entry, join(f.cache, "local.js"), join(assets, "style.css"), join(assets, "backlog.css"), join(assets, "app.js")]) {
+    assert.doesNotMatch(readFileSync(file, "utf8"), /(?:file|https?):\/\/|["'](?:\/\/|[a-z]:[/\\])[^"']|(?:src|href)\s*=\s*["']\/|(?:url\(|@import\s+)\s*["']?\//i);
+  }
   assert.deepEqual(state(), before);
   const tokens = f.snapshot().projects[1]!.tokens;
   assert.equal(f.snapshot().projects[1]!.flow[1]?.name, "직접 편집");
@@ -227,6 +244,49 @@ test("project dashboard CLI opens the shared main entry, freezes tokens and isol
   assert.deepEqual(state(), beforeFailure);
   assert.ok(existsSync(data));
   assert.equal(readFileSync(data + ".previous", "utf8"), original);
+});
+
+test("project dashboard refresh updates local copies and protects user edits during migration", () => {
+  const f = fixture();
+  assert.equal(f.pace(f.worktree, "backlog", "refresh").status, 0);
+  const previous = projectAssets(f.cache);
+  const loader = join(f.cache, "local.js");
+  const old = `window.PACE_PROJECT_ASSETS = ${JSON.stringify(pathToFileURL(join(tempDir(), "외부 설치 #", "src/dashboard/project") + "/").href)};\n`;
+  write(loader, old + "// edited by user\n");
+  const rejected = f.pace(f.worktree, "backlog", "refresh");
+  assert.match(rejected.stderr, /연결 파일을 보존/);
+  assert.equal(readFileSync(loader, "utf8"), old + "// edited by user\n");
+  write(loader, old);
+  assert.equal(f.pace(f.worktree, "backlog", "refresh").status, 0);
+  assert.equal(projectAssets(f.cache), previous);
+
+  const app = tempDir();
+  for (const name of ["bin", "src", "package.json"]) cpSync(join(packageRoot, name), join(app, name), { recursive: true });
+  const source = join(app, "src/dashboard/project");
+  const run = () => spawnSync(process.execPath, [join(app, "bin/pace.ts"), "backlog", "refresh"], {
+    cwd: f.worktree, encoding: "utf8", env: { ...sessionFreeEnv(), ...f.configEnv, PACE_HOME: f.home },
+  });
+  write(join(source, "retired.css"), "/* next version will remove this */");
+  const entry = join(f.cache, "index.html");
+  const page = readFileSync(entry, "utf8");
+  write(entry, page + "<!-- user edit -->\n");
+  const rejectedPage = run();
+  assert.match(rejectedPage.stderr, /화면 파일을 보존/);
+  assert.equal(readFileSync(entry, "utf8"), page + "<!-- user edit -->\n");
+  write(entry, page);
+  const updated = run();
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.doesNotMatch(updated.stderr, /프로젝트 대시보드 갱신 실패/);
+  const next = projectAssets(f.cache);
+  assert.ok(existsSync(join(next, "retired.css")));
+  assert.ok(!existsSync(previous));
+  assert.equal(f.git(f.root, "status", "--porcelain", "--", "projects/dashboard"), "");
+  unlinkSync(join(source, "retired.css"));
+  const pruned = run();
+  assert.equal(pruned.status, 0, pruned.stderr);
+  assert.doesNotMatch(pruned.stderr, /프로젝트 대시보드 갱신 실패/);
+  assert.ok(!existsSync(next), "retired release is removed");
+  assert.ok(!existsSync(join(projectAssets(f.cache), "retired.css")));
 });
 
 test("project dashboard auto refresh shares one Git-ignored main directory from two worktrees", () => {

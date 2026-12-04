@@ -18,19 +18,19 @@
           document.querySelector("#generated-label").textContent = "데이터 기준 " + generated;
         }
       };
-      let assets;
-      try {
-        assets = new URL(window.PACE_PROJECT_ASSETS);
-        if (assets.protocol !== "file:") { assetError(); return; }
-      } catch { assetError(); return; }
+      const assets = window.PACE_PROJECT_ASSETS;
+      if (typeof assets !== "string" || !/^\.\/pace-assets\/[a-f0-9]{64}\/$/.test(assets)) {
+        assetError();
+        return;
+      }
       const sheet = document.createElement("link");
       sheet.rel = "stylesheet";
-      sheet.href = new URL("style.css", assets);
+      sheet.href = assets + "style.css";
       sheet.addEventListener("error", assetError);
       sheet.addEventListener("load", () => {
         if (!getComputedStyle(document.documentElement).getPropertyValue("--kit-primary").trim()) { assetError(); return; }
         const app = document.createElement("script");
-        app.src = new URL("app.js", assets);
+        app.src = assets + "app.js";
         app.addEventListener("error", assetError);
         document.head.append(app);
       });

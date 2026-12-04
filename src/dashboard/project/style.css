@@ -1,4 +1,4 @@
-@import "../backlog/style.css";
+@import "./backlog.css";
 
 .pd-page {
   min-width: 280px;

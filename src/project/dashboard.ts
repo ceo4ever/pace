@@ -3,9 +3,10 @@ import { randomBytes } from 'node:crypto';
 import { resolve, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DASHBOARD_ENTRY, dashboardState, ensureLocalLink, isCurrentSharedEntry } from './dashboard-layout.ts';
+import { dashboardAssetFolder } from './dashboard-assets.ts';
 import { assertSafeGitPath } from '../core/paths.ts';
 
-export function generateDashboard(target: string, trackedOnly = false): string | null {
+export function generateDashboard(target: string, trackedOnly = false, { refreshAssets = true } = {}): string | null {
 assertSafeGitPath(target);
 const root = realpathSync(resolve(target));
 assertSafeGitPath(root);
@@ -17,7 +18,7 @@ for (const part of ['backlogs', 'backlogs/dashboard', 'backlogs/dashboard/data.j
   if (stat.isSymbolicLink() || realpathSync(path) !== path) throw new Error(`안전하지 않은 대시보드 경로: ${part}`);
   if (part.endsWith('.js') || part.endsWith('.html') ? !stat.isFile() : !stat.isDirectory()) throw new Error(`잘못된 대시보드 경로: ${part}`);
 }
-linkThisPc(root);
+if (refreshAssets) linkThisPc(root);
 const dir = join(root, 'backlogs', 'dashboard');
 const lock = join(dir, '.pace-refresh-lock');
 const recovery = join(dir, '.pace-refresh-reaper');
@@ -86,7 +87,8 @@ for (const name of readdirSync(dir)) {
 }
 let paths: string[];
 let ignoredPaths: Set<string>;
-const scanPaths = ['backlogs', 'projects', ':(exclude,top,literal)backlogs/memory'];
+const scanPaths = ['backlogs', 'projects', ':(exclude,top,literal)backlogs/memory',
+  `:(exclude,top,literal)backlogs/dashboard/${dashboardAssetFolder}`];
 {
   const list = spawnSync('git', ['ls-files', '-z', '--cached', ...(trackedOnly ? [] : ['--others', '--exclude-standard']), '--', ...scanPaths], { cwd: root, encoding: 'utf8', maxBuffer: 20_000_000 });
   if (list.status !== 0 || list.stderr.trim()) throw new Error(`Git 파일 목록을 완전히 읽지 못했습니다${list.stderr.trim() ? `: ${list.stderr.trim()}` : ''}. snapshot을 보존했습니다.`);
@@ -201,7 +203,7 @@ return `백로그 대시보드 자료 생성: ${Object.keys(files).length}개, $
 }
 }
 
-/** v2 진입점이면 이 PC의 local.js를 맞춘다(새 clone·worktree). v1 전환은 init 책임이라 건드리지 않는다. 실패는 경고만. */
+/** v2 진입점의 로더와 화면 자산을 갱신한다(새 clone·worktree 포함). v1 전환은 init이 맡는다. */
 function linkThisPc(root: string): void {
   try {
     // 수정하지 않은 v2 진입점만 — 사용자가 고친 화면은 자동으로 손대지 않는다.

@@ -364,9 +364,13 @@ test("T02-S-3 OPAL 공용 대시보드 진입점은 PACE 공용 참조로 바꾸
   assert.equal(readFileSync(join(root, "backlogs", "README.html"), "utf8"), renderDashboardEntry());
   assert.equal(readFileSync(join(root, "backlogs", "dashboard", "data.js"), "utf8"), files["backlogs/dashboard/data.js"]);
   assert.equal(readFileSync(join(root, "backlogs", "내-메모.md"), "utf8"), files["backlogs/내-메모.md"]);
-  // P003: 진입점에는 PC 경로가 없고 이 PC 연결은 Git 밖 local.js에 둔다
   assert.doesNotMatch(readFileSync(join(root, "backlogs", "README.html"), "utf8"), /file:/);
-  assert.equal(readFileSync(join(root, "backlogs", "dashboard", "local.js"), "utf8"), renderLocalLoader());
+  const local = readFileSync(join(root, "backlogs/dashboard/local.js"), "utf8");
+  const release = /dashboard\/pace-assets\/([a-f0-9]{64})\/app\.js/.exec(local)?.[1];
+  assert.ok(release);
+  assert.equal(local, renderLocalLoader(release));
+  assert.deepEqual(readFileSync(join(root, "backlogs/dashboard/pace-assets", release, "app.js")),
+    readFileSync(new URL("../src/dashboard/backlog/app.js", import.meta.url)));
   assert.equal(spawnSync("git", ["-C", root, "check-ignore", "-q", "backlogs/dashboard/local.js"]).status, 0);
 });
 

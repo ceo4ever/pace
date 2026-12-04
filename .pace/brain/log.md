@@ -245,3 +245,4 @@
 ## [2026-12-04] update | 메모리 두 영역 — 프로필과 프로젝트 (.pace/brain/pages/concept/memory-two-scopes.md)
 ## [2026-12-04] update | 작업 하네스 실측 함정 (.pace/brain/pages/concept/작업-하네스-실측-함정.md)
 ## [2026-12-04] lint | P026의 비밀 판정 변경과 맞닿은 작업 하네스 및 메모리 페이지를 대조했다. 검토 기록의 CRLF 처리와 경로 없는 메모리 판정 경계를 반영했다.
+## [2026-12-04] update | 백로그 대시보드 자동 갱신과 Git 경계 (.pace/brain/pages/concept/백로그-대시보드-자동-갱신과-git-경계.md)

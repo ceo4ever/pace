@@ -56,7 +56,7 @@
 | 의도 파악 기획 | `src/intent/` | TypeScript | `pace intent` — 스킬 pace-intent의 기계적 일(렌즈·인계 문서 검사, 설계 문서 렌더·미리보기) · [PLANNING-TOOLS](PLANNING-TOOLS.md#의도-파악-기획) |
 | 워크스페이스 등록부 | `src/project/workspace-registry.ts`, `src/project/agent-definition.ts` | TypeScript | `PACE_HOME/projects/` 후보·활성 워크스페이스와 `.pace/AGENT.md` 정의(`pace_agent_version: 2`) 연결. Git worktree 관리는 기존 작업 하네스 책임 · — |
 | OPAL 가져오기 | `src/project/adopt-opal.ts` | TypeScript | `pace adopt opal [--cwd <폴더>] [--apply]` — `.opal/`→`.pace/` 전환(기본 미리보기) · [ADOPT-OPAL](ADOPT-OPAL.md) |
-| 백로그 대시보드 | `src/dashboard/`, `src/project/dashboard*.ts` | JS·CSS·TypeScript | `pace backlog init·refresh` — 백로그·프로젝트 현황 HTML, PC 경로는 Git 밖 `local.js` · [DASHBOARD](DASHBOARD.md) |
+| 백로그 대시보드 | `src/dashboard/`, `src/project/dashboard*.ts` | JS·CSS·TypeScript | `pace backlog init·refresh` — 백로그·프로젝트 현황 HTML, 화면 자산은 HTML 하위 Git 밖 복사본 · [DASHBOARD](DASHBOARD.md) |
 | 설치 | `src/setup/`, `scripts/install.sh`, `scripts/install.ps1`·`install.cmd` | TypeScript·sh·PowerShell | 훅·대체 규칙·스킬 등록, `pace onboard` — PACE 표지가 있는 것만 바꾼다 · [SETUP](SETUP.md) |
 | 스킬 | `skills/` | Markdown (Agent Skills) | 설치되는 기본 스킬 묶음(프로젝트·메모리·브레인·기획·교본·Canvas 등) · [SKILLS](SKILLS.md) |
 | 플레이북 생성기 | `skills/pace-playbook-maker/` | Markdown + Node `.mjs` 도구 | 목표 → 인터뷰 → 수행·가림 캡처 → 플레이북(업무 스킬 한 벌) 생성, 주행·자가 복구 · [PLAYBOOK](PLAYBOOK.md) |
@@ -127,7 +127,7 @@
 | `docs/SETUP.md` | 설치 경계와 Canvas 묶음 설치 | ops | `src/setup/**`, `scripts/install*`, `skills/pace-canvas-skills/**` | 작업 시 |
 | `docs/RELEASE.md` | 릴리즈 — 태그 전 점검·릴리즈 커밋·게시 순서 | ops | `package.json`, `package-lock.json`, `test/pace-paths.test.ts` | 릴리즈 시 |
 | `docs/PLAYBOOK.md` | 플레이북 생성기 구조 | architecture | `skills/pace-playbook-maker/**` | 작업 시 |
-| `docs/DASHBOARD.md` | 백로그 대시보드 — 공용 자산·PC 경로 분리·init·refresh | architecture | `src/dashboard/**`, `src/project/dashboard*.ts`, `backlogs/**` | 작업 시 |
+| `docs/DASHBOARD.md` | 백로그·프로젝트 대시보드 — 자산 복사·Git 경계·init·refresh | architecture | `src/dashboard/**`, `src/project/dashboard*.ts`, `backlogs/**` | 작업 시 |
 | `docs/SKILLS.md` | 설치되는 기본 스킬 목록과 각 스킬의 역할 | architecture | `skills/**` | 작업 시 |
 
 ## 용어

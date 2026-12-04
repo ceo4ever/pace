@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { writeFileAtomic } from "../core/fsutil.ts";
@@ -9,18 +9,34 @@ import { assertSafeGitPath, packageRoot } from "../core/paths.ts";
 import type { TeamMember } from "../team/model.ts";
 import { loadTeamMember, safeTeamPath } from "../team/store.ts";
 import { summarizeAgentCalls, type AgentCallLedger, type AgentCallTotals } from "./agent-calls.ts";
+import { assertDashboardUntracked, dashboardAssetFolder, dashboardAssetHash, dashboardGit, dashboardIgnore, withDashboardAssets } from "./dashboard-assets.ts";
+import { sameFile, withDashboardLock } from "./dashboard-lock.ts";
 import { collectDashboardSuggestions, dashboardOpenRequests, type DashboardSuggestion } from "./dashboard-suggestions.ts";
 import { readEvents, type ProjectEvent } from "./event-log.ts";
 import { findProject, openRepo, readState, statsRepo, tableRows, type Repo } from "./harness.ts";
 import { metricGateCommand, questionIntervals } from "./metrics.ts";
 import { collectDashboard, type Dashboard } from "./metrics-report.ts";
 
-const entryMarker = "<!-- pace:project-dashboard -->";
 const snapshotPrefix = "window.PACE_PROJECT_DASHBOARD = ";
 const loaderPrefix = "window.PACE_PROJECT_ASSETS = ";
 const dashboardDirectory = "projects/dashboard";
-const dashboardIgnore = "*\n";
 const assetDirectory = join(packageRoot, "src", "dashboard", "project");
+// Published project pages before P027, including the first P021 page.
+const previousPageHashes = new Set([
+  "8ecfe46ac09c5dd532e8882933eeae693eb205d1f30c679e43a3651d6c6f5691",
+  "38702ac28f921d7af783ef6dfaa61fa86689fc9a3847aae6e64bc2661af6772d",
+]);
+
+function isGeneratedLoader(source: string): boolean {
+  const text = source.replaceAll("\r\n", "\n");
+  const match = /^window\.PACE_PROJECT_ASSETS = "([^"\r\n]+)";\n$/.exec(text);
+  if (!match || match[0] !== text) return false;
+  const path = match[1]!;
+  if (/^\.\/pace-assets\/[a-f0-9]{64}\/$/.test(path)) return true;
+  const old = URL.parse(path);
+  return !!old && old.protocol === "file:" && old.href === path && !old.search && !old.hash &&
+    old.pathname.endsWith("/src/dashboard/project/");
+}
 
 type Metrics = Pick<Dashboard, "project" | "tasks" | "eventCounts" | "reviews" | "reviewLedger" | "gateNotices"> & {
   gates: { task: string | null; passed: number; total: number }[];
@@ -204,7 +220,7 @@ function readSnapshot(path: string, repair: boolean): ProjectDashboard | null {
   if (!lstatSync(path, { throwIfNoEntry: false })) return null;
   const text = readFileSync(path, "utf8");
   if (!text.startsWith(snapshotPrefix)) {
-    if (repair) return null;
+    if (repair && text === "") return null;
     throw new Error("기존 프로젝트 자료 파일을 보존했습니다");
   }
   try {
@@ -213,74 +229,6 @@ function readSnapshot(path: string, repair: boolean): ProjectDashboard | null {
       snapshot.projects.every((project) => project && /^P\d{3}$/.test(project.id) && Array.isArray(project.events) && Array.isArray(project.flow) && project.metrics?.project)) return snapshot;
   } catch { /* Generated data can be recovered by a manual refresh. */ }
   return null;
-}
-
-function sameFile(left: { dev: number; ino: number }, right: { dev: number; ino: number } | undefined): boolean {
-  return right !== undefined && left.dev === right.dev && left.ino === right.ino;
-}
-
-const lockMarker = "pace-project-dashboard ";
-
-function deadOwner(path: string, observed: Stats): boolean {
-  if (!observed.isFile() || observed.size > 64) return false;
-  let fd: number | undefined;
-  try {
-    fd = openSync(path, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0));
-    if (!sameFile(observed, fstatSync(fd))) return false;
-    const text = readFileSync(fd, "utf8");
-    if (!text.startsWith(lockMarker)) return false;
-    const owner = text.slice(lockMarker.length);
-    if (!/^[1-9]\d{0,9}\n$/.test(owner) || Number(owner) <= 1 || Number(owner) > 2_147_483_647) return false;
-    try { process.kill(Number(owner), 0); }
-    catch (error) { return (error as NodeJS.ErrnoException).code === "ESRCH"; }
-    return false;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-    return false;
-  } finally { if (fd !== undefined) closeSync(fd); }
-}
-
-function withDashboardLock<T>(directory: string, action: () => T): T {
-  const path = join(directory, ".write-lock");
-  const recovery = join(directory, ".recover-lock");
-  const owner = `${lockMarker}${process.pid}\n`;
-  const wait = new Int32Array(new SharedArrayBuffer(4));
-  const until = performance.now() + 3000;
-  const release = (file: string, identity: Stats) => {
-    if (sameFile(identity, lstatSync(file, { throwIfNoEntry: false }))) unlinkSync(file);
-  };
-  for (;;) {
-    try { writeFileAtomic(path, owner, { exclusive: true }); break; }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
-    const observed = lstatSync(path, { throwIfNoEntry: false });
-    if (observed && deadOwner(path, observed)) {
-      let guard: Stats | undefined;
-      try {
-        writeFileAtomic(recovery, owner, { exclusive: true });
-        guard = lstatSync(recovery);
-      } catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
-      if (guard) {
-        try { if (deadOwner(path, observed)) release(path, observed); }
-        finally { release(recovery, guard); }
-        continue;
-      }
-    }
-    if (performance.now() >= until) {
-      throw new Error(`프로젝트 대시보드 쓰기 잠금: ${path} — 실행 중인 PACE가 없음을 확인한 뒤 ${path} 및 ${recovery}의 남은 잠금을 확인·정리하고 다시 실행하세요`);
-    }
-    Atomics.wait(wait, 0, 0, 20);
-  }
-  const identity = lstatSync(path);
-  try { return action(); }
-  finally { release(path, identity); }
-}
-
-function dashboardGit(root: string, args: string[]) {
-  const env = { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", GIT_NO_LAZY_FETCH: "1" };
-  for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"]) delete (env as NodeJS.ProcessEnv)[key];
-  return spawnSync("git", ["-c", "core.fsmonitor=false", "-C", root, ...args], {
-    env, encoding: "utf8", timeout: 5000, windowsHide: true,
-  });
 }
 
 function dashboardMainRoot(gitDirectory: string): string {
@@ -331,23 +279,21 @@ export function publishProjectDashboard(repo: Repo, recount: boolean): string | 
   const base = dashboardMainRoot(gitDirectory);
   if (!lstatSync(safeTeamPath(base, "projects", true), { throwIfNoEntry: false })) return null;
   const directory = safeTeamPath(base, dashboardDirectory, true);
-  const tracked = dashboardGit(base, ["ls-files", "--cached", "-z", "--", `:(top,icase)${dashboardDirectory}`]);
-  if (tracked.status !== 0) throw new Error("프로젝트 대시보드 경로의 Git 인덱스를 확인하지 못했습니다");
-  if (tracked.stdout || [dirname(directory), directory].some((path) => lstatSync(join(path, ".git"), { throwIfNoEntry: false }))) {
+  assertDashboardUntracked(base, dashboardDirectory);
+  if ([dirname(directory), directory].some((path) => lstatSync(join(path, ".git"), { throwIfNoEntry: false }))) {
     throw new Error(`기존 Git 경로를 보존했습니다: ${directory}`);
   }
   ensureDashboardDirectory(base, directory, gitDirectory);
   const candidate = collectProjectDashboard({ ...repo, mainRoot: base }, new Date().toISOString(), recount);
   return withDashboardLock(directory, () => {
+    assertDashboardUntracked(base, dashboardDirectory);
     const entry = safeTeamPath(base, `${dashboardDirectory}/index.html`);
     const data = safeTeamPath(base, `${dashboardDirectory}/data.js`);
     const loader = safeTeamPath(base, `${dashboardDirectory}/local.js`);
     const page = readFileSync(join(assetDirectory, "page.html"), "utf8").replaceAll("\r\n", "\n");
     const current = lstatSync(entry, { throwIfNoEntry: false }) ? readFileSync(entry, "utf8") : null;
-    if (current !== null && !current.startsWith(entryMarker)) throw new Error("기존 프로젝트 대시보드 화면 파일을 보존했습니다");
     const currentLoader = lstatSync(loader, { throwIfNoEntry: false }) ? readFileSync(loader, "utf8") : null;
-    if (currentLoader !== null && !currentLoader.startsWith(loaderPrefix)) throw new Error("기존 프로젝트 대시보드의 자산 연결 파일을 보존했습니다");
-    const assetLink = `${loaderPrefix}${JSON.stringify(pathToFileURL(assetDirectory + "/").href)};\n`;
+    if (currentLoader !== null && !isGeneratedLoader(currentLoader)) throw new Error("기존 프로젝트 대시보드의 자산 연결 파일을 보존했습니다");
     const previous = readSnapshot(data, recount && current !== null && currentLoader !== null);
     const snapshot = previous && previous.generated > candidate.generated ? previous : candidate;
     const oldTokens = new Map(previous?.projects.map(({ id, tokens }) => [id, tokens]));
@@ -364,10 +310,25 @@ export function publishProjectDashboard(repo: Repo, recount: boolean): string | 
       } : null;
     }
     const json = JSON.stringify(snapshot).replaceAll("<", "\\u003c").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
-    if (currentLoader !== assetLink) writeFileAtomic(loader, assetLink);
-    if (current !== page) writeFileAtomic(entry, page);
-    writeFileAtomic(data, `${snapshotPrefix}${json};\n`);
-    return entry;
+    return withDashboardAssets(base, dashboardDirectory, gitDirectory, "project", (release, publishedPages) => {
+      if (current !== null) {
+        const hash = dashboardAssetHash(current.replaceAll("\r\n", "\n"));
+        if (!publishedPages.has(hash) && !previousPageHashes.has(hash)) throw new Error("기존 프로젝트 대시보드 화면 파일을 보존했습니다");
+      }
+      const assetLink = `${loaderPrefix}${JSON.stringify(`./${dashboardAssetFolder}/${release}/`)};\n`;
+      writeFileAtomic(data, `${snapshotPrefix}${json};\n`);
+      if (current !== page) writeFileAtomic(entry, page, { exclusive: current === null });
+      try {
+        if (currentLoader !== assetLink) writeFileAtomic(loader, assetLink, { exclusive: currentLoader === null });
+      } catch (error) {
+        if (current !== page && readFileSync(entry, "utf8") === page) {
+          if (current === null) unlinkSync(entry);
+          else writeFileAtomic(entry, current);
+        }
+        throw error;
+      }
+      return entry;
+    }, page);
   });
 }
 

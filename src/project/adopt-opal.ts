@@ -7,7 +7,7 @@ import { getString, parseFrontmatter } from "../core/frontmatter.ts";
 import { AGENT_BUDGET, agentKind, validateAgentDefinition } from "./agent-definition.ts";
 import { listCandidates, registerWorkspace } from "./workspace-registry.ts";
 import { COMMIT_HOOK, COMMIT_HOOK_MARKER, commitHookPath } from "./harness.ts";
-import { LEGACY_SHARED_MARKER, ensureLocalLink, renderDashboardEntry, renderLegacyEntry, restoreLocalLink } from "./dashboard-layout.ts";
+import { LEGACY_SHARED_MARKER, ensureLocalLink, renderDashboardEntry, renderLegacyEntry } from "./dashboard-layout.ts";
 import { assertSlug, backlogMemoryDir, isBacklogMemoryType, parseEntry, projectMemoryDir, rebuildMemoryIndex } from "../memory/memory.ts";
 import { hasSecret } from "./secrets.ts";
 
@@ -552,6 +552,13 @@ export function applyAdoptOpal(rootInput: string, home: string, expected: AdoptP
       try { writeFileSync(fd, hookText, "utf8"); } finally { closeSync(fd); }
       (deps.writeHook ?? ((path: string, text: string) => { writeFileAtomic(path, text); chmodSync(path, 0o755); }))(hookPath, COMMIT_HOOK);
     }
+    let needsRegister = plan.needsRegister;
+    const finishRegistration = () => {
+      if (!needsRegister) return;
+      // 등록은 마지막에 원자적으로 파일을 공개한다.
+      register(home, { path: root, name: basename(root), summary: "" }, AGENT_BUDGET);
+      needsRegister = false;
+    };
     if (plan.dashboard) {
       const entryPath = join(root, "backlogs", "README.html");
       // 쓰기 직전에 경로 구성 요소가 링크로 바뀌지 않았는지 다시 확인한다(동시에 같은 저장소를 바꾸는 프로세스는 지원 조건 밖)
@@ -560,16 +567,12 @@ export function applyAdoptOpal(rootInput: string, home: string, expected: AdoptP
       const entryMode = lstatSync(entryPath).mode & 0o777;
       undo.push(() => { writeFileAtomic(entryPath, entryBytes.toString("utf8")); chmodSync(entryPath, entryMode); });
       (deps.writeEntry ?? writeFileAtomic)(entryPath, renderDashboardEntry());
-      // 진입점은 PC 경로가 없다 — 이 PC 연결(local.js)과 그것을 Git에서 빼는 .gitignore를 함께 둔다
+      // 등록 실패 시 local.js와 이번에 복사한 자산도 함께 복구한다.
       if (lstatSync(join(root, "backlogs", "dashboard"), { throwIfNoEntry: false })?.isDirectory()) {
-        const before = ensureLocalLink(root)!;
-        undo.push(() => restoreLocalLink(root, before));
+        ensureLocalLink(root, { afterPublish: finishRegistration });
       }
     }
-    if (plan.needsRegister) {
-      // registerWorkspace는 항목을 마지막에 원자적으로(link) 만든다 — 던졌다면 항목이 없으므로 등록부는 되돌릴 것이 없다
-      register(home, { path: root, name: basename(root), summary: "" }, AGENT_BUDGET);
-    }
+    finishRegistration();
   } catch (error) {
     for (const step of undo.reverse()) {
       try { step(); } catch (e) { failures.push(`파일 복원 실패: ${e instanceof Error ? e.message : "오류"}`); }
