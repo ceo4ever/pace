@@ -9,7 +9,7 @@
 | P-1 | 통과 | `node --test test/secret-precision.test.ts` 11개 통과. Python 키워드 인자·JavaScript 옵셔널 호출과 단일 속성 값·CRLF diff를 원본 코드, 헝크, 검토 기록에서 대조했다. |
 | P-2 | 통과 | 같은 회귀 시험에서 따옴표 리터럴, 공백 없는 설정 파일 값, 연속 숫자 세 자리 이상의 값, 비밀 종류 접미사가 없는 값, 비코드 파일과 헝크, diff 밖 JSON의 차단을 확인했다. 기존 토큰 형태 시험을 유지했다. |
 | P-3 | 통과 | P088 프로젝트 폴더에서 작업본의 `findSecrets`를 읽기 전용 실행했다. 기존 9건에서 0건으로 줄었다. 변경할 수 없는 T07 검토 스냅숏도 검사했다. |
-| P-4 | 통과 | 마감 커밋의 `TEAM-FINISH.json`에서 검사 통과를 확인한다. `pace project finish P026`이 main을 포함한 작업본에서 보안 검사와 `npm run check`를 실행한다. Node 24.22.3과 프로세스 범위 `RemoteSigned`를 사용했고 Orca 설정에 따라 브라우저 E2E는 껐다. |
+| P-4 | 통과 | 마감 커밋의 `TEAM-FINISH.json`에서 검사 통과를 확인한다. `pace project finish P026`이 main을 포함한 작업본에서 보안 검사와 `npm run check`를 실행한다. Node 24.22.3, 프로세스 범위 `RemoteSigned`, 임시 시험 저장소의 줄 끝 설정을 적용했고 Orca 설정에 따라 브라우저 E2E는 껐다. |
 | P-5 | 통과 | Anthropic Claude Opus 5.5가 `70f6240`을 main과 대조한 뒤 최종 코드 `56ab309`의 속성 값 변경을 독립 재검토했다. 최종 판정 통과, 차단 0건, 경미 4건. [프로젝트 사건 로그](log.jsonl) |
 
 ## 보안
@@ -19,6 +19,8 @@
 독립 검토의 경미 지적은 이름 모양의 판별 한계, JavaScript 코드 줄 판정과 언어 파싱의 차이, Python의 짧은 자기 참조, 호출 접두부 및 접미사 대소문자 경계다. 허브가 정한 이름 판정을 유지하고, 파일 문맥·리터럴·토큰 형태 거부를 회귀 시험으로 확인했다.
 
 이전 후보의 Windows 검사는 기본 실행 정책과 Node 26.13.0의 난수 오류로 감시자 시험에서 실패했다. 문제가 난 시험 두 개는 프로젝트 정의서의 Node 버전과 프로세스 범위 실행 정책으로 재검사해 통과했다. [Node 24.22.3 공식 배포본](https://nodejs.org/en/blog/release/v24.22.3)
+
+두 번째 검사에서는 Git for Windows의 시스템 기본 `core.autocrlf=true`로 인해 임시 저장소의 줄 끝 경고가 변경 기반 검사를 전체 검사로 전환시켰다. main 코드에서도 같은 전환을 재현했다. 시험 프로세스의 임시 Git 구성에서 `pace-test-run-*` 하위 저장소만 `core.autocrlf=false`로 적용하자 실패했던 시험 두 개가 통과했다.
 
 ## 정본 반영
 
