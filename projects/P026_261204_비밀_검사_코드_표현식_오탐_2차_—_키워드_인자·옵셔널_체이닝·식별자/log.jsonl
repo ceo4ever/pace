@@ -23,3 +23,5 @@
 {"ts":"2026-12-04T05:40:24.313Z","p":"P026","type":"note","by":"agent","msg":"승인된 전체 재실행에서 보안은 통과했고 전체 검사는 기존 Windows 경로 시험에서 종료 1이었다. main에서 팀 지표의 병합 실행 주체 세 경우와 역할 메모리 시험까지 같은 결과를 재현했다. 템플릿 CRLF 복원을 바이트로 대조했다. 검사 환경 점검과 기준 브랜치의 결함을 착수 시점에 확인할 일로 남긴다."}
 {"ts":"2026-12-04T05:56:59.247Z","p":"P026","type":"gate","by":"cli","msg":"finish: rebase","ok":false,"data":{"finish":1}}
 {"ts":"2026-12-04T06:05:54.712Z","p":"P026","type":"gate","by":"cli","msg":"finish: checks","ok":false,"data":{"finish":1}}
+{"ts":"2026-12-04T06:25:42.380Z","p":"P026","type":"finish","by":"cli","msg":"finish","ok":true}
+{"ts":"2026-12-04T06:25:42.380Z","p":"P026","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:1a039ea6b7ef78bbad7a8066","data":{"finish":1,"candidate_checked":1}}
