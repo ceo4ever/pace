@@ -5,3 +5,5 @@
 {"ts":"2026-12-04T13:46:42.815Z","p":"P027","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:68cca747c06fbd2045418470","data":{"finish":1,"candidate_checked":1}}
 {"ts":"2026-12-04T13:54:45.188Z","p":"P027","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-12-04T13:54:45.188Z","p":"P027","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:efc843ddd23d1a83a5747813","data":{"finish":1,"candidate_checked":1}}
+{"ts":"2026-12-04T14:05:50.156Z","p":"P027","type":"review","by":"agent","msg":"reviewer pass 44ca289 (Claude 교차): blocking 0, should_fix 4 — 스킬 구식 서술, resolvePath 합의 밖 변경, 브레인 함정 기록, 잠금 문구·보안 표","data":{"blocking":0,"should_fix":4,"tester":0,"reviewer":1,"pass":1,"fail":0}}
+{"ts":"2026-12-04T14:10:23.170Z","p":"P027","type":"note","by":"agent","msg":"검토 지적 4건 반영: 스킬의 구식 대시보드 서술, resolvePath 동작 차이(폴더 링크 null 복원, 재작성은 P-1 절대 URL 검사 때문에 유지), 브레인 P003 안전 경계·버린 길 복원과 빈 대조 절 삭제, 백로그 자산 잠금 문구·보안 표 임시 폴더 한계. 막힌 곳은 없었다. 다음에는 복사 자산이 된 파일의 기존 코드를 바꿀 때 main과 출력 대조부터 한다."}

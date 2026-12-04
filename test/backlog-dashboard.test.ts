@@ -93,7 +93,7 @@ test('dashboard rendering, project evidence and broken activity stay safe', asyn
   assert.equal(core.safePath('backlogs/BL1/memo.local.md'), false);
   assert.equal(core.safePath('backlogs/BL1/new.md'), true);
   assert.equal(core.safePath('projects/P001/evidence/sources/web.md'), true);
-  for (const path of ['javascript:alert(1)', 'data:text/html,x', '//example.com/x', '../../../etc/passwd', '%2e%2e/%2e%2e/%2e%2e/x', '../../.git/config', '%2fetc/passwd']) assert.equal(core.resolvePath(base, path), null, path);
+  for (const path of ['javascript:alert(1)', 'data:text/html,x', '//example.com/x', '../../../etc/passwd', '%2e%2e/%2e%2e/%2e%2e/x', '../../.git/config', '%2fetc/passwd', '.', '..', '%2e', 'BR/..']) assert.equal(core.resolvePath(base, path), null, path);
   const html = core.markdown('# <img onerror=bad()>\n| <img onerror=bad()> |\n- <script>bad()</script>\n[x](javascript:bad)\n[웹](https://example.com/?q=%22)', base);
   assert.ok(!html.includes('<script>'));
   assert.ok(!html.includes('<img onerror'));

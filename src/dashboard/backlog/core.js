@@ -9,11 +9,14 @@ function resolvePath(base,rel){
   const absolute=link.startsWith('/');
   const parts=absolute?[]:base.split('/').slice(0,-1);
   try{
-    for(const raw of (absolute?link.slice(1):link).split('/')){
+    const raws=(absolute?link.slice(1):link).split('/');
+    for(const raw of raws){
       const part=decodeURIComponent(raw);
       if(part==='..')parts.pop();
       else if(part!=='.')parts.push(part);
     }
+    // 폴더를 가리키는 링크('.'·'..'로 끝남)는 문서가 아니다
+    if(['.','..'].includes(decodeURIComponent(raws.at(-1))))return null;
     const path=parts.join('/');
     return safePath(path)?path:null;
   }catch{return null}

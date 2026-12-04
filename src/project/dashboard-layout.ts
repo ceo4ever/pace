@@ -125,7 +125,7 @@ type LocalLinkOptions = { createIgnore?: boolean; writeLocal?: (path: string, te
 
 export function ensureLocalLink(root: string, options: LocalLinkOptions = {}): LocalLinkBefore | null {
   const gitDirectory = commonGitDirectory(root);
-  return withDashboardLock(gitDirectory, () => ensureLocalLinkLocked(root, gitDirectory, options), `backlog-assets-${dashboardAssetHash(root).slice(0, 16)}`);
+  return withDashboardLock(gitDirectory, () => ensureLocalLinkLocked(root, gitDirectory, options), `backlog-assets-${dashboardAssetHash(root).slice(0, 16)}`, '백로그 대시보드 자산');
 }
 
 function ensureLocalLinkLocked(root: string, gitDirectory: string, options: LocalLinkOptions): LocalLinkBefore | null {

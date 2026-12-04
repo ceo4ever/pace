@@ -27,7 +27,8 @@ function deadOwner(path: string, observed: Stats): boolean {
   } finally { if (fd !== undefined) closeSync(fd); }
 }
 
-export function withDashboardLock<T>(directory: string, action: () => T, name?: string): T {
+/** label은 시간 초과 문구에 쓰는 잠금 대상 이름이다. */
+export function withDashboardLock<T>(directory: string, action: () => T, name?: string, label = "프로젝트 대시보드"): T {
   const path = join(directory, name ? `.${name}-write-lock` : ".write-lock");
   const recovery = join(directory, name ? `.${name}-recover-lock` : ".recover-lock");
   const owner = `${lockMarker}${process.pid}\n`;
@@ -53,7 +54,7 @@ export function withDashboardLock<T>(directory: string, action: () => T, name?: 
       }
     }
     if (performance.now() >= until) {
-      throw new Error(`프로젝트 대시보드 쓰기 잠금: ${path} — 실행 중인 PACE가 없음을 확인한 뒤 ${path} 및 ${recovery}의 남은 잠금을 확인·정리하고 다시 실행하세요`);
+      throw new Error(`${label} 쓰기 잠금: ${path} — 실행 중인 PACE가 없음을 확인한 뒤 ${path} 및 ${recovery}의 남은 잠금을 확인·정리하고 다시 실행하세요`);
     }
     Atomics.wait(wait, 0, 0, 20);
   }
