@@ -64,7 +64,7 @@ test("metrics: CLI boundaries, fixed failure reason, blocked logging preserves g
   writeFileSync(join(root, "AGENTS.md"), "# test\n"); git("add", "."); git("commit", "-qm", "init");
   const runCli = (...args: string[]) => runPace(["project", ...args], { home, cwd: root });
   assert.equal(runCli("new", "metrics").status, 0);
-  const dir = join(root, "projects", readdirSync(join(root, "projects"))[0]!);
+  const dir = join(root, "projects", readdirSync(join(root, "projects")).find((name) => name.startsWith("P001_"))!);
   // Task commands also work for main-direct projects.
   assert.equal(runCli("task", "P001", "first").status, 0);
   // Procedure findings are notices: the gate passes and records only a count and fixed categories.

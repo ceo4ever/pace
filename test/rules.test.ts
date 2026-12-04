@@ -8,7 +8,7 @@ const root = join(import.meta.dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 test("RULES는 1,700자 이하이고 핵심(메모리·쓰기 원칙·브레인 검색·사고 원칙·일의 성격 4가지·사실과 근거)을 지킨다", () => {
-  const rules = read("templates/RULES.md");
+  const rules = read("templates/RULES.md").replaceAll("\r\n", "\n");
   // P023: 공통 사고 원칙을 추가한 분량 가드. 실제 전달 예산·전문 보존은 boot 테스트에서 검증한다.
   assert.ok(rules.length <= 1700, `${rules.length}자`);
   for (const part of [

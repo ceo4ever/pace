@@ -51,7 +51,7 @@ test("project role RED: missing member is rejected before worktree creation", ()
 test("project role: no-role workerSpec matches the decision-rights golden", async () => {
   const { workerSpec } = await import("../src/project/harness.ts");
   const ref = { id: "P123", dir: "P123_261124_role-test", name: "role-test", branch: "project/P123", worktree: "/fixture/app.wt/P123" };
-  assert.equal(workerSpec(ref, ref.worktree), readFileSync(new URL("./fixtures/worker-spec-before-role.txt", import.meta.url), "utf8"));
+  assert.equal(workerSpec(ref, ref.worktree), readFileSync(new URL("./fixtures/worker-spec-before-role.txt", import.meta.url), "utf8").replaceAll("\r\n", "\n"));
 });
 
 /** 시작 한 장이 늘 담아야 하는 것 — 항목 제목과 검토·한도의 핵심 문장. 옛 절차 줄은 없어야 한다. */
@@ -303,7 +303,7 @@ test("project role: a team and native files do not imply a default role", () => 
     const args = orca.calls().find((a) => a[1] === "worker-start")!;
     const spec = args[args.indexOf("--spec") + 1]!;
     const dir = projectPath(f.worktree).split(sep).at(-2)!;
-    const expected = readFileSync(new URL("./fixtures/worker-spec-before-role.txt", import.meta.url), "utf8").replaceAll("P123_261124_role-test", dir).replaceAll("P123", "P001").replaceAll("/fixture/app.wt/P001", f.worktree);
+    const expected = readFileSync(new URL("./fixtures/worker-spec-before-role.txt", import.meta.url), "utf8").replaceAll("\r\n", "\n").replaceAll("P123_261124_role-test", dir).replaceAll("P123", "P001").replaceAll("/fixture/app.wt/P001", f.worktree);
     assert.equal(spec, expected); assert.equal(args[args.indexOf("--agent") + 1], host);
     assert.equal(args.includes("--effort"), false);
     assert.equal(args.includes("--model"), host !== "cursor");
@@ -409,7 +409,7 @@ test("project role: ref PROJECT names use literal Git paths", async () => {
 });
 test("project role: normalization guidance names CRLF to LF UTF-8 SHA256", async () => {
   const f = fixture(), { resolveWorkerRole, roleInstruction } = await import("../src/team/worker-role.ts");
-  const path = join(f.root, ".pace/team/agents/builder.md"), lf = readFileSync(path, "utf8");
+  const path = join(f.root, ".pace/team/agents/builder.md"), lf = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
   writeFileSync(path, lf.replace(/\n/g, "\r\n"));
   const role = resolveWorkerRole(f.root, `projects/${projectPath(f.root).split(sep).at(-2)!}/PROJECT.md`, { role: "builder", agent: "codex", env: f.env })!;
   assert.match(roleInstruction(role), /CRLF.*LF.*UTF-8.*SHA256/);
@@ -764,6 +764,7 @@ test("P018 T01 S-1: thousands of non-member files beside the team still leave th
   // A listing over the old 1 MiB buffer (about 1.2 MB here) must not silently blank a valid lead.
   const f = leadRepo((t) => {
     withLead(t);
+    t.git("config", "core.longpaths", "true");
     for (let i = 0; i < 4000; i++) writeFileSync(join(t.root, `.pace/team/agents/notes-${String(i).padStart(5, "0")}-${"x".repeat(200)}.txt`), "");
   });
   assert.equal(f.created.status, 0, f.created.stderr); assert.match(roleLine(f.root), /^- 작업자 역할: pm /);

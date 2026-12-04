@@ -2932,7 +2932,7 @@ test('P017 T01 S-3: check와 done은 구현 후 reviewer 줄 형식 문제를 �
   const wt = join(dirname(main), 'app.wt', 'P001');
   assert.equal(runPace(['project', 'task', 'P001', '줄'], { home, cwd: wt, timeout: 60_000 }).status, 0);
   const dir = join(projectDir(wt), 'tasks', 'T01_줄');
-  const generated = readFileSync(join(dir, 'TASK.md'), 'utf8');
+  const generated = readFileSync(join(dir, 'TASK.md'), 'utf8').replaceAll('\r\n', '\n');
   // Exercise the compatibility path with an explicit previously committed v2 contract.
   const valid = generated.replace('- 상태: 진행\n', '- 상태: 진행\n- 사전 검토: v1\n- TASK 형식: v2\n')
     .replace('## 기준', '## 증명 범위\n\n- 판정 주체: 자동 테스트\n- 구현 후 reviewer: 생략 — 문구만 바뀐다\n\n## 기준');

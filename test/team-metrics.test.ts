@@ -183,7 +183,7 @@ for (const mainDirect of [false, true]) test(`R27 입력 변경 실패는 동시
   if (mainDirect) {
     assert.equal(f.git("merge", "--ff-only", "project/P001").status, 0);
     assert.equal(f.git("worktree", "remove", root).status, 0); assert.equal(f.git("branch", "-d", "project/P001").status, 0);
-    root = f.root; dir = join(root, "projects", dir.split("/").at(-1)!);
+    root = f.root; dir = join(root, "projects", basename(dir));
   }
   const previous = new Date(Date.now() - 100).toISOString(), previousSource = `finish:${"b".repeat(24)}`;
   recordMetric(dir, { ts: previous, project: "P001", cmd: "finish", ok: true, src: previousSource });
@@ -277,7 +277,7 @@ test("R23 팀 finish tree 계산은 실제 인덱스를 보존하고 Git 대상�
   assert.throws(() => checkedFinishTarget(rel, "P001", f.git("rev-parse", "HEAD").stdout.trim(), adapter), /finish 뒤 내용/);
 });
 test("R23 팀 finish는 기존 다른 소유자의 파일을 덮어쓰지 않는다", () => {
-  const f = fixture(), rel = `projects/${f.dir.split("/").at(-1)}`, path = join(f.dir, "TEAM-FINISH.json"), foreign = '{"foreign":"synthetic"}\n';
+  const f = fixture(), rel = `projects/${basename(f.dir)}`, path = join(f.dir, "TEAM-FINISH.json"), foreign = '{"foreign":"synthetic"}\n';
   writeFileSync(path, foreign); assert.equal(f.git("add", "-A").status, 0); assert.equal(f.git("commit", "-qm", "synthetic-foreign-file").status, 0);
   const adapter = (args: string[], env: Record<string, string> = {}) => spawnSync("git", ["-C", f.root, ...args], { encoding: "utf8", env: { ...sessionFreeEnv(), ...env } });
   assert.throws(() => writeTeamFinish(f.root, rel, "P001", adapter)); assert.equal(readFileSync(path, "utf8"), foreign);
@@ -335,7 +335,7 @@ test("R75 더러운 팀 마감은 HEAD·객체·인덱스·원장·원문을 그
 test("R75 검토 커밋을 팀 마감의 부모로 쓰고 하네스 경로만 새 커밋에 담는다", () => {
   const { f, worktree, dir, run } = mergeFixture();
   const git = (...args: string[]) => f.git("-C", worktree, ...args);
-  const rel = `projects/${dir.split("/").at(-1)}`, reviewed = join(dir, "reviewed-note.md");
+  const rel = `projects/${basename(dir)}`, reviewed = join(dir, "reviewed-note.md");
   writeFileSync(reviewed, "Synthetic reviewed note.\n");
   assert.equal(git("add", "--", reviewed).status, 0);
   assert.equal(git("commit", "-qm", "synthetic-reviewed-candidate").status, 0);
@@ -345,7 +345,7 @@ test("R75 검토 커밋을 팀 마감의 부모로 쓰고 하네스 경로만 �
   const target = git("rev-parse", "HEAD").stdout.trim();
   assert.equal(git("rev-parse", "HEAD^").stdout.trim(), head);
   const outputs = new Set([`${rel}/PROJECT.md`, `${rel}/METRICS.md`, `${rel}/log.jsonl`, `${rel}/TEAM-FINISH.json`, "projects/METRICS.md"]);
-  for (const changed of git("diff", "--name-only", head, target).stdout.trim().split("\n")) assert.ok(outputs.has(changed), changed);
+  for (const changed of git("-c", "core.quotePath=false", "diff", "--name-only", head, target).stdout.trim().split("\n")) assert.ok(outputs.has(changed), changed);
   assert.equal(JSON.parse(readFileSync(join(dir, "TEAM-FINISH.json"), "utf8")).checkedParent, head);
   const preview = f.run("project", "merge", "P001");
   assert.equal(preview.status, 0, preview.stdout + preview.stderr);
@@ -356,7 +356,7 @@ for (const sourceInProject of [false, true]) test(`R83 보안 검사의 이름 �
   const { f, worktree, dir, run, reviewed } = mergeFixture("true", "node security-fixture.mjs");
   const git = (...args: string[]) => f.git("-C", worktree, ...args);
   assert.equal(git("config", "status.renames", "true").status, 0);
-  const rel = `projects/${dir.split("/").at(-1)}`;
+  const rel = `projects/${basename(dir)}`;
   const source = sourceInProject ? `${rel}/from.txt` : "outside-from.txt", target = `${rel}/to.txt`;
   const script = join(worktree, "security-fixture.mjs");
   writeFileSync(join(worktree, source), "Synthetic legacy path.\n");
@@ -371,7 +371,7 @@ for (const sourceInProject of [false, true]) test(`R83 보안 검사의 이름 �
   assert.equal(git("show", `:${target}`).stdout, "Synthetic legacy path.\n");
   assert.equal(readFileSync(join(worktree, target), "utf8"), "Synthetic legacy path.\n");
   assert.equal(existsSync(join(worktree, source)), false);
-  assert.ok(git("diff", "--cached", "--name-status", "-M").stdout.includes(`R100\t${source}\t${target}`));
+  assert.ok(git("-c", "core.quotePath=false", "diff", "--cached", "--name-status", "-M").stdout.includes(`R100\t${source}\t${target}`));
 });
 
 test("R81·R82 ignored 태스크 증거는 마감 후보에 들어가지 않고 보존된다", () => {
@@ -420,7 +420,7 @@ test("R81·R82 ignored 태스크 증거는 마감 후보에 들어가지 않고 
 test("R76 마감 커밋 훅이 스테이징한 원문은 실제 Git과 검증 커밋에 들어가지 않는다", { skip: process.platform === "win32" }, () => {
   const { f, worktree, dir, run } = mergeFixture();
   const git = (...args: string[]) => f.git("-C", worktree, ...args);
-  const hooks = tempDir("pace-final-hook-"), hook = join(hooks, "pre-commit"), rel = `projects/${dir.split("/").at(-1)}/late-raw.txt`;
+  const hooks = tempDir("pace-final-hook-"), hook = join(hooks, "pre-commit"), rel = `projects/${basename(dir)}/late-raw.txt`;
   writeFileSync(hook, `#!/bin/sh\nprintf '%s' 'Synthetic raw text introduced by hook' > '${rel}'\ngit add -- '${rel}'\n`);
   chmodSync(hook, 0o700);
   assert.equal(git("config", "core.hooksPath", hooks).status, 0);
@@ -533,7 +533,7 @@ test("R80 rebase로 바뀐 마감 문서에도 공통 검증을 적용해 알린
 
 for (const protectionAfterFinish of [false, true]) test(`R80 새로 편입할 중간 커밋의 보호 경로를 검사한다 (merge=${protectionAfterFinish})`, () => {
   const { f, worktree, dir, run, reviewed } = mergeFixture();
-  const rel = `projects/${dir.split("/").at(-1)}/known-transient.txt`;
+  const rel = `projects/${basename(dir)}/known-transient.txt`;
   const mainPath = join(f.root, rel), branchPath = join(worktree, rel);
   const body = "Synthetic restricted owner bytes.\n";
   const register = () => {
@@ -565,7 +565,7 @@ for (const protectionAfterFinish of [false, true]) test(`R80 새로 편입할 �
 
 for (const mode of ["introduced", "already-present", "public"] as const) test(`R78 검사 Git tree의 기준 브랜치 원문 보호를 대조한다 (${mode})`, () => {
   const { f, worktree, dir, run } = mergeFixture();
-  const name = "owner-sidecar.txt", rel = `projects/${dir.split("/").at(-1)}/${name}`;
+  const name = "owner-sidecar.txt", rel = `projects/${basename(dir)}/${name}`;
   const mainInput = join(f.root, rel), body = mode === "public" ? "Synthetic public baseline.\n" : "Synthetic restricted owner bytes.\n";
   writeFileSync(mainInput, body);
   const recordBase = () => {
@@ -591,7 +591,7 @@ for (const mode of ["introduced", "already-present", "public"] as const) test(`R
 
 for (const mode of ["executable", "edited", "separate-base", "public-crlf"] as const) test(`R79 팀 후보의 공통 보호 경로와 Git 공개 지문을 대조한다 (${mode})`, { skip: mode === "executable" && process.platform === "win32" }, () => {
   const { f, worktree, dir } = mergeFixture();
-  const rel = `projects/${dir.split("/").at(-1)}/known-source.txt`;
+  const rel = `projects/${basename(dir)}/known-source.txt`;
   const base = mode === "separate-base" ? "release" : "main";
   const baseRoot = base === "release" ? join(tempDir("pace-protected-base-worktree-"), "checkout") : f.root;
   if (base === "release") assert.equal(f.git("worktree", "add", "-b", base, baseRoot, "main").status, 0);
@@ -852,7 +852,7 @@ test("T04: 결합 후보에서 전체 검사 한 번, 다음 main에서는 기�
   wt("merge-base", "--is-ancestor", firstBase, firstChecked);
   const fullLog = join(f.home, "full.log"), machineLog = join(f.home, "machine.log");
   const observations = (path: string) => readFileSync(path, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  assert.deepEqual(observations(fullLog), [[worktree, firstChecked]]);
+  assert.deepEqual(observations(fullLog), [[normalize(worktree), firstChecked]]);
   assert.throws(() => readFileSync(machineLog), { code: "ENOENT" });
   const preview = runMain("project", "merge", "P001");
   assert.equal(preview.status, 0, preview.stderr + preview.stdout);
@@ -908,7 +908,7 @@ test("T04: 결합 후보에서 전체 검사 한 번, 다음 main에서는 기�
     const rejected = run("project", "finish", "P001");
     assert.notEqual(rejected.status, 0, rejected.stderr + rejected.stdout);
     assert.match(rejected.stdout, /기계 검사 실패/);
-    secondChecks.push([worktree, wt("rev-parse", "HEAD")]);
+    secondChecks.push([normalize(worktree), wt("rev-parse", "HEAD")]);
     unlinkSync(pauseMachine);
     reviewed("실패한 기계 검사 기록", join(dir, "log.jsonl"));
   }
@@ -916,8 +916,8 @@ test("T04: 결합 후보에서 전체 검사 한 번, 다음 main에서는 기�
   assert.equal(second.status, 0, second.stderr + second.stdout);
   const secondChecked = wt("rev-parse", "HEAD^");
   wt("merge-base", "--is-ancestor", secondBase, secondChecked);
-  assert.deepEqual(observations(fullLog), [[worktree, firstChecked]]);
-  secondChecks.push([worktree, secondChecked]);
+  assert.deepEqual(observations(fullLog), [[normalize(worktree), firstChecked]]);
+  secondChecks.push([normalize(worktree), secondChecked]);
   assert.deepEqual(observations(machineLog), secondChecks);
   {
     for (const path of [memoryPath, brainPath, dataPath]) {
@@ -939,8 +939,8 @@ test("T04: 결합 후보에서 전체 검사 한 번, 다음 main에서는 기�
   assert.match(failed.stdout, /기계 검사 실패/);
   const rejectedHead = wt("rev-parse", "HEAD");
   wt("merge-base", "--is-ancestor", thirdBase, rejectedHead);
-  assert.deepEqual(observations(fullLog), [[worktree, firstChecked]]);
-  assert.deepEqual(observations(machineLog), [...secondChecks, [worktree, rejectedHead]]);
+  assert.deepEqual(observations(fullLog), [[normalize(worktree), firstChecked]]);
+  assert.deepEqual(observations(machineLog), [...secondChecks, [normalize(worktree), rejectedHead]]);
   const merge = runMain("project", "merge", "P001", "--yes", "--by", "coordinator", "--commit", rejectedHead);
   assert.notEqual(merge.status, 0, merge.stderr + merge.stdout);
   assert.equal(main("rev-parse", "HEAD"), thirdBase);
