@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 import { spawnSync } from "node:child_process";
 import { runPace, sessionFreeEnv, tempDir } from "./helpers.ts";
 import { parseTeamSource, teamDescription } from "../src/team/model.ts";
@@ -62,8 +62,8 @@ test("역할 메모리: Git에서 무시한 원문을 추적 가능한 호스트
   const add = ["memory", "add", "--role", "builder", "--name", "Local Note", "--description", "개인 맥락", "--body", "외부 기록 없이 보존할 역할 메모리"];
   const blocked = run(...add);
   assert.notEqual(blocked.status, 0);
-  assert.ok(blocked.stderr.includes(source), blocked.stderr);
-  assert.ok(blocked.stderr.includes(codex), blocked.stderr);
+  assert.ok(blocked.stderr.includes(normalize(source)), blocked.stderr);
+  assert.ok(blocked.stderr.includes(normalize(codex)), blocked.stderr);
   assert.equal(existsSync(join(root, source)), false);
   assert.deepEqual(outputPaths.map((path) => readFileSync(path, "utf8")), before);
 
@@ -78,8 +78,8 @@ test("역할 메모리: Git에서 무시한 원문을 추적 가능한 호스트
   writeFileSync(target, before[1]!);
   const sync = run("team", "sync");
   assert.notEqual(sync.status, 0);
-  assert.ok(sync.stderr.includes(source), sync.stderr);
-  assert.ok(sync.stderr.includes(codex), sync.stderr);
+  assert.ok(sync.stderr.includes(normalize(source)), sync.stderr);
+  assert.ok(sync.stderr.includes(normalize(codex)), sync.stderr);
   assert.equal(readFileSync(target, "utf8"), before[1]);
 });
 
@@ -334,7 +334,7 @@ test("team: CRLF 원본/생성물과 다른 위치에서도 입력이 같으면 
   assert.equal(run("team", "new", "copy", "--role", "reviewer").status, 0);
   const source = join(root, ".pace/team/agents/copy.md");
   const extra = "\n: 공백 # 주석이 아닌 본문\n- 선행\n'작은따옴표' \"큰따옴표\" \"\"\" ''' \\역슬래시\n다음 줄\n";
-  writeFileSync(source, (readFileSync(source, "utf8") + extra).replaceAll("\n", "\r\n"));
+  writeFileSync(source, (readFileSync(source, "utf8") + extra).replace(/\r?\n/g, "\r\n"));
   assert.equal(run("team", "sync").status, 0);
   const output = join(root, ".codex/agents/copy.toml");
   const text = readFileSync(output, "utf8");
@@ -354,7 +354,7 @@ test("team: CRLF 원본/생성물과 다른 위치에서도 입력이 같으면 
 test("team schema: 필수/중복/타입/이름과 빈 본문을 검증하고 설명은 첫 문단 500 코드포인트다", () => {
   const { root, run } = fixture();
   assert.equal(run("team", "new", "schema", "--role", "lead").status, 0);
-  const source = readFileSync(join(root, ".pace/team/agents/schema.md"), "utf8");
+  const source = readFileSync(join(root, ".pace/team/agents/schema.md"), "utf8").replaceAll("\r\n", "\n");
   const member = parseTeamSource(source, "schema");
   assert.deepEqual([member.role, member.stage, member.tier, member.resources, member.tools], ["lead", [], "high", [], []]);
   assert.match(teamRoleInstructions(member, roleContext(root, "schema")), /결정 주체·근거·선택지·추천/);
@@ -625,7 +625,8 @@ test("team 실행 전 대조는 두 호스트가 공유하고 원본 본문은 �
       assert.equal(generated.split(boundary).length - 1, 1, role);
     }
   }
-  const path = join(root, ".pace/team/agents/maker.md"), source = readFileSync(path, "utf8");
+  const path = join(root, ".pace/team/agents/maker.md");
+  const source = readFileSync(path, "utf8").replaceAll("\r\n", "\n");
   const header = source.slice(0, source.indexOf("\n---\n", 4) + 5);
   writeFileSync(path, header + "\n<!-- 빈 역할 -->\n");
   assert.equal(run("team", "sync", "--check", "--json").status, 2);

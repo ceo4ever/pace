@@ -7,7 +7,7 @@ import { rebuildMemoryIndex } from "../src/memory/memory.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, symlinkSync, unlinkSync, chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, normalize } from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { inputHash, InputSnapshot } from "../src/core/input-snapshot.ts";
@@ -32,9 +32,11 @@ function mergeFixture(check: string | null = "true", security = "true", prepare?
   const f = fixture(check, security);
   prepare?.(f);
   const started = f.run("project", "start", "P001", "--agent", "codex", "--no-launch"); assert.equal(started.status, 0, started.stderr);
-  const worktree = f.git("worktree", "list", "--porcelain").stdout.split("\n").filter((s) => s.startsWith("worktree ")).map((s) => s.slice(9)).find((s) => s !== f.root)!;
+  const worktree = f.git("worktree", "list", "--porcelain").stdout.split(/\r?\n/)
+    .filter((line) => line.startsWith("worktree ")).map((line) => line.slice(9))
+    .find((path) => normalize(path) !== normalize(f.root))!;
   const run = (...args: string[]) => runPace(args, { cwd: worktree, home: f.home });
-  const dir = join(worktree, "projects", f.dir.split("/").at(-1)!);
+  const dir = join(worktree, "projects", basename(f.dir));
   const path = join(dir, "PROJECT.md"); writeFileSync(path, readFileSync(path, "utf8").replace(/\| P-1 \| <!--.*?--> \| <!--.*?--> \|/, "| P-1 | 합성 병합 | 시험 |"));
   writeFileSync(join(dir, "PROJECT-CLOSE.md"), "# 합성 마감\n\n## 기준 대조\n\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | 합성 병합 검증 |\n\n## 보안\n\ntrue 실행\n\n## 정본 반영\n\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| `docs/README.md` | 해당 없음 | 합성 |\n\n## 지표\n\n[지표](METRICS.md)\n\n합성 구간의 병합 후 집계를 확인한다.\n");
   assert.equal(f.git("-C", worktree, "add", "-A").status, 0); assert.equal(f.git("-C", worktree, "commit", "-qm", "synthetic-merge-window").status, 0);

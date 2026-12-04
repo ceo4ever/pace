@@ -123,7 +123,7 @@ test('반복 실패 대응과 결정 권한 정본을 연결한다', () => {
   assert.match(reviewer, /REVIEW-LOG\.jsonl.*호출·판정과 재검토 근거.*같은 부류의 지적.*PM이 원인과 대응/s);
   assert.match(reviewer, /조치의 판단과 owner 승인 확인.*\]\(decision-rights\.md#a-결정-주체\)/);
   const rights = read("skills/pace-project-dev/references/decision-rights.md");
-  assert.match(rights, /### 실행 전 승인 확인\n\nowner 결정으로 실행하는 조치의 근거는 원문·출처와 실제 대상·범위를 연결/);
+  assert.match(rights, /### 실행 전 승인 확인\r?\n\r?\nowner 결정으로 실행하는 조치의 근거는 원문·출처와 실제 대상·범위를 연결/);
   assert.match(rights, /## B\. 허브의 장애 대응.*실행 위치·명령·결과·대상 버전.*reviewer\.md#반복-실패-진단과-사용자-결정/s);
   assert.match(read("docs/AGENT-CALL.md"), /reviewer\.md#반복-실패-진단과-사용자-결정/);
   for (const id of ["E", "E′", "H", "J"]) assert.ok(scenarios.includes(`| ${id} |`));
@@ -196,7 +196,7 @@ test("T01 변경 대상에서 기존 올림 기준을 제거하고 결정 권한
   const coordinator = readFileSync(join(skillDir, "references/coordinator.md"), "utf8");
   assert.match(coordinator, /verification\.md#역할과-검증-책임/);
   const rules = readFileSync(join(root, "templates/RULES.md"), "utf8");
-  assert.match(rules, /프로필 `rule`이 우선한다\.\nPACE 프로젝트는 허브가 판단과 이유를 기록한다.*references\/decision-rights\.md/);
+  assert.match(rules, /프로필 `rule`이 우선한다\.\r?\nPACE 프로젝트는 허브가 판단과 이유를 기록한다.*references\/decision-rights\.md/);
   for (const file of ["SKILL.md", ...["coordinator", "decision-rights", "task-steps", "finish", "reviewer", "tools"]
     .map((name) => `references/${name}.md`)]) {
     assert.doesNotMatch(readFileSync(join(skillDir, file), "utf8"),
