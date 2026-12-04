@@ -16,7 +16,7 @@ const SECRET_KV = /\b(?:password|passwd|secret|token|api[_-]?key)["']?\s*([:=]\s
 
 /** 따옴표 없는 값이 코드 표현식인가 — 코드 파일에서만 쓴다. */
 function isCodeExpression(value: string, sepRaw: string): boolean {
-  // 사람이 쓴 코드는 구분자 뒤에 공백이 있다 — 붙어 있는 압축본·설정 값은 계속 검사한다.
+  // 기존의 일반 표현식 판정은 구분자 뒤에 공백이 있는 값에만 적용한다.
   if (sepRaw.length < 2) return false;
   const sep = sepRaw.trim();
   const v = value.replace(/^\(+/, "").replace(/[;:.,)\]]+$/, "");
@@ -28,8 +28,43 @@ function isCodeExpression(value: string, sepRaw: string): boolean {
 
 /** 코드 표현식 완화를 적용할 코드 파일 확장자 — 마크다운·설정·기타 파일은 적용하지 않는다. */
 const CODE_FILE = /\.(?:ts|js|mjs|cjs|tsx|jsx|py)$/i;
+type CodeLanguage = "python" | "javascript";
+type CodeMatch = { language?: CodeLanguage; start: number };
+
 export function isCodeFile(path: string): boolean {
   return CODE_FILE.test(path);
+}
+
+function codeLanguage(path: string): CodeLanguage | undefined {
+  if (isCodeFile(path)) return /\.py$/i.test(path) ? "python" : "javascript";
+}
+
+const PYTHON_NAME = "[a-z_]+[0-9]{0,2}";
+const PYTHON_ACCESS = new RegExp(`^${PYTHON_NAME}(?:\\.${PYTHON_NAME})+$`);
+const PYTHON_CALL = new RegExp(`^${PYTHON_NAME}(?:\\.${PYTHON_NAME})*\\(`);
+const OPTIONAL_CALL = /^[a-z_$][A-Za-z_$]*\d{0,2}(?:(?:\.|\?\.)[A-Za-z_$][A-Za-z_$]*\d{0,2})*(?:\?\.)?\(/;
+const PROPERTY_IDENTIFIER = /^(?:[a-z]{2,12}(?:_[a-z]{2,12})+|[a-z]{2,12}(?:[A-Z][a-z]{1,11})+)\d{0,2}$/;
+
+function isFileCodeExpression(text: string, match: RegExpMatchArray, code: CodeMatch): boolean {
+  const [raw, separator = "", quote, value = ""] = match;
+  if (!code.language || quote || /[\r\n]/.test(separator)) return false;
+  if (code.language === "javascript" && separator.length > 1 && OPTIONAL_CALL.exec(value)?.[0].includes("?.")) return true;
+  const start = match.index!;
+  const end = start + raw.length;
+  const lineStart = Math.max(code.start, text.lastIndexOf("\n", start - 1) + 1);
+  const before = text.slice(lineStart, start);
+  if (code.language === "python") {
+    if (separator !== "=" || before.includes("#")) return false;
+    const inline = /(?:\b[A-Za-z_]\w*\(|,)[ \t]*$/.test(before);
+    if (inline) return PYTHON_CALL.test(value) || PYTHON_ACCESS.test(value) || /^token\)\.[a-z_]+$/.test(value);
+    // 여러 줄 호출에서 인자 앞에는 들여쓰기가, 뒤에는 쉼표나 조건식이 온다.
+    return /^[ \t]+$/.test(before) && PYTHON_ACCESS.test(value) &&
+      /^[ \t]*(?:,|if\b)/.test(text.slice(end));
+  }
+  if (separator.trim() !== ":" || !PROPERTY_IDENTIFIER.test(value)) return false;
+  const openingQuote = /[,{][ \t]*(["'])(?:[A-Za-z][A-Za-z0-9]*-)*$/.exec(before)?.[1];
+  const closingQuote = /^[A-Za-z_-]+(["'])[ \t]*:/.exec(raw)?.[1];
+  return openingQuote !== undefined && openingQuote === closingQuote && /^[ \t]*[,}]/.test(text.slice(end));
 }
 
 function isBenign(value: string, quote: string, sep: string, code: boolean): boolean {
@@ -48,21 +83,25 @@ function isDesignTokenAttribute(text: string, index: number, value: string, quot
   return /^(?:color|space|palette|radius|font-size|typography|shadow|font-weight|size|line-height|border-width|font|blur|angle|stop)\/[a-z0-9][a-z0-9-]{0,31}(?:\/[a-z0-9][a-z0-9-]{0,31})*$/.test(value);
 }
 
-/** code=true는 코드 파일 본문 — 따옴표 없는 함수 호출·멤버 접근·타입 표기를 원문 비밀이 아닌 표현식으로 본다. 리터럴·토큰 형태는 어느 쪽이든 잡는다. */
+/** 경로 없는 호출은 기존 공통 표현식만 판정한다. 파일 형식에 따른 판정은 fileHasSecret에서 한다. */
 export function hasSecret(text: string, opts: { code?: boolean } = {}): boolean {
-  return scanSecret(text, () => opts.code === true);
+  const code = opts.code === true ? { start: 0 } : undefined;
+  return scanSecret(text, () => code);
 }
 
-function scanSecret(text: string, isCode: (start: number, end: number) => boolean): boolean {
+function scanSecret(text: string, codeAt: (start: number, end: number) => CodeMatch | undefined): boolean {
   if (SECRET.some((re) => re.test(text))) return true;
   for (const m of text.matchAll(SECRET_KV)) {
     const start = m.index!;
-    if (!isBenign(m[3]!, m[2]!, m[1]!, isCode(start, start + m[0].length)) && !isDesignTokenAttribute(text, start, m[3]!, m[2]!)) return true;
+    const code = codeAt(start, start + m[0].length);
+    if (isBenign(m[3]!, m[2]!, m[1]!, code !== undefined)) continue;
+    if (code && isFileCodeExpression(text, m, code)) continue;
+    if (!isDesignTokenAttribute(text, start, m[3]!, m[2]!)) return true;
   }
   return false;
 }
 
-type TextRange = { start: number; end: number };
+type CodeRange = CodeMatch & { end: number };
 
 // Git은 특수 문자가 있는 경로를 큰따옴표로 감싼다. 확장자 판정에는 이스케이프를 풀 필요가 없다.
 function diffHeaderPath(line: string, marker: "---" | "+++", side: "a" | "b"): string | undefined {
@@ -74,21 +113,21 @@ function diffHeaderPath(line: string, marker: "---" | "+++", side: "a" | "b"): s
 }
 
 /** 유효한 헝크의 본문 줄만 코드 후보로 삼고 경로·헤더·헝크 밖 텍스트는 그대로 검사한다. */
-function diffCodeLines(text: string): TextRange[] {
+function diffCodeLines(text: string): CodeRange[] {
   let offset = 0;
   const lines = text.split("\n").map((raw) => {
     const line = { text: raw.replace(/\r$/, ""), start: offset, end: offset + raw.length };
     offset = line.end + 1;
     return line;
   });
-  const code: TextRange[] = [];
-  let paths: { before: boolean; after: boolean } | undefined;
+  const code: CodeRange[] = [];
+  let paths: { before: CodeLanguage | undefined; after: CodeLanguage | undefined } | undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!.text;
     const oldPath = diffHeaderPath(line, "---", "a");
     const newPath = oldPath && diffHeaderPath(lines[i + 1]?.text ?? "", "+++", "b");
     if (oldPath && newPath) {
-      paths = { before: isCodeFile(oldPath), after: isCodeFile(newPath) };
+      paths = { before: codeLanguage(oldPath), after: codeLanguage(newPath) };
       i++;
       continue;
     }
@@ -102,7 +141,7 @@ function diffCodeLines(text: string): TextRange[] {
       paths = undefined;
       continue;
     }
-    const body: TextRange[] = [];
+    const body: CodeRange[] = [];
     while (before > 0 || after > 0) {
       const next = lines[i + 1];
       if (next?.text === "\\ No newline at end of file") { i++; continue; }
@@ -112,7 +151,10 @@ function diffCodeLines(text: string): TextRange[] {
       if (mark !== "+") before--;
       if (mark !== "-") after--;
       if (before < 0 || after < 0) break;
-      if (paths.after && (mark === "+" || paths.before)) body.push(next);
+      if (paths.after && (mark === "+" || paths.before)) {
+        const language = mark === "+" || paths.before === paths.after ? paths.after : mark === "-" ? paths.before : undefined;
+        body.push({ start: next.start + 1, end: next.end, language });
+      }
     }
     if (before === 0 && after === 0) {
       for (const row of body) code.push(row);
@@ -129,7 +171,7 @@ function diffHasSecret(text: string, lines = diffCodeLines(text)): boolean {
   return scanSecret(text, (start, end) => {
     while (lines[row] && lines[row]!.end <= start) row++;
     const line = lines[row];
-    return line !== undefined && start >= line.start && end <= line.end;
+    if (line && start >= line.start && end <= line.end) return line;
   });
 }
 
@@ -179,7 +221,9 @@ function reviewRecordHasSecret(text: string): boolean {
 export function fileHasSecret(file: string, text: string): boolean {
   if (/\.(?:diff|patch)$/i.test(file)) return diffHasSecret(text);
   if (/(?:^|[/\\])review-records[/\\][^/\\]+\.json$/i.test(file) || /(?:^|[/\\])H-[^/\\]+\.json$/i.test(file)) return reviewRecordHasSecret(text);
-  return hasSecret(text, { code: isCodeFile(file) });
+  const language = codeLanguage(file);
+  const code = language ? { start: 0, language } : undefined;
+  return scanSecret(text, () => code);
 }
 
 

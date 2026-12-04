@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { packageRoot } from "../src/core/paths.ts";
-import { hasSecret, redactSecrets } from "../src/project/secrets.ts";
+import { fileHasSecret, hasSecret, redactSecrets } from "../src/project/secrets.ts";
 import { sessionFreeEnv, tempDir } from "./helpers.ts";
 
 // 이 파일 자체가 보안 검사에 걸리지 않도록 가짜 값은 조립해서 쓴다(제외 목록에 더하지 않는다).
@@ -123,6 +123,54 @@ test("hasSecret: 코드 파일에서는 함수 호출·식별자·타입 표기�
   assert.equal(hasSecret(benign[0]!), true, "코드 파일이 아니면 같은 줄도 엄격하게 본다");
   // redact도 같은 규칙 — 코드 식별자는 그대로, 리터럴만 지운다
   assert.match(redactSecrets(quoted("token", FAKE)), /\[제거됨\]/);
+});
+
+test("비밀 검사: Python 키워드 인자와 JavaScript 표현식은 원본 코드 위치에서 통과한다", () => {
+  const cases = [
+    ["sample.py", `    submit(\n        order,\n        ${assign("token", "line.check_token,", "=")}\n    )`],
+    ["sample.py", `    submit(\n        ${assign("token", "line_input.check_token if line_input else None,", "=")}\n    )`],
+    ["sample.py", `submit(order, ${assign("token", "registered_stamp(KEY))", "=")}`],
+    ["sample.py", `submit(order, ${assign("token", "token).action", "=")}`],
+    ["sample.py", `${assign("token", "result.conflict.check_token")}\n${assign("token", "None")}\n${assign("token", "object", ": ")}`],
+    ["sample.mjs", assign("const token", "form?.querySelector('input')")],
+    ["sample.mjs", assign("const token", "form.input?.readValue?.()")],
+    ["sample.mjs", `const payload = '{${assign('"X-CSRF-Token"', "csrf_token", ":")},'`],
+    ["sample.ts", `const payload = {${assign('"X-CSRF-Token"', "csrfToken2", ": ")}}`],
+  ] as const;
+  for (const [file, text] of cases) {
+    const lines = text.split("\n");
+    const diff = (path: string) => [`--- a/${path}`, `+++ b/${path}`, `@@ -1 +1,${lines.length} @@`, "-empty", ...lines.map((line) => `+${line}`), ""].join("\r\n");
+    const patch = diff(file);
+    assert.equal(fileHasSecret(file, text), false, text);
+    assert.equal(fileHasSecret("change.diff", patch), false, text);
+    assert.equal(fileHasSecret("review-records/R1.json", JSON.stringify({ review: { snapshot: patch } })), false, text);
+    assert.equal(fileHasSecret("H-review.json", JSON.stringify({ result: { text: patch } })), false, text);
+    assert.equal(fileHasSecret("review-records/R1.json", JSON.stringify({ evidence: patch })), true, text);
+    assert.equal(fileHasSecret("change.diff", diff("settings.ini")), true, text);
+  }
+});
+
+test("비밀 검사: 표현식과 같은 문맥의 리터럴·압축 설정·불투명한 값은 차단한다", () => {
+  const header = '"X-CSRF-Token"';
+  const opaque = "abcd1234" + "efgh5678";
+  const cases = [
+    ["sample.py", `submit(order, ${quoted("token", FAKE, '"', "=")})`],
+    ["sample.py", `submit(order, ${assign("token", opaque, "=")})`],
+    ["sample.py", `submit(order, ${assign("token", `${opaque}.checksum`, "=")})`],
+    ["sample.py", assign("token", "settings.runtime", "=")],
+    ["sample.mjs", assign("token", opaque, "=")],
+    ["sample.mjs", `const payload = {${quoted(header, "csrf_token", '"', ":")}}`],
+    ["sample.mjs", `const payload = {${assign(header, opaque, ":")}}`],
+    ["sample.mjs", `const payload = {${assign(header, "csrf_token" + "12345", ":")}}`],
+    ["sample.mjs", assign("token", `${opaque}?.querySelector()`, " = ")],
+    ["sample.mjs", `const payload = {${assign(header, "AK" + "IA" + "A1".repeat(8), ":")}}`],
+  ] as const;
+  for (const [file, text] of cases) {
+    const patch = `--- a/${file}\n+++ b/${file}\n@@ -1 +1 @@\n-empty\n+${text}\n`;
+    assert.equal(fileHasSecret(file, text), true, file);
+    assert.equal(fileHasSecret("change.diff", patch), true, file);
+    assert.equal(fileHasSecret("review-records/R1.json", JSON.stringify({ review: { snapshot: patch } })), true, file);
+  }
 });
 
 test("secret-scan: 같은 문장도 마크다운·설정에서는 잡고 코드 파일에서는 표현식이면 통과, 코드 파일의 리터럴은 잡는다", () => {
