@@ -17,3 +17,5 @@
 {"ts":"2026-12-05T11:24:27.052Z","p":"P028","type":"question","by":"agent","msg":"P-4 한계 수용 여부와 Windows 선행 실패로 막힌 마감 경로(P025처럼 WSL 격리 저장소 finish 등) 결정 요청","to":"coordinator"}
 {"ts":"2026-12-05T11:25:30.836Z","p":"P028","type":"answer","by":"agent","msg":"허브 결정: P-4 한계 수용(오판 방향이 거짓 실패이고 owner 결정 항목 아님), exec --json 전환은 후속 백로그 후보로 남기고 발의는 허브가 함","src":"main 판단"}
 {"ts":"2026-12-05T11:25:31.395Z","p":"P028","type":"decision","by":"agent","msg":"허브 결정: 마감은 WSL(Ubuntu) 격리 저장소의 정규 finish — P025 선례(캡틴 결정 2026-11-30)를 같은 사유에 적용, 보안 검사 생략 없음, Windows 선행 실패 8건은 고치지 않고 남은 일에 기록","src":"main 판단"}
+{"ts":"2026-12-05T11:31:26.981Z","p":"P028","type":"note","by":"agent","msg":"WSL 1차 finish 실패: 보안 검사 통과, 전체 검사에서 시험 임시 저장소의 commit 훅이 WSL PATH에 섞인 Windows 설치본 pace를 불러 MODULE_NOT_FOUND. PATH를 Linux 기본 경로와 Node 24.12.0만으로 제한해 같은 격리 워크트리에서 재실행"}
+{"ts":"2026-12-05T11:36:40.418Z","p":"P028","type":"note","by":"agent","msg":"WSL 2차 finish 실패: 보안 검사 통과, 전체 1379 중 실패 2(done 상태 맞춤, main 직접 마감 실패 보존 staged=true) — 시험이 사용자 전역 git core.quotepath=false를 가정해 WSL 기본 설정에서 한글 경로가 이스케이프됨. 저장소는 고치지 않고 마감 실행에만 임시 전역 git 설정을 줘 새 격리 클론에서 재실행"}
