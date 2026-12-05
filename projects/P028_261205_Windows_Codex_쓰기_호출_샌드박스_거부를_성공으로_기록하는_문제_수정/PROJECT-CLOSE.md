@@ -35,6 +35,15 @@
 - 예상과 달랐던 것 2: codex 텍스트 모드 stderr가 명령 출력까지 그대로 싣는다. 문구 기반 판정은 실행 시각 같은 구조 신호와 함께 써야 과차단을 피한다.
 - 다음에 바꿀 것: 외부 CLI 출력 판정은 단위 시험의 가짜 출력보다 실기 원본을 먼저 보고 모양을 정한다.
 
+## 정본 반영
+
+| 정본 | 반영 |
+|---|---|
+| [docs/AGENT-CALL.md](../../docs/AGENT-CALL.md) | 반영 — Windows Codex `-p` 샌드박스 선택(읽기 unelevated·쓰기 elevated)과 거부 판정의 근거·한계 |
+| 브레인 | 반영 — [pace agent 호출 함정](../../.pace/brain/pages/synthesis/pace-agent-호출-함정-실측.md) 6·7항(unelevated 쓰기 거부, stderr echo와 시각 판정). [검토 반복 실패 하네스](../../.pace/brain/pages/concept/검토-반복-실패-하네스.md)는 근거 문서(AGENT-CALL)가 바뀌었지만 바뀐 문단이 그 주장과 무관해 해당 없음 |
+
 ## 지표
 
-[지표 집계](METRICS.md)
+[지표 집계](METRICS.md) · [사건 로그](log.jsonl)
+
+검토 3회(Codex 검토자 2·Claude 테스터 1)에서 같은 부류(인용을 거부로 오판) 지적이 세 번 돌아와 한계로 끊었다. 마감 검사는 이 PC의 선행 실패로 막혔다(사건 로그).
