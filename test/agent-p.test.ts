@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { AgentError, runAgent } from "../src/agent/contract.ts";
-import { claudeP, codexP, codexWindowsSandbox, createPExecutor as createExecutor, type PAdapter } from "../src/agent/p-executor.ts";
+import { AgentError, runAgent, type AgentAttempt } from "../src/agent/contract.ts";
+import { observedAgentCall } from "../src/agent/call-context.ts";
+import { claudeP, codexP, codexSandboxRefusal, codexWindowsSandbox, createPExecutor as createExecutor, type PAdapter } from "../src/agent/p-executor.ts";
 import { buildChildEnv, runProcess } from "../src/agent/process.ts";
 import { runPace, tempDir, spawnTestChild as spawn } from "./helpers.ts";
 
@@ -252,15 +253,74 @@ test("자식 부트 차단: PACE_AGENT_CHILD=1이면 종료 0과 유효한 훅 J
   }
 });
 
-test("codex: Windows에서는 unelevated sandbox를 지정해 read-only에서도 파일을 읽게 한다(없으면 셸이 모두 blocked by policy)", () => {
-  assert.deepEqual(codexWindowsSandbox("win32"), ["-c", 'windows.sandbox="unelevated"']);
-  assert.deepEqual(codexWindowsSandbox("linux"), []);
-  assert.deepEqual(codexWindowsSandbox("darwin"), []);
+test("codex: Windows 읽기 전용은 unelevated(없으면 셸이 모두 blocked by policy), 쓰기는 elevated(unelevated는 쓰기 루트가 여럿이면 거부)", () => {
+  assert.deepEqual(codexWindowsSandbox("read-only", "win32"), ["-c", 'windows.sandbox="unelevated"']);
+  assert.deepEqual(codexWindowsSandbox("write", "win32"), ["-c", 'windows.sandbox="elevated"']);
   for (const access of ["read-only", "write"] as const) {
+    assert.deepEqual(codexWindowsSandbox(access, "linux"), []);
+    assert.deepEqual(codexWindowsSandbox(access, "darwin"), []);
     const { args } = codexP.build({ agent: "codex", mode: "p", prompt: "x", cwd: "/w", access, timeoutMs: 1000 });
     const sandbox = args.indexOf("--sandbox");
     assert.equal(args[sandbox + 1], access === "write" ? "workspace-write" : "read-only");
-    if (process.platform === "win32") assert.ok(args.includes('windows.sandbox="unelevated"'), args.join(" "));
+    assert.ok(args.includes("--ignore-user-config"), args.join(" "));
+    const expected = access === "write" ? 'windows.sandbox="elevated"' : 'windows.sandbox="unelevated"';
+    if (process.platform === "win32") assert.ok(args.includes(expected), args.join(" "));
     else assert.ok(!args.some((a) => a.startsWith("windows.sandbox")), args.join(" "));
   }
+});
+
+// codex-cli 0.172.0 Windows 실측(2026-12-05)의 거부 오류 원문과 출력 배치
+const REFUSAL_ERROR = 'exec_command failed: CreateProcess { message: "UnsupportedOperation(\\"windows unelevated restricted-token sandbox cannot enforce split writable root sets directly; refusing to run unsandboxed\\")" }';
+const OLD_REFUSAL_LOG = `2026-12-05T09:18:49.774214Z ERROR codex_core::tools::router: error=${REFUSAL_ERROR}`;
+/** 가짜 codex: stderr의 @NOW@는 실행 순간의 시각으로 바꿔 낸다(실제 로그 줄) */
+function codexScripted(dir: string, name: string, o: { final: string; events: string; prompt?: string; sandbox?: string }): string {
+  const err = `OpenAI Codex v0\n--------\nworkdir: /w\nmodel: gpt-6\nprovider: openai\napproval: never\nsandbox: ${o.sandbox ?? "workspace-write [workdir, /tmp, $TMPDIR]"}\nsession id: t1\n--------\nuser\n${o.prompt ?? "x"}\n\n${o.events}codex\n${o.final}\ntokens used\n1,234\n`;
+  const data = join(dir, `${name}.json`);
+  writeFileSync(data, JSON.stringify({ out: `${o.final}\n`, err }));
+  return fakeCli(dir, name, `const o=JSON.parse(fs.readFileSync(${JSON.stringify(data)},"utf8"));process.stdout.write(o.out);process.stderr.write(o.err.replaceAll("@NOW@",new Date().toISOString()));`);
+}
+const ledgerTarget = { root: "/r", directory: "/r", task: null };
+
+test("codex: 샌드박스가 명령 실행을 거부한 호출은 실패로 끝나고 원장에 completed로 남지 않는다", async () => {
+  const dir = tempDir();
+  const liveLog = `@NOW@ ERROR codex_core::tools::router: error=${REFUSAL_ERROR}\n`;
+  const shapes = {
+    // 요청자 관측: 최종 답 전체가 거부 오류
+    finalIsError: { final: REFUSAL_ERROR, events: `codex\n만들겠다.\n${liveLog}` },
+    finalIsErrorNoLog: { final: REFUSAL_ERROR, events: "" },
+    // 이 PC 관측: 최종 답은 자연어, 거부 원문은 이번 실행의 router ERROR 로그 줄
+    naturalAnswer: { final: "The shell command was blocked by the Windows sandbox, so I couldn't create made.txt.", events: `codex\nI'll create made.txt.\n${liveLog}${liveLog}` },
+  };
+  for (const [name, shape] of Object.entries(shapes)) {
+    const exec = createPExecutor(codexP, { command: codexScripted(dir, name, shape), sessionDir: join(dir, "s") });
+    const attempts: AgentAttempt[] = [];
+    await assert.rejects(runAgent(exec, req({ agent: "codex", access: "write" }), undefined, (a) => attempts.push(a)),
+      (e: AgentError) => e.code === "agent_failed" && /refusing to run unsandboxed/.test(e.message), name);
+    assert.equal(attempts.length, 1, name);
+    assert.equal(attempts[0]!.error, "agent_failed", name);
+    assert.equal(observedAgentCall(ledgerTarget, attempts[0]!, "p").status, "failed", name);
+  }
+});
+
+test("codex: 거부 오류를 인용만 한 정상 답은 성공(최종 답 중간·프롬프트·명령 출력의 지난 시각 로그 줄)", async () => {
+  const dir = tempDir();
+  const quoted = {
+    // 답 중간 인용 — stderr의 답 영역에도 줄 머리로 다시 실린다
+    answerQuote: { final: `원인은 다음 오류였다:\n\n${OLD_REFUSAL_LOG}\n\n수정했다.`, events: "" },
+    answerQuoteBare: { final: `이 오류가 나면 실패로 본다: ${REFUSAL_ERROR}`, events: "" },
+    // 프롬프트에 인용된 로그 줄(stderr의 user 영역)
+    promptQuote: { final: "고쳤다.", events: "", prompt: `이 오류를 고쳐라:\n${OLD_REFUSAL_LOG}` },
+    // 명령 출력에 실린 로그 줄 — 실측에서 stderr 줄 머리에 그대로 찍힌다
+    commandOutput: { final: "note.txt를 읽었다.", events: `exec\npowershell.exe -Command 'Get-Content note.txt' in /w\n succeeded in 61ms:\n${OLD_REFUSAL_LOG}\n\n` },
+  };
+  for (const [name, shape] of Object.entries(quoted)) {
+    const exec = createPExecutor(codexP, { command: codexScripted(dir, name, shape), sessionDir: join(dir, "s") });
+    const attempts: AgentAttempt[] = [];
+    const r = await runAgent(exec, req({ agent: "codex", access: "write" }), undefined, (a) => attempts.push(a));
+    assert.equal(r.is_error, false, name);
+    assert.equal(r.stop_reason, "completed", name);
+    assert.equal(observedAgentCall(ledgerTarget, attempts[0]!, "p").status, "completed", name);
+  }
+  assert.equal(codexSandboxRefusal(`${REFUSAL_ERROR}\n`, ""), REFUSAL_ERROR);
+  assert.equal(codexSandboxRefusal("정상", `${OLD_REFUSAL_LOG}\n`), null, "실행 시각 없이 로그 줄만으로는 판정하지 않는다");
 });

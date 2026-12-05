@@ -13,13 +13,18 @@ export interface Invocation {
   cleanup?: () => void;
 }
 
+export interface RunWindow {
+  startedAt: number;
+  endedAt: number;
+}
+
 export interface PAdapter {
   agent: AgentName;
   command: string;
   capabilities: Capabilities;
   build(request: AgentRequest): Invocation;
-  /** stdout·stderr에서 사실을 모은다. 읽기 전용 확인이 필요하면 sandbox 값을 함께 낸다 */
-  parse(stdout: string, stderr: string, request: AgentRequest): RawFacts & { sandbox?: string };
+  /** stdout·stderr에서 사실을 모은다. 읽기 전용 확인이 필요하면 sandbox 값을 함께 낸다. run은 프로세스 실행 시각(ms) */
+  parse(stdout: string, stderr: string, request: AgentRequest, run?: RunWindow): RawFacts & { sandbox?: string };
 }
 
 const CLAUDE_READ_TOOLS = "Read,Grep,Glob";
@@ -94,11 +99,38 @@ function header(stderr: string): Record<string, string> {
 
 /**
  * Windows의 codex exec는 sandbox 구현을 고르지 않으면(사용자 설정은 --ignore-user-config로 끈다) 셸 명령을
- * 모두 "blocked by policy"로 거부해 read-only에서 파일조차 읽지 못한다. 관리자 권한이 필요 없는 unelevated
- * sandbox를 지정하면 읽기는 되고 쓰기는 막힌다(codex-cli 0.168.0 Windows 실측 2026-11-16).
+ * 모두 "blocked by policy"로 거부해 read-only에서 파일조차 읽지 못한다. 읽기 전용은 관리자 권한이 필요 없는
+ * unelevated를 지정한다 — 읽기는 되고 쓰기는 막힌다(codex-cli 0.168.0 실측 2026-11-16).
+ * 쓰기(workspace-write)는 elevated를 지정한다 — unelevated는 쓰기 루트가 여럿(workdir·/tmp·$TMPDIR)이면
+ * "cannot enforce split writable root sets"로 모든 셸 명령을 거부한다(codex-cli 0.172.0 실측 2026-12-05).
  */
-export function codexWindowsSandbox(platform: NodeJS.Platform = process.platform): string[] {
-  return platform === "win32" ? ["-c", 'windows.sandbox="unelevated"'] : [];
+export function codexWindowsSandbox(access: Access, platform: NodeJS.Platform = process.platform): string[] {
+  if (platform !== "win32") return [];
+  return ["-c", `windows.sandbox="${access === "write" ? "elevated" : "unelevated"}"`];
+}
+
+/** 시각 비교 여유(ms) — codex 로그 시각은 마이크로초까지 찍히고 Date.now()는 밀리초라 경계에서 어긋날 수 있다 */
+const CLOCK_SLACK_MS = 2_000;
+const REFUSAL = "refusing to run unsandboxed";
+const ROUTER_REFUSAL = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z) ERROR codex_core::tools::router: error=exec_command failed: (.*refusing to run unsandboxed.*)$/;
+
+/**
+ * codex 샌드박스가 명령 실행 자체를 거부했는지(sandbox를 강제할 수 없어 "refusing to run unsandboxed") 찾는다.
+ * codex는 이때도 종료 코드 0과 정상 완료 표지를 낸다(codex-cli 0.172.0 Windows 실측 2026-12-05).
+ * 근거는 codex가 낸 거부 오류 두 모양뿐이다: 최종 답 전체가 그 오류이거나, 이번 실행 시각의 router ERROR 로그 줄.
+ * stderr에는 프롬프트·명령 출력·답이 그대로 실려 인용된 로그 줄도 줄 머리에 나오므로, 실행 시각 밖의 줄은 인용으로 본다.
+ */
+export function codexSandboxRefusal(stdout: string, stderr: string, run?: RunWindow): string | null {
+  const final = stdout.trim();
+  if (/^exec_command failed: CreateProcess \{[\s\S]*\}$/.test(final) && final.includes(REFUSAL)) return final;
+  if (!run) return null;
+  for (const line of stderr.split("\n")) {
+    const m = ROUTER_REFUSAL.exec(line.trimEnd());
+    if (!m) continue;
+    const at = Date.parse(m[1]!);
+    if (at >= run.startedAt - CLOCK_SLACK_MS && at <= run.endedAt + CLOCK_SLACK_MS) return m[2]!;
+  }
+  return null;
 }
 
 export const codexP: PAdapter = {
@@ -107,13 +139,13 @@ export const codexP: PAdapter = {
   // codex exec는 시스템 프롬프트 플래그가 없고 resume가 별도 서브커맨드 — 이번 범위에서는 미지원(오류)
   capabilities: { models: true, effort: true, systemPrompt: false, resume: false, writeAccess: true },
   build(request) {
-    const args = ["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-c", 'approval_policy="never"', "-C", request.cwd, "--sandbox", request.access === "write" ? "workspace-write" : "read-only", ...codexWindowsSandbox()];
+    const args = ["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-c", 'approval_policy="never"', "-C", request.cwd, "--sandbox", request.access === "write" ? "workspace-write" : "read-only", ...codexWindowsSandbox(request.access)];
     if (request.model) args.push("-m", request.model);
     if (request.effort) args.push("-c", `model_reasoning_effort=${JSON.stringify(request.effort)}`);
     args.push("-");
-    return { args, enforcement: request.access === "read-only" ? `codex exec --sandbox read-only${codexWindowsSandbox().length ? " (Windows unelevated sandbox)" : ""} + --ignore-user-config + approval never (사용자 auto_review가 쓰기를 승인하는 것 차단), 실행 뒤 머리글의 sandbox 값으로 재확인` : "write 요청" };
+    return { args, enforcement: request.access === "read-only" ? `codex exec --sandbox read-only${codexWindowsSandbox(request.access).length ? " (Windows unelevated sandbox)" : ""} + --ignore-user-config + approval never (사용자 auto_review가 쓰기를 승인하는 것 차단), 실행 뒤 머리글의 sandbox 값으로 재확인` : "write 요청" };
   },
-  parse(stdout, stderr) {
+  parse(stdout, stderr, _request, run) {
     const h = header(stderr);
     // 턴 완료 판정: 종료 코드 0 위에 최종 메시지와 "tokens used" 줄이 모두 있어야 한다 — 잘린 출력은 성공이 아니다
     // 완료 표지는 stderr의 맨 끝(프롬프트 영역이 아니라 대화 끝)에서 최종 메시지와 함께 나와야 한다
@@ -122,6 +154,8 @@ export const codexP: PAdapter = {
     const tail = /\ntokens used\n([\d,]+)\n?$/.exec(stderr);
     const body = tail ? stderr.slice(0, tail.index).trimEnd() : "";
     if (final === "" || !tail || !body.endsWith(`\ncodex\n${final}`)) throw new AgentError("protocol_error", "codex 출력이 끝 완료 표지(최종 메시지 뒤 tokens used) 없이 끝났거나 최종 메시지와 일치하지 않는다");
+    const refusal = codexSandboxRefusal(stdout, stderr, run);
+    if (refusal) throw new AgentError("agent_failed", `codex 샌드박스가 명령 실행을 거부했다(완료로 기록하지 않는다): ${refusal.slice(0, 300)}`);
     const tokens = tail[1];
     const totalTokens = tokens ? Number(tokens.replaceAll(",", "")) : undefined;
     return { text: stdout.trim(), model: h.model, effort: h["reasoning effort"], provider: h.provider, sessionId: h["session id"],
@@ -194,6 +228,7 @@ export function createPExecutor(adapter: PAdapter, options: { command?: string; 
         if (request.access === "read-only" && !invocation.enforcement) {
           throw new AgentError("read_only_unenforceable", `${adapter.agent}/p는 읽기 전용을 강제할 수 없다`, { started: false });
         }
+        const startedAt = Date.now();
         const outcome = await runProcess({
           command: options.command ?? adapter.command,
           args: invocation.args,
@@ -212,7 +247,7 @@ export function createPExecutor(adapter: PAdapter, options: { command?: string; 
         if (outcome.timedOut) throw new AgentError("timeout", `${outcome.idle ? "무출력 기한을 넘겨" : `${request.timeoutMs}ms 안에 끝나지 않아`} 프로세스 그룹을 종료했다${outcome.reaped ? "" : " (종료 확인 실패)"}`, { cleanupUnconfirmed: !outcome.reaped });
         if (outcome.code !== 0) throw new AgentError("agent_failed", `${adapter.command} 종료 코드 ${outcome.code ?? outcome.signal}: ${outcome.stderr.trim().slice(0, 300)}${outcome.stdout.trim() ? ` | stdout: ${outcome.stdout.trim().slice(0, 300)}` : ""}`, { cleanupUnconfirmed: !outcome.reaped });
         if (!outcome.reaped) throw new AgentError("agent_failed", "정상 종료 뒤 남은 자손 프로세스를 회수하지 못했다", { cleanupUnconfirmed: true });
-        const facts = adapter.parse(outcome.stdout, outcome.stderr, request);
+        const facts = adapter.parse(outcome.stdout, outcome.stderr, request, { startedAt, endedAt: Date.now() });
         if (request.access === "read-only" && facts.sandbox !== undefined && facts.sandbox !== "read-only") {
           throw new AgentError("read_only_unenforceable", `에이전트가 보고한 sandbox가 read-only가 아니다: ${facts.sandbox}`);
         }

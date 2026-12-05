@@ -51,3 +51,7 @@ Windows에서 `pace agent run --agent codex --mode p --write`가 실제로 명�
 | 작성일시 | 내용 |
 |---|---|
 | 2026-12-05 18:17 | 정의 작성. 작업자를 claude로 정함 — 이 PC에서 Codex 쓰기 호출이 바로 이 결함으로 동작하지 않는다(허브 판단) |
+| 2026-12-05 18:42 | (자체 판단) 쓰기 호출은 windows.sandbox=elevated, 읽기 전용은 unelevated 유지 — 실측(0.172.0): unelevated 쓰기는 split writable root sets 거부, elevated는 작업 폴더·TEMP 쓰기 성공·.git·밖 거부. unelevated에서 tmp 루트를 빼는 안은 TEMP 쓰기가 막혀 시험을 돌리는 쓰기 작업에 불리해 버림 |
+| 2026-12-05 18:42 | (자체 판단) 거부 판정 근거를 codex가 낸 오류 두 모양으로 한정: 최종 답 전체가 거부 오류, 또는 이번 실행 시각 안의 router ERROR 로그 줄. 실측에서 최종 답은 자연어였고 거부 원문은 stderr에만 있었으며, 명령 출력·프롬프트·답 인용도 stderr 줄 머리에 실려 시각으로 인용을 가름. 바이너리에서만 본 setup 문구는 넣지 않음 |
+| 2026-12-05 18:42 | (자체 판단) PAdapter.parse에 실행 시각(run) 인자 추가 — 실행기가 시작·종료 시각을 넘겨 codex 거부 로그 줄의 시각을 대조 |
+

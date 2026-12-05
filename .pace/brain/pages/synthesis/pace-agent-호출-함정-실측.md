@@ -1,12 +1,12 @@
 ---
 type: synthesis
 title: pace agent 호출 함정 (실측)
-summary: "codex exec·codex-acp 읽기 전용 미강제, codex-acp 기본 모델 오류 text, ACP 빈 응답, 설치본이 낡으면 자식에 부트가 실림"
+summary: "codex exec·codex-acp 읽기 전용 미강제, codex-acp 기본 모델 오류 text, ACP 빈 응답, 설치본이 낡으면 자식에 부트가 실림, Windows codex 쓰기 unelevated 거부가 성공처럼 끝남"
 tags: [agent, codex, claude, acp, security]
-sources: [실측:2026-11-06, code:src/agent/p-executor.ts, code:src/agent/acp-executor.ts, code:src/agent/windows-job.ts, code:src/agent/windows-job.cs, code:src/agent/win-command.ts, code:src/agent/windows-supervisor.ts]
+sources: [실측:2026-11-06, 실측:2026-12-05, code:src/agent/p-executor.ts, code:src/agent/acp-executor.ts, code:src/agent/windows-job.ts, code:src/agent/windows-job.cs, code:src/agent/win-command.ts, code:src/agent/windows-supervisor.ts]
 related: []
 created: 2026-11-06
-updated: 2026-11-27
+updated: 2026-12-05
 status: active
 ---
 
@@ -15,6 +15,8 @@ status: active
 3. codex-acp 기본 모델(사용자 config)이 계정 미지원이면 오류 문구가 정상 agent_message와 end_turn으로 온다 — --model로 광고된 모델을 session/set_model로 지정.
 4. 이전 Claude ACP plan 모드 실측에서는 모델이 거절된 도구 호출로 턴을 끝내면 본문이 빈 채 end_turn이 올 수 있다 — 실행기는 빈 본문을 agent_failed로 올린다.
 5. 설치본(~/.pace)이 낡으면 자식 에이전트 세션에 부트가 그대로 실린다 — PACE_AGENT_CHILD=1 차단은 재설치(main) 뒤 유효, 임시 --settings 훅으로 worktree 코드 실측 가능.
+6. Windows codex exec workspace-write에 windows.sandbox="unelevated"를 주면 쓰기 루트가 여럿(workdir·/tmp·$TMPDIR)이라 모든 셸 명령이 "cannot enforce split writable root sets … refusing to run unsandboxed"로 거부되는데, 종료 0·완료 표지로 끝나 성공처럼 보인다(codex-cli 0.172.0 실측 2026-12-05, P028). 쓰기는 elevated(작업 폴더·TEMP 쓰기, .git·밖 거부 확인), 읽기 전용은 unelevated 유지. unelevated에서 /tmp·$TMPDIR를 빼 루트를 하나로 하면 쓰기는 되지만 TEMP가 막혀 시험을 돌리는 쓰기 작업에 불리해 버렸다.
+7. codex exec 텍스트 모드 stderr에는 프롬프트·명령 출력·답이 그대로 실려, 읽은 파일 속 로그 줄도 줄 머리에 나온다 — stderr 문구로 판정할 때는 실행 시각 안의 로그 줄만 근거로 삼는다(P028 실측).
 
 관련: [[platform-hook-behavior]] (도구별 훅 동작), [[작업-하네스-흐름]] (교차 검증 단계).
 ## Windows 독립 감시와 실행 경계
