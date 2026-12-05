@@ -310,6 +310,8 @@ test("codex: 거부 오류를 인용만 한 정상 답은 성공(최종 답 중�
     answerQuote: { final: `원인은 다음 오류였다:\n\n${OLD_REFUSAL_LOG}\n\n수정했다.`, events: "" },
     answerQuoteBare: { final: `이 오류가 나면 실패로 본다: ${REFUSAL_ERROR}`, events: "" },
     // 답이 오류 원문 인용으로 시작해 }로 끝나도 오류 한 건이 아니면 정상 답이다
+    // 한 줄 안에 오류 + 설명 + 오류 — 오류 한 건이 아니다
+    answerQuoteTwiceOneLine: { final: `${REFUSAL_ERROR} 이 오류가 나면 설정을 고친다. 같은 오류: ${REFUSAL_ERROR}`, events: "" },
     answerStartsWithQuote: { final: `${REFUSAL_ERROR}\n\n위 오류를 고쳤고 설정은 다음과 같다:\n{"sandbox": "elevated"}`, events: "" },
     // 이 프로세스를 띄우기 직전에 찍힌 로그 줄을 프롬프트에 실은 재시도(시작 전 시각은 인용)
     promptQuoteJustBefore: { final: "다시 했다.", events: "", prompt: `직전 실패:\n${new Date(Date.now() - 1_000).toISOString()} ERROR codex_core::tools::router: error=${REFUSAL_ERROR}` },

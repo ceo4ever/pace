@@ -16,7 +16,7 @@ status: active
 4. 이전 Claude ACP plan 모드 실측에서는 모델이 거절된 도구 호출로 턴을 끝내면 본문이 빈 채 end_turn이 올 수 있다 — 실행기는 빈 본문을 agent_failed로 올린다.
 5. 설치본(~/.pace)이 낡으면 자식 에이전트 세션에 부트가 그대로 실린다 — PACE_AGENT_CHILD=1 차단은 재설치(main) 뒤 유효, 임시 --settings 훅으로 worktree 코드 실측 가능.
 6. Windows codex exec workspace-write에 windows.sandbox="unelevated"를 주면 쓰기 루트가 여럿(workdir·/tmp·$TMPDIR)이라 모든 셸 명령이 "cannot enforce split writable root sets … refusing to run unsandboxed"로 거부되는데, 종료 0·완료 표지로 끝나 성공처럼 보인다(codex-cli 0.172.0 실측 2026-12-05, P028). 쓰기는 elevated(작업 폴더·TEMP 쓰기, .git·밖 거부 확인), 읽기 전용은 unelevated 유지. unelevated에서 /tmp·$TMPDIR를 빼 루트를 하나로 하면 쓰기는 되지만 TEMP가 막혀 시험을 돌리는 쓰기 작업에 불리해 버렸다.
-7. codex exec 텍스트 모드 stderr에는 프롬프트·명령 출력·답이 그대로 실려, 읽은 파일 속 로그 줄도 줄 머리에 나온다 — stderr 문구로 판정할 때는 프로세스 실행 시각 안의 로그 줄만 근거로 삼는다(P028 실측). 남은 구멍: 실행 중 병렬 codex 호출의 생생한 로그를 읽어 출력하면 구분할 수 없다 — 확실히 가르려면 exec --json(이벤트는 stdout, stderr는 로그만)으로 바꿔야 한다[추정].
+7. codex exec 텍스트 모드 stderr에는 프롬프트·명령 출력·답이 그대로 실려, 읽은 파일 속 로그 줄도 줄 머리에 나온다 — stderr 문구로 판정할 때는 프로세스 실행 시각 안의 로그 줄만 근거로 삼는다(P028 실측). 남은 구멍: 이 호출의 실행 구간(감시자 준비·정리 포함)에 병렬 codex 호출이 낸 거부 로그 줄이 명령 출력·답에 실리면 구분할 수 없다 — 확실히 가르려면 exec --json(이벤트는 stdout, stderr는 로그만)으로 바꿔야 한다[추정].
 
 관련: [[platform-hook-behavior]] (도구별 훅 동작), [[작업-하네스-흐름]] (교차 검증 단계).
 ## Windows 독립 감시와 실행 경계

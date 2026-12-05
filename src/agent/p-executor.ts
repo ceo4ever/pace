@@ -110,7 +110,7 @@ export function codexWindowsSandbox(access: Access, platform: NodeJS.Platform = 
 }
 
 /** codex 거부 오류 한 건(한 줄): `exec_command failed: CreateProcess { message: "UnsupportedOperation(\"…; refusing to run unsandboxed\")" }` */
-const REFUSAL_ERROR = String.raw`exec_command failed: CreateProcess \{ message: "UnsupportedOperation\(\\"[^\n]*?; refusing to run unsandboxed\\"\)" \}`;
+const REFUSAL_ERROR = String.raw`exec_command failed: CreateProcess \{ message: "UnsupportedOperation\(\\"[^"\n]*?; refusing to run unsandboxed\\"\)" \}`;
 const FINAL_REFUSAL = new RegExp(`^${REFUSAL_ERROR}$`);
 // 시각은 codex 형식대로 소수 초까지 요구한다 — 초 단위 시각은 시작 시각과 같은 초에서 앞뒤를 가를 수 없다
 const ROUTER_REFUSAL = new RegExp(String.raw`^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z) ERROR codex_core::tools::router: error=(${REFUSAL_ERROR})$`);
@@ -120,7 +120,8 @@ const ROUTER_REFUSAL = new RegExp(String.raw`^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{
  * codex는 이때도 종료 코드 0과 정상 완료 표지를 낸다(codex-cli 0.172.0 Windows 실측 2026-12-05).
  * 근거는 codex가 낸 거부 오류 두 모양뿐이다: 최종 답이 그 오류 줄로만 이뤄졌거나, 이번 실행 시각의 router ERROR 로그 줄.
  * stderr에는 프롬프트·명령 출력·답이 그대로 실려 인용된 로그 줄도 줄 머리에 나오므로, 이 프로세스를 띄우기 전(프롬프트 포함)과
- * 끝난 뒤 시각의 줄은 인용으로 본다. 한계: 실행 중 다른 codex 호출이 같은 시각에 낸 거부 로그를 읽어 출력하면 거부로 판정한다.
+ * 끝난 뒤 시각의 줄은 인용으로 본다. 한계: 이 호출의 실행 구간(감시자 준비·정리 포함)에 다른 codex 호출이 낸 거부 로그 줄이
+ * 명령 출력·답에 실리면 거부로 판정한다(텍스트 stderr로는 가를 신호가 없다 — 거짓 실패 쪽 오판).
  */
 export function codexSandboxRefusal(stdout: string, stderr: string, run?: RunWindow): string | null {
   // 최종 답의 비어 있지 않은 줄이 모두 거부 오류 한 건씩이면 거부다(여러 명령이 거부된 답)
