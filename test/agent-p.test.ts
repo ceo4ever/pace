@@ -288,6 +288,7 @@ test("codex: 샌드박스가 명령 실행을 거부한 호출은 실패로 끝�
     // 요청자 관측: 최종 답 전체가 거부 오류
     finalIsError: { final: REFUSAL_ERROR, events: `codex\n만들겠다.\n${liveLog}` },
     finalIsErrorNoLog: { final: REFUSAL_ERROR, events: "" },
+    finalIsErrorTwiceNoLog: { final: `${REFUSAL_ERROR}\n\n${REFUSAL_ERROR}`, events: "" },
     // 이 PC 관측: 최종 답은 자연어, 거부 원문은 이번 실행의 router ERROR 로그 줄
     naturalAnswer: { final: "The shell command was blocked by the Windows sandbox, so I couldn't create made.txt.", events: `codex\nI'll create made.txt.\n${liveLog}${liveLog}` },
   };
@@ -327,4 +328,7 @@ test("codex: 거부 오류를 인용만 한 정상 답은 성공(최종 답 중�
   }
   assert.equal(codexSandboxRefusal(`${REFUSAL_ERROR}\n`, ""), REFUSAL_ERROR);
   assert.equal(codexSandboxRefusal("정상", `${OLD_REFUSAL_LOG}\n`), null, "실행 시각 없이 로그 줄만으로는 판정하지 않는다");
+  const at = Date.parse("2026-12-05T09:18:49.774Z"), run = { startedAt: at - 100, endedAt: at + 100 };
+  assert.ok(codexSandboxRefusal("정상", `${OLD_REFUSAL_LOG}\r\n`, run), "창 안의 소수 초 시각 줄은 거부(CRLF 포함)");
+  assert.equal(codexSandboxRefusal("정상", `${OLD_REFUSAL_LOG.replace(".774214Z", "Z")}\n`, run), null, "초 단위 시각은 앞뒤를 가를 수 없어 근거로 삼지 않는다");
 });
