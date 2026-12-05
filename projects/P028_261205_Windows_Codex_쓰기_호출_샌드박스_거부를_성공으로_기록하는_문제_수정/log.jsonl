@@ -27,3 +27,5 @@
 {"ts":"2026-12-05T11:53:11.103Z","p":"P028","type":"note","by":"agent","msg":"WSL finish 5회 요약: 회당 클론·npm ci 약 1분+finish 약 5분. 환경 조정 3가지 — PATH의 Windows 설치본 pace 제거, core.quotepath=false(임시 HOME .gitconfig), Node 24.12→26.13. 시도별 실패는 PROJECT-CLOSE 남은 일. 허브 결정으로 같은 조건 재시도 상한 2회"}
 {"ts":"2026-12-05T11:56:44.566Z","p":"P028","type":"gate","by":"cli","msg":"finish: security","ok":false,"data":{"finish":1,"notices":3,"notice_command":3}}
 {"ts":"2026-12-05T11:56:55.800Z","p":"P028","type":"note","by":"agent","msg":"WSL 6차 finish(허브 재시도 1/2, 204초): 보안 검사 통과, 전체 1380 중 실패 1(test/telegram-flow.test.ts 파일 단위, 4차와 같음)"}
+{"ts":"2026-12-05T12:00:23.524Z","p":"P028","type":"finish","by":"cli","msg":"finish","ok":true}
+{"ts":"2026-12-05T12:00:23.524Z","p":"P028","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:87439731ed65f1f83a863b47","data":{"finish":1,"notices":3,"notice_command":3,"candidate_checked":1}}
