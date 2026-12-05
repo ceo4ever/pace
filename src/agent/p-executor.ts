@@ -109,26 +109,28 @@ export function codexWindowsSandbox(access: Access, platform: NodeJS.Platform = 
   return ["-c", `windows.sandbox="${access === "write" ? "elevated" : "unelevated"}"`];
 }
 
-/** 시각 비교 여유(ms) — codex 로그 시각은 마이크로초까지 찍히고 Date.now()는 밀리초라 경계에서 어긋날 수 있다 */
-const CLOCK_SLACK_MS = 2_000;
-const REFUSAL = "refusing to run unsandboxed";
-const ROUTER_REFUSAL = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z) ERROR codex_core::tools::router: error=exec_command failed: (.*refusing to run unsandboxed.*)$/;
+/** codex 거부 오류 한 건(한 줄): `exec_command failed: CreateProcess { message: "UnsupportedOperation(\"…; refusing to run unsandboxed\")" }` */
+const REFUSAL_ERROR = String.raw`exec_command failed: CreateProcess \{ message: "UnsupportedOperation\(\\"[^\n]*?; refusing to run unsandboxed\\"\)" \}`;
+const FINAL_REFUSAL = new RegExp(`^${REFUSAL_ERROR}$`);
+const ROUTER_REFUSAL = new RegExp(String.raw`^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z) ERROR codex_core::tools::router: error=(${REFUSAL_ERROR})$`);
 
 /**
  * codex 샌드박스가 명령 실행 자체를 거부했는지(sandbox를 강제할 수 없어 "refusing to run unsandboxed") 찾는다.
  * codex는 이때도 종료 코드 0과 정상 완료 표지를 낸다(codex-cli 0.172.0 Windows 실측 2026-12-05).
- * 근거는 codex가 낸 거부 오류 두 모양뿐이다: 최종 답 전체가 그 오류이거나, 이번 실행 시각의 router ERROR 로그 줄.
- * stderr에는 프롬프트·명령 출력·답이 그대로 실려 인용된 로그 줄도 줄 머리에 나오므로, 실행 시각 밖의 줄은 인용으로 본다.
+ * 근거는 codex가 낸 거부 오류 두 모양뿐이다: 최종 답 전체가 그 오류 한 건이거나, 이번 실행 시각의 router ERROR 로그 줄.
+ * stderr에는 프롬프트·명령 출력·답이 그대로 실려 인용된 로그 줄도 줄 머리에 나오므로, 이 프로세스를 띄우기 전(프롬프트 포함)과
+ * 끝난 뒤 시각의 줄은 인용으로 본다. 한계: 실행 중 다른 codex 호출이 같은 시각에 낸 거부 로그를 읽어 출력하면 거부로 판정한다.
  */
 export function codexSandboxRefusal(stdout: string, stderr: string, run?: RunWindow): string | null {
   const final = stdout.trim();
-  if (/^exec_command failed: CreateProcess \{[\s\S]*\}$/.test(final) && final.includes(REFUSAL)) return final;
+  if (FINAL_REFUSAL.test(final)) return final;
   if (!run) return null;
   for (const line of stderr.split("\n")) {
     const m = ROUTER_REFUSAL.exec(line.trimEnd());
     if (!m) continue;
+    // 로그 시각은 마이크로초까지, 실행 시각은 밀리초 — Date.parse가 밀리초로 자르므로 시작 전에 찍은 시각과 그대로 비교한다
     const at = Date.parse(m[1]!);
-    if (at >= run.startedAt - CLOCK_SLACK_MS && at <= run.endedAt + CLOCK_SLACK_MS) return m[2]!;
+    if (at >= run.startedAt && at <= run.endedAt) return m[2]!;
   }
   return null;
 }
