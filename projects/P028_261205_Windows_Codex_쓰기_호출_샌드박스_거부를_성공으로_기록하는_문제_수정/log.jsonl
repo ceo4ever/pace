@@ -31,3 +31,4 @@
 {"ts":"2026-12-05T12:00:23.524Z","p":"P028","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:87439731ed65f1f83a863b47","data":{"finish":1,"notices":3,"notice_command":3,"candidate_checked":1}}
 {"ts":"2026-12-05T12:04:05.192Z","p":"P028","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-12-05T12:04:05.192Z","p":"P028","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:a19fbb133c54690c7bccd5bc","data":{"finish":1,"notices":3,"notice_command":3,"candidate_checked":1}}
+{"ts":"2026-12-05T13:25:08.140Z","p":"P028","type":"merge","by":"coordinator","msg":"merge","ok":true,"src":"merge:a274b76ecbbd36fd8dcde26a","data":{"approved":1,"commits":17}}
