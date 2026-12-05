@@ -22,3 +22,5 @@
 {"ts":"2026-12-05T11:42:06.898Z","p":"P028","type":"decision","by":"agent","msg":"WSL 3차 실패(임시 전역 git 설정이 git 준비 재사용 시험을 깸, Node 24.12 rmSync가 디렉터리 링크 삭제 실패). 같은 부류 세 번째라 건별 대응을 멈추고 환경을 한 번에 맞춤: Windows와 같은 Node v26.13.0 Linux 공식 배포본(SHA256 대조)과 임시 HOME의 .gitconfig. 이번에도 실패하면 허브에 올림","src":"자체 판단"}
 {"ts":"2026-12-05T11:46:44.084Z","p":"P028","type":"gate","by":"cli","msg":"finish: security","ok":false,"data":{"finish":1,"notices":3,"notice_command":3}}
 {"ts":"2026-12-05T11:47:38.917Z","p":"P028","type":"note","by":"agent","msg":"WSL 4차 finish(Node 26.13·임시 HOME gitconfig): 보안 검사 통과, 전체 1380 중 실패 1(test/telegram-flow.test.ts 파일 단위) — 단독 실행 2회 모두 통과해 동시 실행 불안정으로 보고 같은 격리 워크트리에서 재실행"}
+{"ts":"2026-12-05T11:51:17.626Z","p":"P028","type":"gate","by":"cli","msg":"finish: security","ok":false,"data":{"finish":1,"notices":3,"notice_command":3}}
+{"ts":"2026-12-05T11:52:15.700Z","p":"P028","type":"note","by":"agent","msg":"WSL 5차 finish: 보안 검사 통과, 전체 1379 중 실패 1(daemon-process S-29) — 4차와 다른 시험 하나가 동시 실행에서만 실패. 허브에 올림"}
