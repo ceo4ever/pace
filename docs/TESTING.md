@@ -2,14 +2,11 @@
 
 정의서 [`docs/README.md`](README.md)에서 옮긴 상세다. 정의서에는 한 줄 요약과 이 문서 링크만 남는다.
 
-이 문서가 다루는 경로 중 `src/test-runner/`는 민감 경로다 — 고치기 전에 [SECURITY](SECURITY.md)의 민감 경로 표와 체크리스트를 본다.
+## 테스트 원칙과 기준
 
-## 검사 선택
-
-- 경로: `src/test-runner/`, `.pace/test-map.json`
-- 스택·형식: TypeScript·Node·Python unittest·vitest
-
-`pace test changed`는 작업본 변경의 관련 단위와 명시 사전 검사를 실행하고, 불확실하면 해당 프로젝트 전체 선언을 실행한다. file/unit의 Vitest는 단위 파일을 한 프로세스로 실행하며 changed의 Vitest는 부분 실행 전 실제 전체 검사로 전환
+- **표준 도구 직접 실행**: 개발 중에는 바뀐 파일의 테스트만 `node --test <파일>`로 직접 돌리고, 전체 검사(`npm run check`)는 마감(`pace project finish`) 때 1회만 실행한다.
+- **크기 상한**: 검사 스크립트(`scripts/test.ts` 등) 총합은 200줄을 넘기지 않는다.
+- **수제작 금지**: 자체 캐시, AST 의존성 분석기, 커스텀 E2E 프레임워크, 커스텀 HTML 리포트 생성기를 만들지 않고 표준 도구만 쓴다.
 
 ## 테스트 임시 루트
 

@@ -1,5 +1,4 @@
 import { HandoffError, regularBytes, strictJson, utf8 } from "./project/handoff-files.ts";
-import { executeTest } from "./test-runner/runner.ts";
 import { dashboardState as dashboardPresence } from './project/dashboard-layout.ts';
 import { generateDashboard, refreshDashboard } from "./project/dashboard.ts";
 import { openProjectDashboard, publishProjectDashboard, refreshProjectDashboard } from "./project/project-dashboard.ts";
@@ -120,7 +119,6 @@ import {
 const HELP = `pace — LLM CLI 세션에 올라오는 개인 비서 에이전트
 
 사용법:
-  pace test changed | file <경로> | unit <id> | all — 변경 기반·선택·전체 검사
   pace boot [--host claude|codex|gemini|cursor|antigravity|plain] [--cwd <dir>] [--text]
   pace adopt opal [--cwd <폴더>] [--apply]   OPAL(.opal) 프로젝트 정의를 PACE(.pace)로 가져온다 — 기본은 미리보기, 커밋 없음
   pace workspace register <경로> [--name <이름>] [--summary <요약>] · list · move <ID> <경로>
@@ -221,11 +219,6 @@ export async function main(argv: string[], deps: MainDeps = {}): Promise<number>
       return 0;
     }
     case "team": return teamCommand(rest);
-    case "test": {
-      const result = await executeTest(process.cwd(), rest);
-      process.stdout.write(result.text + "\n");
-      return result.code;
-    }
     case "project":
       return projectCommand(rest);
     case "agent":

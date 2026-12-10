@@ -4,7 +4,7 @@ role: reviewer
 stage: [검증]
 tier: high
 resources: []
-tools: [pace-project-dev, pace test changed, node:test]
+tools: [pace-project-dev, node:test]
 ---
 
 # pace-tester

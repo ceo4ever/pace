@@ -44,7 +44,6 @@
 | CLI 진입점 | `bin/pace.ts`, `src/cli.ts` | TypeScript | 명령 분기 · [ARCHITECTURE](ARCHITECTURE.md#실행과-구성) |
 | 부트 | `src/boot.ts` | TypeScript | 부트 맥락, 플랫폼별 출력, 화면 인사 · [ARCHITECTURE](ARCHITECTURE.md#대표-흐름) |
 | 에이전트 호출 | `src/agent/` | TypeScript | `pace agent setup`·`run`·`verify` — 다른 제공자 에이전트를 `-p`·ACP로 부르는 호출 계약·체인·폴백 · [AGENT-CALL](AGENT-CALL.md#에이전트-호출) |
-| 검사 선택 | `src/test-runner/`, `.pace/test-map.json` | TypeScript·Node·Python unittest·vitest | `pace test changed·file·unit·all` — 변경 관련 단위·지정 단위·선언 전체 검사(불확실하면 전체) · [TESTING](TESTING.md#검사-선택) |
 | 공통 | `src/core/` | TypeScript | 경로·파일·frontmatter · [ARCHITECTURE](ARCHITECTURE.md#실행과-구성) |
 | 저장소 팀 | `src/team/`, `src/core/worker-tiers.ts`, `templates/team/` | TypeScript·Markdown·TOML | 역할 원본·호스트 동기화 · [TEAM](TEAM.md) |
 | 메모리 | `src/memory/` | TypeScript | 프로필·프로젝트 공용 저장소 · [ARCHITECTURE](ARCHITECTURE.md#실행과-구성) |
@@ -78,7 +77,6 @@
 | 의존성 감사 | `npm audit --omit=dev` (finish가 잠금 파일이 base 대비 바뀐 브랜치에서만 실행. 런타임 의존성 0이라 보통 생략된다) | ✅ 2026-11-13 |
 | 실행 | `./bin/pace.ts <명령>` (`pace --help`) | ✅ 2026-11-15 (`pace --help`) |
 | 설치(PC) | `bash scripts/install.sh` · `scripts\install.cmd` · 원격 Windows `irm …/scripts/get.ps1 \| iex`(ASCII 입구 — BOM 있는 install.ps1을 임시 파일로 받아 `-File` 실행) | ⬜ 실제 사용자 홈 설치 미확인 |
-| 선택 검사 | `pace test changed` · `pace test file <경로>` · `pace test unit <id>` · `pace test all` — 단위 구성 `.pace/test-map.json`, 부분 검사는 전체 회귀를 대체하지 않음. changed 채택·종료 코드·신뢰 범위는 README.md의 "변경 기반 빠른 검사" ([바로 가기](../README.md#변경-기반-빠른-검사)) | |
 | 테스트 위치 | `test/*.test.ts` (임시 `PACE_HOME`·TMP, `PACE_PROFILE` 제거, 세션 환경 변수 격리 — `test/helpers.ts` `sessionFreeEnv`) — 임시 루트 규칙은 [TESTING](TESTING.md#테스트-임시-루트) | |
 | E2E | 프레임워크 없음 — 실제 도구 세션·임시 저장소 실측을 태스크 `evidence/`에 기록 | |
 | 환경변수 | `PACE_HOME` (기본 `~/.pace`), `PACE_PROFILE` (기본 프로필 대신) | |
@@ -119,7 +117,7 @@
 | `.pace/brain/` | 결정과 이유, 도구별 훅 동작, 설치 함정 (`pace brain search`) | — | — | 작업 시 |
 | `docs/ARCHITECTURE.md` | 구성과 주요 실행 흐름 | architecture | `src/**`, `bin/**`, `skills/**`, `templates/**` | 작업 시 |
 | `docs/WORK-PROCESS.md` | 작업 프로세스 세부 — 백로그 상태 전환·지표·사건 기록·선언 명령·커밋 게이트·작업자 모델 | convention | `src/project/**`, `projects/**` | 작업 시 |
-| `docs/TESTING.md` | 검사 선택·테스트 임시 루트·보안 검사 제외 | test | `test/**`, `src/test-runner/**`, `scripts/secret-scan.ts` | 작업 시 |
+| `docs/TESTING.md` | 테스트 원칙·임시 루트·보안 검사 제외 | test | `test/**`, `scripts/test.ts`, `scripts/secret-scan.ts` | 작업 시 |
 | `docs/AGENT-CALL.md` | 에이전트 호출(`pace agent`)과 PACE 도구 서버(`pace mcp`) | architecture | `src/agent/**`, `src/mcp/**` | 작업 시 |
 | `docs/DAEMON.md` | 상시 실행 daemon·Telegram 어댑터·Gateway | architecture | `src/daemon/**` | 작업 시 |
 | `docs/PLANNING-TOOLS.md` | 기회 탐색·의도 파악 기획·화면 기획과 Canvas | architecture | `src/scout/**`, `src/intent/**`, `skills/pace-intent/**`, `skills/pace-scout/**` | 작업 시 |

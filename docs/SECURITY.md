@@ -10,7 +10,6 @@
 | `src/agent/call-hook.ts` | 호스트가 전달한 bounded JSON에서 확인된 저장소 역할·다섯 항목만 기록. 호스트 식별자는 도메인 분리 해시로만 보존하고 Git 로컬 범위 영수증은 같은 Git 원천에서만 조회 |
 | `src/boot.ts`, `src/project/situation.ts` | 모든 세션 시작 경로 — 오류·지연이 세션을 막으면 안 된다(종료 코드 0, git timeout) |
 | `src/core/fsutil.ts` | 원자적 파일 교체와 실패한 임시 파일 정리 — 이 호출이 만든 파일만 정리 |
-| `src/test-runner/` | 경로·glob·실경로와 실행 대상을 검사, 고정 Node·Python·vitest 어댑터만 인자 배열로 실행(vitest file/unit은 프로젝트 루트 안의 로컬 `node_modules/vitest` 사용자 의존성 코드를 실행). 작업본 구성은 선택 범위 증거이며 사용자 코드 실행을 격리하지 않음. 테스트 코드는 결과 채널을 조작할 수 있으므로 신뢰한 코드만 실행하고 결과를 보안 증거로 취급하지 않음. `all`은 신뢰한 저장소의 검사 선언을 셸로 실행 |
 | `src/project/backlog.ts`, `harness.ts` (new·done) | BL·BR·BACKLOG 파일 생성·기존 문서 상태 쓰기 — 실제 경로의 backlogs 포함 확인·외부 링크 거부·검증 후 쓰기, git 이력으로 복구 |
 | `src/project/harness.ts` (merge·finish·start) | git 병합·브랜치 삭제·rebase, 파일 이동·덮어쓰기, 정의서에 선언된 명령을 `sh -c`로 실행(검사·보안 검사·worktree 준비·의존성 감사), Orca 작업자 세션 실행(`launchWorker`) |
 | `src/project/dashboard-assets.ts` | 화면별 `pace-assets/`의 Git 제외와 추적 여부를 확인한다. 첫 복사본 폴더에 자체 `*` 규칙과 완성된 자산 묶음을 원자 배치한다. 이후에는 각 묶음의 목록·해시와 일치하는 일반 파일만 정리하고 사용자 작성 파일·수정된 파일·링크는 보존한다. PACE 게시끼리는 잠금으로 직렬화한다. 같은 사용자 권한의 다른 프로세스가 검사와 쓰기 사이 경로를 바꾸는 경우까지 원자성을 보장하지는 않는다. 새 복사본은 Git 공용 디렉터리의 임시 폴더(`pace-dashboard-assets-*`, `mkdtemp`)에서 완성한 뒤 rename하고, 남은 임시 폴더는 `finally`에서 재귀 삭제한다. 한계: 그 정리 전에 프로세스가 강제 종료되면 임시 폴더가 Git 공용 디렉터리에 남는다(작업 트리 밖이라 `git status`에 보이지 않음). 이름만으로는 죽은 게시의 잔여물과 진행 중인 다른 게시자의 폴더를 구분할 수 없어 자동 정리하지 않으며, 수동으로 지운다. |

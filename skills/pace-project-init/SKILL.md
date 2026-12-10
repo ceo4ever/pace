@@ -12,13 +12,12 @@ description: 프로젝트를 분석·인터뷰해 정의하고(AGENTS.md·docs/R
 | `AGENTS.md` (+ `CLAUDE.md`의 `@AGENTS.md`) | 모든 LLM 도구가 매 세션 읽는 진입점: 일하는 법 요약과 길 안내 |
 | `docs/README.md` | 저장소 정의서: 개요·구성·환경·작업 프로세스·문서 표(용도·적용 범위) — `pace project` 하네스가 명령과 기준 문서를 여기서 읽는다 |
 | 유형별 문서 (`docs/`) | 근거가 있을 때만: ARCHITECTURE·CONVENTIONS 등 |
-| `.pace/test-map.json` | 개발 프로젝트 검사 단위·공통 경로의 기계 판독 정본 (초안 승인 뒤 작성) |
 | 프로젝트 메모리 | 진행 상황·지킬 것·이슈·할 일 (`pace memory --project`) |
 | `backlogs/BL{YYMMDD}_{NN}_{한글명}/` | 작업 방식으로 백로그를 고르면 첫 백로그 |
 | `projects/README.md` | 작업 방식으로 프로젝트를 고르면 — 실행 폴더 안내(git은 빈 폴더를 남기지 않아 안내 파일로 폴더를 만든다) |
 
 형식 원본: `references/project-docs.md`(정의서·AGENTS.md), `references/backlog-format.md`(백로그),
-`references/analysis.md`(분석·대조 방법), `references/test-map.md`(검사 구성·최신화). 쓰기 전에 해당 파일을 읽는다.
+`references/analysis.md`(분석·대조 방법). 쓰기 전에 해당 파일을 읽는다.
 
 ## 원칙
 
@@ -47,7 +46,7 @@ description: 프로젝트를 분석·인터뷰해 정의하고(AGENTS.md·docs/R
 2. **구성과 스택**: 구성 요소(Frontend·Backend·Batch·Mobile·문서 등)별 경로와 스택, 레포 구조(단일·멀티레포·멀티서비스).
 3. **환경**: 빌드·테스트·실행·린트 명령 후보를 config에서 찾고(예: `package.json` scripts, `Makefile`, `pyproject.toml`, `build.gradle`), 짧은 것은 실행해 확인한다. 포트·환경변수·외부 서비스.
 4. **기존 문서·지침**: README, `docs/`, `CLAUDE.md`·`GEMINI.md`·`.cursorrules`의 규칙 — 흡수할 후보.
-5. **검사 구성**: 개발 프로젝트는 `references/test-map.md`에 따라 단위·공통·미분류와 전체 검사 범위를 분석하고 구성·문서 초안을 제안한다.
+5. **검사 구성**: 개발 프로젝트는 표준 테스트·린트·타입 검사 명령을 찾아 `docs/README.md` 환경 표(`검사`·`보안 검사`)에 연결한다. 자체 테스트 러너·캐시·AST 분석기·커스텀 E2E 래퍼는 만들지 않고, 진입 스크립트 총합은 200줄 이내로 유지한다.
 6. **(최신화) 변경 맥락**: `pace memory status --project`, 이력(`.pace/memory/history.md`), `git log`로 마지막 문서 갱신 뒤 바뀐 것.
 
 팀 설치·변경 여부는 이 스킬에서 판단하지 않는다. 팀 설계는 초기화를 마친 뒤 사용자가 [pace-team](../pace-team/SKILL.md)으로 진행한다(§5 마무리 안내).
@@ -82,15 +81,14 @@ Q1 목적 → Q2 분석 결과가 맞나요? (고칠 곳) → Q3 꼭 지킬 것�
    정의서는 지도로 쓴다 — `references/project-docs.md`의 "정의서 크기와 분리 기준"을 따른다. 초안을 측정하고(`references/analysis.md` "정의서 측정"), 기준을 넘는 상세는 서브 문서로 분리해 문서 표에 등록한다. 확정은 4의 문서 등록까지 마친 최종 초안을 측정한 뒤다.
    이미 `docs/README.md`가 있으면(문서 목차 등) 덮어쓰지 않고, 정의서 절을 그 안에 합칠지 / 기존 내용을 다른 이름으로 옮길지 묻는다. 루트 `README.md`는 사용자용으로 두고 정의서로 쓰지 않는다.
 2. `AGENTS.md` — 60줄 이내. 확인된 필수 명령, 굳은 규칙(Q5), 길 안내. 이미 있으면 기존 내용을 보존하고 빠진 절만 제안한다. `CLAUDE.md`가 없으면 `@AGENTS.md` 한 줄로 만들고, 있으면 맨 위에 그 한 줄을 넣는다.
-3. 검사 구성 — `references/test-map.md`의 근거·미분류·실행 확인을 담은 `.pace/test-map.json` 초안을 사용자에게 보여 승인된 내용만 작성한다.
-4. 유형별 문서 — `references/project-docs.md`의 "유형별 선택 문서" 조건에 맞는 것만. 작성 뒤 `references/analysis.md`의 1:1 대조를 한다. 각 문서를 정의서 문서 표에 등록한다(용도·적용 범위·참조 시점은 기본값을 제안하고 확인). 1에서 분리한 서브 문서도 같은 표에 등록한다. 등록을 마친 정의서를 다시 측정해 "정의서 크기와 분리 기준" 안일 때 정의서를 확정한다 — 넘으면 1로 돌아가 분리한다.
-5. 프로젝트 메모리:
+3. 유형별 문서 — `references/project-docs.md`의 "유형별 선택 문서" 조건에 맞는 것만. 작성 뒤 `references/analysis.md`의 1:1 대조를 한다. 각 문서를 정의서 문서 표에 등록한다(용도·적용 범위·참조 시점은 기본값을 제안하고 확인). 1에서 분리한 서브 문서도 같은 표에 등록한다. 등록을 마친 정의서를 다시 측정해 "정의서 크기와 분리 기준" 안일 때 정의서를 확정한다 — 넘으면 1로 돌아가 분리한다.
+4. 프로젝트 메모리:
    - `pace memory status --project --body "<단계 · 다음 할 일 · 막힌 것>"`
    - Q5 중 아직 굳지 않은 규칙은 `--type rule --project` (굳은 규칙은 AGENTS.md에만)
    - 분석 중 발견한 문제는 `--type issue --project`(근거 포함), 바로 할 일은 `--type todo --project`
-6. 백로그 (Q6에서 골랐을 때) — `references/backlog-format.md`대로 `pace backlog new`·`brief`로 BL 폴더의 BACKLOG.md와 첫 BR 브리프(영어 brief)까지 만든다. 백로그 → 프로젝트, 브리프 → 같은 번호 태스크이며 완료 백로그에는 덧붙이지 않는다. 진행 상황(`status`)이 그 백로그를 가리키게 한다. 단, 새 폴더에서 `pace backlog init`이 Git 저장소를 만들었더라도 첫 commit 전(unborn HEAD)에는 `new`·`brief`를 실행할 수 없고, 기존 하네스의 main 체크아웃 조건도 충족해야 한다. 사용자가 저장소 첫 commit과 main 조건을 갖추기 전에는 이 명령들을 실행했다고 보고하지 않는다.
+5. 백로그 (Q6에서 골랐을 때) — `references/backlog-format.md`대로 `pace backlog new`·`brief`로 BL 폴더의 BACKLOG.md와 첫 BR 브리프(영어 brief)까지 만든다. 백로그 → 프로젝트, 브리프 → 같은 번호 태스크이며 완료 백로그에는 덧붙이지 않는다. 진행 상황(`status`)이 그 백로그를 가리키게 한다. 단, 새 폴더에서 `pace backlog init`이 Git 저장소를 만들었더라도 첫 commit 전(unborn HEAD)에는 `new`·`brief`를 실행할 수 없고, 기존 하네스의 main 체크아웃 조건도 충족해야 한다. 사용자가 저장소 첫 commit과 main 조건을 갖추기 전에는 이 명령들을 실행했다고 보고하지 않는다.
    프로젝트 (Q6에서 골랐을 때) — `references/project-docs.md`의 `projects/README.md` 형식으로 안내 파일을 만든다(이미 있으면 보존). 프로젝트 폴더는 `pace project new`가 만든다.
-7. 브레인 — 항상 `pace brain init`(빈 골격, 비용 없음 — 없으면 나중에 남길 곳이 없어 지식이 흩어진다). 분석·인터뷰에서 코드만 봐서는 이유를 알 수 없는 결정이 나왔으면 `pace-brain` 스킬로 페이지를 남긴다.
+6. 브레인 — 항상 `pace brain init`(빈 골격, 비용 없음 — 없으면 나중에 남길 곳이 없어 지식이 흩어진다). 분석·인터뷰에서 코드만 봐서는 이유를 알 수 없는 결정이 나왔으면 `pace-brain` 스킬로 페이지를 남긴다.
 
 ## 4. 최신화
 
@@ -105,8 +103,6 @@ Q1 목적 → Q2 분석 결과가 맞나요? (고칠 곳) → Q3 꼭 지킬 것�
 | AGENTS.md | 명령·규칙이 실제와 맞는지, 60줄 초과, 정의서와 중복, 정의서 링크 |
 | 유형별 문서 | 구조·방법 서술을 코드와 1:1 대조 (`references/analysis.md`) |
 | 일반 프로젝트 문서 | 상호 참조 유효성, 용어 일관성, 정보 충돌, 날짜·단계 정합성 |
-
-검사 구성도 `references/test-map.md`에 따라 파일·명령·누락 후보와 대조해 변경을 제안한다. 사용자 승인 전 기존 파일은 보존한다.
 
 **4-2. 메모리·백로그 점검**
 

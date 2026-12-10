@@ -7,7 +7,7 @@ LLM CLI 세션 시작 훅으로 올라오는 개인 비서 에이전트. TypeScr
 ## 명령
 
 - 검사: `npm run check` (타입 검사 `tsc` + `node --test`)
-- 개발 중 빠른 검사: `pace test changed` — 커밋되지 않은 변경과 기준 브랜치의 `.pace/test-map.json`·`checks`를 사용한다. 구성 채택 전/공통·미분류 변경은 선언된 전체 검사로 전환한다. 마감 검사의 대상은 main을 반영한 worktree다. 마감 검사 순서는 pace-project-dev의 `references/finish.md`를 본다. worktree 안의 check·done·태그 커밋은 절차·형식 지적을 알리기만 한다(`docs/README.md`, 사용자 예시는 `README.md`).
+- 개발 중 테스트: 바뀐 파일의 테스트만 `node --test <파일>`로 직접 실행한다. 전체 검사(`npm run check`)는 마감 때 1회만 실행한다. 마감 검사의 대상은 main을 반영한 worktree다. 마감 검사 순서는 pace-project-dev의 `references/finish.md`를 본다. worktree 안의 check·done·태그 커밋은 절차·형식 지적을 알리기만 한다(`docs/README.md`).
 - 실행: `./bin/pace.ts <명령>` — 개발·테스트는 `PACE_HOME`을 임시 폴더로 지정한다. `~/.pace`은 설치 때 복사한 설치본이다 — 소스 변경은 `bash scripts/install.sh`를 다시 실행해야 반영된다
 
 ## 꼭 지킬 것
@@ -21,6 +21,7 @@ LLM CLI 세션 시작 훅으로 올라오는 개인 비서 에이전트. TypeScr
 - 백로그(`BL{YYMMDD}_{NN}_이름/`) → 프로젝트, 브리프(영어 brief, `BR{NN}_이름.md`) → 같은 번호 태스크. 상태를 바꾸면 `BACKLOG.md` 현황 표도 고친다(`pace project done`은 함께 갱신). 완료 백로그에는 덧붙이지 않고 새 백로그·메모리 `idea`로 발의한다.
 - 작은 일이 아니면 프로젝트(`pace project`)로 한다. worktree 관리 명령과 파일 위치는 `pace-project-dev` 스킬. 허브가 main에서 병합하고, owner가 결과 보고를 읽고 푸시를 결정한다. 작은 일은 main 작업본에서 검사 통과 뒤 직접 커밋한다. 설치(`scripts/install.*`)는 main에서만 한다.
 - `docs/README.md` 환경의 하네스 라벨(`검사`·`보안 검사`·`worktree 준비`)은 이름을 바꾸지 않는다 — `pace project`가 읽는다.
+- 테스트 하네스 불문율: 검사 스크립트 총합은 200줄을 넘기지 않는다. 자체 캐시·AST 의존성 분석기·커스텀 E2E 프레임워크·커스텀 HTML 리포트 생성기를 만들지 않고 표준 도구만 쓴다. 작업 중에는 바뀐 파일의 테스트만 직접 돌리고 전체 검사는 마감 때 1회만 실행한다.
 
 ## 더 보기
 

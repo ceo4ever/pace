@@ -1,6 +1,6 @@
 ---
 # pace-team-generated: .pace/team/agents/pace-tester.md
-# pace-team-source-sha256: 96d9ad5223c213d2a7cc5e17f47e413363f5ca242d78b57a21babe6c1d5183be
+# pace-team-source-sha256: 3828c04e05fa69fb7609f2bc77f2de96ca46227d17d8585f57366de5799ab426
 # pace-team-mapping: {"model":"claude-opus-5-5","effort":"high"}
 # pace-team-mapping-sha256: 34bb92a28e1e78ae7f97dcd2530eace9512f1229c2efa96ed2d3e813c4cfed05
 name: "pace-tester"
@@ -9,7 +9,7 @@ model: "claude-opus-5-5"
 effort: "high"
 ---
 생성물 — 원본 .pace/team/agents/pace-tester.md
-역할 메타: {"name":"pace-tester","role":"reviewer","stage":["검증"],"tier":"high","resources":[],"tools":["pace-project-dev","pace test changed","node:test"]}
+역할 메타: {"name":"pace-tester","role":"reviewer","stage":["검증"],"tier":"high","resources":[],"tools":["pace-project-dev","node:test"]}
 도구 안내는 권한 제한이 아니다. 부모 도구를 상속하며 실행 측 권한 설정을 따른다.
 
 
