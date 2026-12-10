@@ -15,3 +15,5 @@
 {"ts":"2026-12-10T08:04:52.153Z","p":"P029","type":"note","by":"agent","msg":"reviewer 재검토: 37593f35에서 S1·S2 해소 확인. 남은 것: 기존 줄 수정·삭제·붙은 줄 메시지가 아직 확인·커밋을 안내. 다음: 같은 부류의 메시지 문구를 한 번에 맞춘다"}
 {"ts":"2026-12-10T08:05:36.698Z","p":"P029","type":"decision","by":"agent","msg":"재검토 R1(같은 부류 두 번째: 로그 자체가 바뀐 거부의 메시지가 커밋 안내) — 설계로 없앤다: finishLogChange의 retry 문구를 없애고 모든 거부를 HEAD 되돌림+check 행만 남겨 커밋 문구 하나로, finish.md 거부 목록에 기존 줄 수정·삭제·붙은 줄·모드 추가. 거부된 시도의 gate 행 누락(N-a)은 문서화, 32MiB 직후 초과(N-b)는 한계로 기록","src":"자체 판단"}
 {"ts":"2026-12-10T08:11:15.025Z","p":"P029","type":"note","by":"agent","msg":"pace-project-lead: 구현자 1·테스터 1·검토자 1(+재검토)로 진행. 같은 부류(실패 경로·재시도 안내가 거짓·잘린 로그를 봉인)가 두 번 와 문구·판정을 하나로 묶어 없앰. 다음엔 예외를 여는 변경의 계약 검토에 '재시도 안내가 무엇을 봉인하나'를 넣는다"}
+{"ts":"2026-12-10T08:15:01.168Z","p":"P029","type":"finish","by":"cli","msg":"finish","ok":true}
+{"ts":"2026-12-10T08:15:01.168Z","p":"P029","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:743bd6baed89677515b1bc6e","data":{"finish":1,"notices":1,"notice_command":1,"candidate_checked":1}}
