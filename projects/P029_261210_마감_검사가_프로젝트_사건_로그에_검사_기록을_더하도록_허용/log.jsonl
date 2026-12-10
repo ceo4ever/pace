@@ -26,3 +26,4 @@
 {"ts":"2026-12-10T08:46:58.635Z","p":"P029","type":"decision","by":"agent","msg":"S3: check 키 이름에 password·passwd·secret·token·api_key 계열 낱말 포함 시 값 모양과 무관하게 거부. data 키는 값이 음이 아닌 정수뿐이라 배열 우회가 없고 8자리 이상은 줄 전체 판정이 잡아 같은 규칙을 두지 않음","src":"자체 판단"}
 {"ts":"2026-12-10T08:51:05.957Z","p":"P029","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-12-10T08:51:05.957Z","p":"P029","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:47bfd01d8070fdeb513044dc","data":{"finish":1,"notices":1,"notice_command":1,"candidate_checked":1}}
+{"ts":"2026-12-10T08:51:56.833Z","p":"P029","type":"merge","by":"coordinator","msg":"merge","ok":true,"src":"merge:2ceb9380a3d6c15b118e3ffc","data":{"approved":1,"commits":10}}
