@@ -27,3 +27,4 @@
 {"ts":"2026-12-10T08:51:05.957Z","p":"P029","type":"finish","by":"cli","msg":"finish","ok":true}
 {"ts":"2026-12-10T08:51:05.957Z","p":"P029","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:47bfd01d8070fdeb513044dc","data":{"finish":1,"notices":1,"notice_command":1,"candidate_checked":1}}
 {"ts":"2026-12-10T08:51:56.833Z","p":"P029","type":"merge","by":"coordinator","msg":"merge","ok":true,"src":"merge:2ceb9380a3d6c15b118e3ffc","data":{"approved":1,"commits":10}}
+{"ts":"2026-12-10T08:52:07.545Z","p":"P029","type":"decision","by":"agent","msg":"병합 전 교차 검토(Codex GPT-6, 캡틴 지정 탭) fail blocking 3 should_fix 3: B1 끊긴 끝 줄 판정 순서·S3 비밀 이름 키 배열은 고쳐 재마감 뒤 병합. B2 --cwd는 계약 안, B3·S1은 기존 공백이라 이슈로, S2는 한계로 남김","src":"main 판단"}

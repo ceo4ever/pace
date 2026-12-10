@@ -34,6 +34,7 @@
 - [대시보드 자산 후속 3건](../../backlogs/memory/대시보드-자산-후속-3건.md) — P027 검토 non-blocking 3건 — EXDEV, readSnapshot 복구 축소, Orca에서 data.js file 링크 차단 — 필요해지면 고친다
 - [Windows 워크트리 Codex 쓰기 모드 거부](../../backlogs/memory/windows-워크트리-codex-쓰기-모드-거부.md) — pace agent run --agent codex --mode p --write가 Windows git 워크트리에서 split writable roots 오류로 모든 명령을 거부한다 — 쓰기 루트를 하나로 만들거나 대체 경로를 마련하라
 - [Windows 팀 템플릿 CRLF 검사 실패](../../backlogs/memory/windows-팀-템플릿-crlf-검사-실패.md) — 팀 원본 템플릿을 CRLF로 체크아웃한 Windows에서도 기존 역할 시험이 통과하도록 줄 끝 가정을 정리한다.
+- [마감 검사 중 브랜치 전환과 명령별 전후 비교](../../backlogs/memory/마감-검사-중-브랜치-전환과-명령별-전후-비교.md) — finish가 검사 전후에 HEAD 커밋만 대조해 같은 커밋의 다른 브랜치로 바뀌면 그 브랜치에 마감 커밋이 생기고, 보안 검사와 의존성 감사는 전후 지문을 한 번만 대조한다 — 브랜치 ref를 고정하고 명령마다 대조할지 정한다
 
 ## 지킬 것 · 하지 말 것
 
