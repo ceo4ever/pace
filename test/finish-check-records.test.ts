@@ -117,9 +117,10 @@ test("P-1 core.autocrlf 작업본에서도 커밋된 로그와 더한 기록을 
   assert.match(h.git("show", `HEAD:${h.log}`).stdout, /"type":"check"/);
 });
 
-const failures: { name: string; script: (log: string, scratch: string) => string; message: RegExp; prepare?: (h: ReturnType<typeof worktreeFixture>) => void; skip?: boolean; env?: NodeJS.ProcessEnv }[] = [
-  { name: "기존 줄 수정", message: /기존 줄이 바뀌었다/, script: (log) => `import {readFileSync, writeFileSync} from "node:fs"; const t = readFileSync(${JSON.stringify(log)}, "utf8"); writeFileSync(${JSON.stringify(log)}, t.replace('"by":"cli"', '"by":"agent"') + ${rowText(checkRow())});\n` },
-  { name: "잘라내기", message: /기존 줄이 바뀌었다/, script: (log) => `import {writeFileSync} from "node:fs"; writeFileSync(${JSON.stringify(log)}, ${rowText(checkRow())});\n` },
+const failures: { name: string; script: (log: string, scratch: string) => string; message: RegExp; prepare?: (h: ReturnType<typeof worktreeFixture>) => void; skip?: boolean; env?: NodeJS.ProcessEnv; restore?: boolean }[] = [
+  { name: "기존 줄 수정", restore: true, message: /기존 줄이 바뀌었다/, script: (log) => `import {readFileSync, writeFileSync} from "node:fs"; const t = readFileSync(${JSON.stringify(log)}, "utf8"); writeFileSync(${JSON.stringify(log)}, t.replace('"by":"cli"', '"by":"agent"') + ${rowText(checkRow())});\n` },
+  { name: "잘라내기", restore: true, message: /기존 줄이 바뀌었다/, script: (log) => `import {writeFileSync} from "node:fs"; writeFileSync(${JSON.stringify(log)}, ${rowText(checkRow())});\n` },
+  { name: "로그 삭제", restore: true, message: /사건 로그가 사라졌다/, script: (log) => `import {rmSync} from "node:fs"; rmSync(${JSON.stringify(log)});\n` },
   { name: "다른 프로젝트 로그", message: /검사 뒤 staged\/unstaged/, script: () => `import {appendFileSync} from "node:fs"; appendFileSync("projects/P002_other/log.jsonl", ${rowText(checkRow("P002"))});\n`,
     prepare: (h) => { mkdirSync(join(h.worktree, "projects/P002_other")); writeFileSync(join(h.worktree, "projects/P002_other/log.jsonl"), ""); assert.equal(h.git("add", "-A").status, 0); assert.equal(h.git("commit", "-qm", "other project").status, 0); } },
   { name: "로그 스테이징", message: /검사 뒤 staged\/unstaged/, script: (log) => `import {appendFileSync} from "node:fs"; import {execFileSync} from "node:child_process"; appendFileSync(${JSON.stringify(log)}, ${rowText(checkRow())}); execFileSync("git", ["add", "--", ${JSON.stringify(log)}]);\n` },
@@ -142,6 +143,11 @@ for (const c of failures) test(`P-2·P-3 검사가 ${c.name}을(를) 하면 fini
   const finish = h.run(["project", "finish", "P001"], c.env);
   assert.notEqual(finish.status, 0, finish.stdout + finish.stderr);
   assert.match(finish.stdout + finish.stderr, c.message);
+  if (c.restore) {
+    // Committing the log as it stands would seal the truncated, deleted or edited log: the worker is told to restore it.
+    assert.match(finish.stdout + finish.stderr, /로그를 HEAD\(마감 시작 때 내용\)로 되돌리고 이 프로젝트의 검사 기록 줄만 끝에 다시 더해 커밋한 뒤/);
+    assert.doesNotMatch(finish.stdout + finish.stderr, /확인·커밋/);
+  }
   assert.equal(h.git("rev-parse", "HEAD").stdout, head);
   assert.doesNotMatch(readFileSync(join(h.dir, "PROJECT.md"), "utf8"), /^- 상태: 병합 대기$/m);
 });

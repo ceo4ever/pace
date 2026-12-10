@@ -243,30 +243,30 @@ function rejectedLineReason(root: string, log: string, id: string, line: string,
  * Any other change is reported with its reason (and the first rejected line's number) and keeps the failure row out of the log.
  */
 function finishLogChange(root: string, before: FinishLog, phase: string): string | undefined {
-  const retry = "확인·커밋하고 finish를 다시 실행한다";
-  const remove = "더한 줄을 지우거나(또는 로그를 HEAD로 되돌리고 이 프로젝트의 검사 기록만 남겨) 커밋한 뒤 finish를 다시 실행한다";
+  // Never "commit as is": that would seal a truncated, deleted or glued log. Every rejection asks for a restore.
+  const restore = "로그를 HEAD(마감 시작 때 내용)로 되돌리고 이 프로젝트의 검사 기록 줄만 끝에 다시 더해 커밋한 뒤 finish를 다시 실행한다";
   if (finishLogTorn(root, before)) return `${phase} 뒤 사건 로그의 끝 줄이 끊겼다: 끊긴 끝 줄을 지우거나 고쳐 커밋한 뒤 finish를 다시 실행한다 (${before.path})`;
   let after: FinishLog;
   try { after = finishLogSnapshot(root, before.path, before.id); }
-  catch { return `${phase} 뒤 사건 로그가 일반 파일이 아니다: ${retry} (${before.path})`; }
-  if (after.bytes === null) return before.bytes === null ? undefined : `${phase} 뒤 사건 로그가 사라졌다: ${retry} (${before.path})`;
-  if (before.bytes !== null && after.mode !== before.mode) return `${phase} 뒤 사건 로그의 파일 모드가 바뀌었다: ${retry} (${before.path})`;
+  catch { return `${phase} 뒤 사건 로그가 일반 파일이 아니다: ${restore} (${before.path})`; }
+  if (after.bytes === null) return before.bytes === null ? undefined : `${phase} 뒤 사건 로그가 사라졌다: ${restore} (${before.path})`;
+  if (before.bytes !== null && after.mode !== before.mode) return `${phase} 뒤 사건 로그의 파일 모드가 바뀌었다: ${restore} (${before.path})`;
   const base = before.bytes ?? Buffer.alloc(0);
   if (after.bytes.equals(base)) return undefined;
-  if (after.bytes.length > LEDGER_LIMIT) return `${phase} 뒤 사건 로그가 전체 크기 상한(${LEDGER_LIMIT}바이트)을 넘었다: ${remove} (${before.path})`;
-  const edited = `${phase} 뒤 사건 로그의 기존 줄이 바뀌었다 — 검사 기록은 끝에 더하기만 한다: ${retry} (${before.path})`;
+  if (after.bytes.length > LEDGER_LIMIT) return `${phase} 뒤 사건 로그가 전체 크기 상한(${LEDGER_LIMIT}바이트)을 넘었다: ${restore} (${before.path})`;
+  const edited = `${phase} 뒤 사건 로그의 기존 줄이 바뀌었다 — 검사 기록은 끝에 더하기만 한다: ${restore} (${before.path})`;
   if (after.bytes.length < base.length || !after.bytes.subarray(0, base.length).equals(base)) return edited;
   let appended: string;
   try { appended = utf8(after.bytes.subarray(base.length)); }
-  catch { return `${phase} 뒤 사건 로그에 UTF-8이 아닌 내용이 더해졌다: ${remove} (${before.path})`; }
-  if (base.length > 0 && base[base.length - 1] !== 0x0a) return `${phase} 전 사건 로그의 끝 줄에 줄바꿈이 없어 더한 줄이 붙었다: ${retry} (${before.path})`;
+  catch { return `${phase} 뒤 사건 로그에 UTF-8이 아닌 내용이 더해졌다: ${restore} (${before.path})`; }
+  if (base.length > 0 && base[base.length - 1] !== 0x0a) return `${phase} 전 사건 로그의 끝 줄에 줄바꿈이 없어 더한 줄이 붙었다: ${restore} (${before.path})`;
   const result = appendedRows("", appended, before.id, checkRecordRow(root, before.path, before.id));
   if ("rows" in result) return undefined;
   if (result.error !== "row") return `${phase} 뒤 사건 로그의 끝 줄이 끊겼다: 끊긴 끝 줄을 지우거나 고쳐 커밋한 뒤 finish를 다시 실행한다 (${before.path})`;
   let lineNumber = result.index + 1;
   for (const byte of base) if (byte === 0x0a) lineNumber++;
   const reason = rejectedLineReason(root, before.path, before.id, result.line, result.reason);
-  return `${phase} 뒤 사건 로그에 검사 기록이 아닌 줄이 더해졌다 — ${lineNumber}번째 줄: ${reason}. 이 프로젝트 번호의 유효한 type check 행만 더할 수 있다: ${remove} (${before.path})`;
+  return `${phase} 뒤 사건 로그에 검사 기록이 아닌 줄이 더해졌다 — ${lineNumber}번째 줄: ${reason}. 이 프로젝트 번호의 유효한 type check 행만 더할 수 있다: ${restore} (${before.path})`;
 }
 
 /**
