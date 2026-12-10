@@ -59,6 +59,7 @@
         "test/team.test.ts",
         "test/source-protection.test.ts",
         "test/team-metrics.test.ts",
+        "test/finish-check-records.test.ts",
         "test/project-role.test.ts",
         "test/worker-settings.test.ts"
       ],

@@ -188,7 +188,8 @@ export function collectProjectDashboard(repo: Repo, generated: string, recount: 
     const contract = bytes.toString("utf8");
     const state = readState(contract);
     const logPath = safeTeamPath(source.root, `${directory}/log.jsonl`);
-    const events = readEvents(join(source.root, directory), inputs).filter((event) => event.p === id);
+    // Check records belong to the check tool; the dashboard shows the project's own flow only.
+    const events = readEvents(join(source.root, directory), inputs).filter((event) => event.p === id && event.type !== "check");
     const log = inputs.files.has(logPath) ? pathToFileURL(logPath).href : null;
     let calls: DashboardCalls = { state: "missing" };
     const stats = collectDashboard(source, ref, {

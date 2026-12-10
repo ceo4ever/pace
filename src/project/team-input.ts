@@ -14,6 +14,37 @@ export function metadataJson(path: string, limit = 32768, inputs?: InputTrace): 
   return value;
 }
 
+/** One persisted row, parsed as strictly as the whole-history read: unknown fields, duplicate keys and other projects are rejected. */
+export function teamEventLine(line: string, project: string): ProjectEvent {
+  const value = strictJson(line);
+  fields(value, ["ts", "p", "t", "type", "by", "msg", "to", "requestId", "role", "ok", "src", "ref", "data", "check"], ["ts", "p", "type", "by", "msg"]);
+  for (const key of ["ts", "p", "t", "type", "by", "msg", "to", "requestId", "src", "ref"]) if (value[key] !== undefined && typeof value[key] !== "string") throw new HandoffError("팀 사건의 문자열 필드에 다른 JSON 타입을 쓸 수 없다");
+  const event = decodeEvent(value as unknown as ProjectEvent);
+  if (event.p !== project) throw new HandoffError("다른 프로젝트의 사건 행");
+  return event;
+}
+
+export type AppendedRows = { rows: ProjectEvent[] } | { error: "edited" | "torn" | "row" };
+/**
+ * `data` must be `base` followed only by whole rows that `accept` admits. The appended part may use CRLF;
+ * callers decide whether `base` and `data` were normalized before (exact bytes or Git's line endings).
+ */
+export function appendedRows(base: string, data: string, project: string, accept: (row: ProjectEvent, line: string) => boolean): AppendedRows {
+  if (!data.startsWith(base)) return { error: "edited" };
+  const appended = data.slice(base.length).replaceAll("\r\n", "\n");
+  if (appended === "") return { rows: [] };
+  if (base !== "" && !base.endsWith("\n") || !appended.endsWith("\n")) return { error: "torn" };
+  const rows: ProjectEvent[] = [];
+  for (const line of appended.slice(0, -1).split("\n")) {
+    try {
+      const row = teamEventLine(line, project);
+      if (!accept(row, line)) return { error: "row" };
+      rows.push(row);
+    } catch { return { error: "row" }; }
+  }
+  return { rows };
+}
+
 /** Reject the entire history before appending if any persisted row is unreadable. */
 export function readTeamEvents(dir: string, project: string, inputs?: InputTrace): ProjectEvent[] | null {
   const path = join(dir, "log.jsonl");
@@ -22,12 +53,7 @@ export function readTeamEvents(dir: string, project: string, inputs?: InputTrace
     const events: ProjectEvent[] = [];
     for (const line of text.split("\n")) {
       if (!line.trim()) continue;
-      const value = strictJson(line);
-      fields(value, ["ts", "p", "t", "type", "by", "msg", "to", "requestId", "role", "ok", "src", "ref", "data"], ["ts", "p", "type", "by", "msg"]);
-      for (const key of ["ts", "p", "t", "type", "by", "msg", "to", "requestId", "src", "ref"]) if (value[key] !== undefined && typeof value[key] !== "string") throw new HandoffError("팀 사건의 문자열 필드에 다른 JSON 타입을 쓸 수 없다");
-      const event = decodeEvent(value as unknown as ProjectEvent);
-      if (event.p !== project) throw new HandoffError("다른 프로젝트의 사건 행");
-      events.push(event);
+      events.push(teamEventLine(line, project));
     }
     inputs?.record(path, inputHash(text));
     return events.sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));

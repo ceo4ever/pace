@@ -1,11 +1,11 @@
 import { validStartRole, type StartRoleRecord } from "./role-record.ts";
 import { inputHash, InputSnapshotError, type InputTrace } from "../core/input-snapshot.ts";
-import { appendFileSync, constants, openSync, closeSync, fstatSync, lstatSync, readFileSync } from "node:fs";
+import { appendFileSync, constants, openSync, closeSync, fstatSync, lstatSync, readFileSync, readSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { writeFileAtomic } from "../core/fsutil.ts";
 import { hasSecret } from "./secrets.ts";
 import { gateFailureReasons } from "./metrics.ts";
-export const LOG_TYPES = ["start", "approval", "task_start", "gate", "task_done", "finish", "merge", "decision", "change", "review", "question", "answer", "escalation", "note"] as const;
+export const LOG_TYPES = ["start", "approval", "task_start", "gate", "task_done", "finish", "merge", "decision", "change", "review", "question", "answer", "escalation", "note", "check"] as const;
 export type LogType = typeof LOG_TYPES[number];
 export type LogActor = "cli" | "agent" | "coordinator" | "user";
 export type LogRecipient = "owner" | "coordinator";
@@ -15,7 +15,12 @@ export interface ProjectEvent {
   requestId?: string;
   role?: StartRoleRecord;
   ok?: boolean; src?: string; ref?: string; data?: Record<string, number>;
+  /** Check-tool record: PACE validates only its shape; keys and meaning belong to the check tool. */
+  check?: Record<string, string | string[]>;
 }
+/** One check record line, including its newline, in bytes. */
+export const CHECK_LINE_LIMIT = 65536;
+const CHECK_KEYS = 32, CHECK_TEXT = 4096, CHECK_ITEMS = 1000;
 export class ProjectLogError extends Error {}
 function validText(text: unknown, limit: number): text is string {
   return typeof text === "string" && text.trim().length > 0 && text.length <= limit && !/[\r\n\x00-\x1f\x7f]/.test(text) && !hasSecret(text);
@@ -29,7 +34,22 @@ export function validateEvent(event: ProjectEvent): void {
   if (!validText(event.msg, 240) || (event.src !== undefined && !validText(event.src, 60))) throw new ProjectLogError("사건 메시지는 비밀 없는 짧은 한 줄이어야 한다");
   if (event.ok !== undefined && typeof event.ok !== "boolean") throw new ProjectLogError("사건 결과는 boolean이어야 한다");
   if (event.ref !== undefined && (!validText(event.ref, 240) || isAbsolute(event.ref) || /^[a-z]+:/i.test(event.ref) || event.ref.split(/[/\\]/).includes(".."))) throw new ProjectLogError("사건 ref는 프로젝트의 상대 파일이어야 한다");
+  if (event.check !== undefined || event.type === "check") validateCheck(event);
   if (event.data !== undefined && (!event.data || typeof event.data !== "object" || Array.isArray(event.data) || Object.entries(event.data).some(([key, n]) => !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key) || !Number.isSafeInteger(n) || n < 0))) throw new ProjectLogError("사건 data는 음이 아닌 정수만 허용한다");
+}
+function validateCheck(event: ProjectEvent): void {
+  if (event.type !== "check") throw new ProjectLogError("check 칸은 check 사건에만 쓴다");
+  if (event.by !== "cli" || typeof event.ok !== "boolean" || event.src !== undefined || event.ref !== undefined) throw new ProjectLogError("check 사건은 by cli와 boolean ok를 쓰고 src·ref를 쓰지 않는다");
+  const check: unknown = event.check;
+  if (!check || typeof check !== "object" || Array.isArray(check) || Object.getPrototypeOf(check) !== Object.prototype) throw new ProjectLogError("check 사건에는 check 객체가 필요하다");
+  const entries = Object.entries(check);
+  if (entries.length > CHECK_KEYS || entries.some(([key, value]) => !/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(key) ||
+      !(validText(value, CHECK_TEXT) || Array.isArray(value) && value.length > 0 && value.length <= CHECK_ITEMS && value.every((item) => validText(item, CHECK_TEXT))))) {
+    throw new ProjectLogError(`check는 ${CHECK_KEYS}개 이하의 영숫자 키에 비밀 없는 한 줄 문자열(${CHECK_TEXT}자 이하) 또는 그 배열(1~${CHECK_ITEMS}개)만 허용한다`);
+  }
+  // Keys and the key/value split are scanned together, as the finish secret scan reads the whole line.
+  const line = JSON.stringify(event);
+  if (Buffer.byteLength(line) + 1 > CHECK_LINE_LIMIT || hasSecret(line)) throw new ProjectLogError(`check 사건 한 줄은 ${CHECK_LINE_LIMIT}바이트 이하이고 비밀이 없어야 한다`);
 }
 export function decodeEvent(event: ProjectEvent): ProjectEvent {
   validateEvent(event);
@@ -70,7 +90,7 @@ export function recordEvents(dir: string, events: readonly ProjectEvent[]): bool
     assertDir(dir);
     const lines = events.map((event) => {
       validateEvent(event);
-      const safe: ProjectEvent = { ts: event.ts, p: event.p, ...(event.t ? { t: event.t } : {}), type: event.type, by: event.by, msg: event.msg, ...(event.to !== undefined ? { to: event.to } : {}), ...(event.requestId !== undefined ? { requestId: event.requestId } : {}), ...(event.role ? { role: { ...event.role } } : {}), ...(event.ok !== undefined ? { ok: event.ok } : {}), ...(event.src ? { src: event.src } : {}), ...(event.ref ? { ref: event.ref } : {}), ...(event.data ? { data: event.data } : {}) };
+      const safe: ProjectEvent = { ts: event.ts, p: event.p, ...(event.t ? { t: event.t } : {}), type: event.type, by: event.by, msg: event.msg, ...(event.to !== undefined ? { to: event.to } : {}), ...(event.requestId !== undefined ? { requestId: event.requestId } : {}), ...(event.role ? { role: { ...event.role } } : {}), ...(event.ok !== undefined ? { ok: event.ok } : {}), ...(event.src ? { src: event.src } : {}), ...(event.ref ? { ref: event.ref } : {}), ...(event.data ? { data: event.data } : {}), ...(event.check ? { check: Object.fromEntries(Object.entries(event.check).map(([key, value]) => [key, Array.isArray(value) ? [...value] : value])) } : {}) };
       return `${JSON.stringify(safe)}\n`;
     });
     const fd = openLog(join(dir, "log.jsonl"), true);
@@ -187,4 +207,26 @@ export function agentEvent(dir: string, input: { p: string; t?: string; type: st
     catch { process.stderr.write("pace: 경고: 결정 표 기록 실패 (로그는 보존)\n"); }
   }
   return { recorded, duplicate: !!previous };
+}
+/** `pace project log --type check --check-file`: writes only one validated row to log.jsonl. */
+export function checkEvent(dir: string, input: { p: string; t?: string; record: unknown }): ProjectEvent {
+  const record = input.record;
+  if (!record || typeof record !== "object" || Array.isArray(record) || Object.keys(record).some((key) => !["msg", "ok", "data", "check"].includes(key)) ||
+      !["msg", "ok", "check"].every((key) => Object.hasOwn(record, key))) throw new ProjectLogError("검사 기록 파일은 msg·ok·check와 선택 data만 담은 JSON 객체다");
+  const { msg, ok, data, check } = record as Record<string, unknown>;
+  if (typeof msg !== "string") throw new ProjectLogError("사건 메시지는 비밀 없는 짧은 한 줄이어야 한다");
+  const event: ProjectEvent = { ts: new Date().toISOString(), p: input.p, ...(input.t ? { t: input.t } : {}), type: "check", by: "cli", msg,
+    ok: ok as boolean, ...(data !== undefined ? { data: data as Record<string, number> } : {}), check: check as Record<string, string | string[]> };
+  validateEvent(event); assertDir(dir);
+  if (event.t && !new RegExp(`^\\| ${event.t} \\|`, "m").test(readContract(dir))) throw new ProjectLogError("프로젝트 태스크 표에 없는 번호다");
+  // A row glued onto a torn last line would corrupt both; the torn line needs a manual repair first.
+  let fd: number | undefined;
+  try {
+    fd = openLog(join(dir, "log.jsonl"), false);
+    const size = fstatSync(fd).size, last = Buffer.alloc(1);
+    if (size > 0 && (readSync(fd, last, 0, 1, size - 1) !== 1 || last[0] !== 0x0a)) throw new ProjectLogError("사건 로그 끝 줄이 끊겼다: 끊긴 줄을 고친 뒤 다시 기록한다");
+  } catch (error) { if (error instanceof ProjectLogError || (error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+  finally { if (fd !== undefined) closeSync(fd); }
+  if (!recordEvent(dir, event)) throw new ProjectLogError("검사 기록을 쓰지 못했다");
+  return event;
 }

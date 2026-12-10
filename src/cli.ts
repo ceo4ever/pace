@@ -38,7 +38,7 @@ import { spawnSync } from "node:child_process";
 import { applyAdoptOpal, formatPlan, planAdoptOpal } from "./project/adopt-opal.ts";
 import { inspectWorkspaces, registerWorkspace, relocateWorkspace } from "./project/workspace-registry.ts";
 import { AGENT_BUDGET } from "./project/agent-definition.ts";
-import { agentEvent, ProjectLogError } from "./project/event-log.ts";
+import { agentEvent, CHECK_LINE_LIMIT, checkEvent, ProjectLogError } from "./project/event-log.ts";
 import { AgentCallError, parsePmAgentCall, recordAgentCall } from "./project/agent-calls.ts";
 import { findProject, statsRepo } from "./project/harness.ts";
 import { collectDashboard, formatDashboard, refreshProjectMetrics } from "./project/metrics-report.ts";
@@ -174,6 +174,7 @@ const HELP = `pace — LLM CLI 세션에 올라오는 개인 비서 에이전트
   pace project merge <P###> [--yes --commit SHA --by coordinator|user] ff 병합·정리 (기본 미리보기, 실행은 승인 SHA 필수)
   pace project log <P###> [T##] --type <decision|change|review|question|answer|escalation|note> --msg <한 줄> [--to owner|coordinator] [--src 출처] [--ref 파일] [--request-id 식별자]
   pace project log <P###|BL번호> [T##] --type agent_call --call-file <JSON> [--json]
+  pace project log <P###> [T##] --type check --check-file <JSON>   검사 도구의 검사 기록 한 줄 ({msg, ok, data?, check}, log.jsonl에만 쓴다)
   pace project list                              프로젝트 상태·진행 태스크·worktree
   pace project stats <P###> [--json|--write]     러닝 시간·대기·게이트 실패·도구별 토큰 (--write: METRICS.md·비교 표 다시 만들기)
   pace onboard [--with claude|codex|gemini|cursor-agent] [-- <도구 옵션>]   온보딩을 바로 시작하며 LLM CLI 열기
@@ -712,6 +713,7 @@ function projectCommand(args: string[]): number {
       to: { type: "string" },
       "request-id": { type: "string" },
       "call-file": { type: "string" },
+      "check-file": { type: "string" },
       "no-launch": { type: "boolean" },
       launch: { type: "boolean" },
     },
@@ -825,6 +827,20 @@ function projectCommand(args: string[]): number {
           out(values.json ? JSON.stringify({ id: row.id }) : `호출 기록: ${row.id}`);
           return 0;
         }
+        if (values.type === "check") {
+          if (!values["check-file"] || positionals.length > 2 || [values.msg, values.src, values.ref, values.by, values.to, values["request-id"], values["call-file"], values.json].some((value) => value !== undefined)) {
+            throw new UsageError("pace project log <P###> [T##] --type check --check-file <JSON>");
+          }
+          // Always the checkout that contains cwd (never another worktree): a check run on main must not touch the worktree being finished,
+          // and the check tool reads its own records back on a rerun. findProject fails when this checkout has no folder for the project.
+          const r = repo(); const ref = findProject(r, positionals[0]!);
+          // Called from inside finish's check commands: only log.jsonl is written, no contract table, dashboard or index.
+          const record = strictJson(utf8(regularBytes(resolve(cwd, values["check-file"]), CHECK_LINE_LIMIT)));
+          checkEvent(join(r.root, "projects", ref.dir), { p: ref.id, t: positionals[1]?.toUpperCase(), record });
+          out("검사 기록");
+          return 0;
+        }
+        if (values["check-file"] !== undefined) throw new UsageError("--check-file은 --type check와 함께 쓴다");
         if (values["call-file"] !== undefined) throw new UsageError("--call-file은 --type agent_call과 함께 쓴다");
         if (!values.type || !values.msg) throw new UsageError("log는 --type과 --msg가 필요하다");
         const r = repo(); const ref = findProject(r, positionals[0]!); const owner = statsRepo(r, ref);
