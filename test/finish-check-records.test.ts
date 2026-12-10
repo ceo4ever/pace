@@ -128,6 +128,8 @@ const failures: { name: string; script: (log: string, scratch: string) => string
   { name: "gate candidate_checked 행", message: /검사 기록이 아닌 줄/, script: appendScript(rowText({ ts: new Date().toISOString(), p: "P001", type: "gate", by: "cli", msg: "finish", ok: true, data: { finish: 1, candidate_checked: 1 } })) },
   { name: "check 칸의 비밀", message: /검사 기록이 아닌 줄/, script: appendScript(JSON.stringify(JSON.stringify(checkRow()).replace("}}", `,"note":"${fakeToken}"}}`) + "\n")) },
   { name: "키와 값으로 나뉜 비밀", message: /검사 기록이 아닌 줄/, script: appendScript(JSON.stringify(JSON.stringify(checkRow()).replace("}}", `,"${keyName}":"q8Zr4Lw2Xk9Pm3Ns"}}`) + "\n")) },
+  { name: "비밀 이름 키 아래 배열", message: /검사 기록이 아닌 줄이 더해졌다 — \d+번째 줄: 형식 위반: check 키 이름에/, script: appendScript(JSON.stringify(JSON.stringify(checkRow()).replace("}}", `,"${keyName}":["q8Zr4Lw2Xk9Pm3Ns"]}}`) + "\n")) },
+  { name: "비밀 낱말을 포함한 키 이름", message: /검사 기록이 아닌 줄이 더해졌다 — \d+번째 줄: 형식 위반: check 키 이름에/, script: appendScript(JSON.stringify(JSON.stringify(checkRow()).replace("}}", `,"${keyName}Sha":"0123456789abcdef"}}`) + "\n")) },
   { name: "모르는 칸", message: /검사 기록이 아닌 줄/, script: appendScript(JSON.stringify(JSON.stringify(checkRow()).replace("}}", `},"extra":1}`) + "\n")) },
   { name: "check 아닌 행의 check 칸", message: /검사 기록이 아닌 줄/, script: appendScript(rowText({ ...checkRow(), type: "note" })) },
   { name: "빈 줄", message: /검사 기록이 아닌 줄/, script: appendScript(JSON.stringify("\n")) },
@@ -145,7 +147,7 @@ for (const c of failures) test(`P-2·P-3 검사가 ${c.name}을(를) 하면 fini
   assert.match(finish.stdout + finish.stderr, c.message);
   if (c.restore) {
     // Committing the log as it stands would seal the truncated, deleted or edited log: the worker is told to restore it.
-    assert.match(finish.stdout + finish.stderr, /로그를 HEAD\(마감 시작 때 내용\)로 되돌리고 이 프로젝트의 검사 기록 줄만 끝에 다시 더해 커밋한 뒤/);
+    assert.match(finish.stdout + finish.stderr, /로그의 앞 \d+줄\(이 단계 시작 때 내용: HEAD 내용과 앞 단계에서 받아들인 검사 기록\)은 그대로 두고, 그 뒤에는 판정을 통과한 이 프로젝트의 검사 기록 줄만 남긴 뒤 커밋하고 finish를 다시 실행한다/);
     assert.doesNotMatch(finish.stdout + finish.stderr, /확인·커밋/);
   }
   assert.equal(h.git("rev-parse", "HEAD").stdout, head);
@@ -166,6 +168,37 @@ for (const outcome of ["pass", "fail"] as const) test(`P-2 끊긴 끝 줄에는 
   assert.notEqual(finish.status, 0, finish.stdout + finish.stderr);
   assert.match(finish.stdout + finish.stderr, /끝 줄이 끊겼다/);
   assert.ok(readFileSync(join(h.worktree, h.log), "utf8").endsWith(partial), "no gate row glued onto the torn line");
+});
+
+// The completed lines and the earlier bytes are judged before a torn tail, so fixing only the tail never seals an unjudged line.
+const tornAfter: { name: string; body: (log: string, partial: string) => string; message: RegExp }[] = [
+  { name: "금지된 줄", message: /검사 기록이 아닌 줄이 더해졌다 — \d+번째 줄: check가 아닌 사건 종류/,
+    body: (log, partial) => `appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(JSON.stringify({ ts: new Date().toISOString(), p: "P001", type: "gate", by: "cli", msg: "finish", ok: true, data: { finish: 1, candidate_checked: 1 } }) + "\n" + partial)});` },
+  { name: "기존 줄 수정", message: /기존 줄이 바뀌었다/,
+    body: (log, partial) => `const t = readFileSync(${JSON.stringify(log)}, "utf8"); writeFileSync(${JSON.stringify(log)}, t.replace('"by":"cli"', '"by":"agent"') + ${JSON.stringify(partial)});` },
+];
+for (const c of tornAfter) test(`P-3·P-4 ${c.name} 뒤 끊긴 끝 줄은 앞선 거부를 가리지 않는다`, () => {
+  const partial = JSON.stringify(checkRow()).slice(0, 40);
+  const h = worktreeFixture("check", (log) => `import {appendFileSync, readFileSync, writeFileSync} from "node:fs"; ${c.body(log, partial)} process.exit(1);\n`);
+  const finish = h.run(["project", "finish", "P001"]);
+  const out = finish.stdout + finish.stderr;
+  assert.notEqual(finish.status, 0, out);
+  assert.match(out, c.message);
+  assert.doesNotMatch(out, /끝 줄이 끊겼다/);
+  assert.ok(readFileSync(join(h.worktree, h.log), "utf8").endsWith(partial), "no gate row glued onto the torn line");
+});
+
+test("P-4 main 직접 마감의 거부 안내는 HEAD로 되돌리라고 하지 않는다", () => {
+  const f = fixture("node check-fixture.mjs");
+  const rel = `projects/${basename(f.dir)}`;
+  writeFileSync(join(f.root, "check-fixture.mjs"), appendScript(rowText(checkRow("P002")))(`${rel}/log.jsonl`));
+  assert.equal(f.git("add", "check-fixture.mjs").status, 0); assert.equal(f.git("commit", "-qm", "check fixture").status, 0);
+  const finish = f.run(["project", "finish", "P001"]);
+  const out = finish.stdout + finish.stderr;
+  assert.notEqual(finish.status, 0, out);
+  assert.match(out, /검사 기록이 아닌 줄이 더해졌다 — \d+번째 줄: 형식 위반: 다른 프로젝트의 사건 행/);
+  assert.match(out, /마감 시작 때 작업본 내용과 앞 단계에서 받아들인 검사 기록 — HEAD로 되돌리면 커밋하지 않은 기록을 잃는다\)은 그대로 두고, 그 뒤에는 판정을 통과한 이 프로젝트의 검사 기록 줄만 남긴 뒤 finish를 다시 실행한다/);
+  assert.doesNotMatch(out, /커밋하고 finish/);
 });
 
 test("P-2 줄바꿈 없는 완전한 행도 끊긴 줄로 본다", () => {
@@ -295,6 +328,8 @@ test("P-6 --check-file은 검증한 한 줄만 쓰고 잘못된 입력·혼용�
     ["too many keys", ["--check-file", record({ msg: "m", ok: true, check: Object.fromEntries(Array.from({ length: 33 }, (_, i) => [`k${i}`, "v"])) }, "h.json")]],
     ["too long", ["--check-file", record({ msg: "m", ok: true, check: { files: Array.from({ length: 20 }, () => "x".repeat(4000)) } }, "i.json")]],
     ["duplicate key", ["--check-file", record('{"msg":"m","ok":true,"ok":false,"check":{}}', "j.json")]],
+    ["secret-named key with array", ["--check-file", record({ msg: "m", ok: true, check: { [keyName]: ["q8Zr4Lw2Xk9Pm3Ns"] } }, "k.json")]],
+    ["secret word inside key", ["--check-file", record({ msg: "m", ok: true, check: { ["api" + "Key" + "Hash"]: "0123" } }, "l.json")]],
     ["mixed --msg", ["--check-file", good, "--msg", "x"]],
     ["mixed --by", ["--check-file", good, "--by", "agent"]],
     ["missing file", []],
@@ -379,6 +414,9 @@ test("check 칸과 형식 규칙", () => {
     ["blank value", { ...ok, check: { k: "  " } }],
     ["too many items", { ...ok, check: { k: Array.from({ length: 1001 }, () => "v") } }],
     ["check on gate", { ...ok, type: "gate", data: { finish: 1 } }],
+    ["secret-named key, array value", { ...ok, check: { [keyName]: ["q8Zr4Lw2Xk9Pm3Ns"] } }],
+    ["secret word in key, any case", { ...ok, check: { ["DB" + "PASS" + "WORD"]: "x" } }],
+    ["secret word in key, short value", { ...ok, check: { ["api" + "_key" + "Id"]: "1" } }],
   ];
   for (const [name, event] of bad) assert.throws(() => validateEvent(event), Error, name);
 });

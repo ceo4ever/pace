@@ -37,6 +37,7 @@ export function validateEvent(event: ProjectEvent): void {
   if (event.check !== undefined || event.type === "check") validateCheck(event);
   if (event.data !== undefined && (!event.data || typeof event.data !== "object" || Array.isArray(event.data) || Object.entries(event.data).some(([key, n]) => !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(key) || !Number.isSafeInteger(n) || n < 0))) throw new ProjectLogError("사건 data는 음이 아닌 정수만 허용한다");
 }
+const SECRET_KEY_NAME = /password|passwd|secret|token|api_?key/i;
 function validateCheck(event: ProjectEvent): void {
   if (event.type !== "check") throw new ProjectLogError("check 칸은 check 사건에만 쓴다");
   if (event.by !== "cli" || typeof event.ok !== "boolean" || event.src !== undefined || event.ref !== undefined) throw new ProjectLogError("check 사건은 by cli와 boolean ok를 쓰고 src·ref를 쓰지 않는다");
@@ -47,6 +48,9 @@ function validateCheck(event: ProjectEvent): void {
       !(validText(value, CHECK_TEXT) || Array.isArray(value) && value.length > 0 && value.length <= CHECK_ITEMS && value.every((item) => validText(item, CHECK_TEXT))))) {
     throw new ProjectLogError(`check는 ${CHECK_KEYS}개 이하의 영숫자 키에 비밀 없는 한 줄 문자열(${CHECK_TEXT}자 이하) 또는 그 배열(1~${CHECK_ITEMS}개)만 허용한다`);
   }
+  // A secret-named key is refused whatever its value's shape: the line scan's key=value rule misses arrays (`"token":[…]`).
+  const secretKey = entries.find(([key]) => SECRET_KEY_NAME.test(key));
+  if (secretKey) throw new ProjectLogError("check 키 이름에 password·passwd·secret·token·api_key 계열 낱말을 쓸 수 없다");
   // Keys and the key/value split are scanned together, as the finish secret scan reads the whole line.
   const line = JSON.stringify(event);
   if (Buffer.byteLength(line) + 1 > CHECK_LINE_LIMIT || hasSecret(line)) throw new ProjectLogError(`check 사건 한 줄은 ${CHECK_LINE_LIMIT}바이트 이하이고 비밀이 없어야 한다`);

@@ -195,14 +195,15 @@ function finishInputFingerprint(root: string, log: string): string {
 }
 
 /** The finishing project's own log as the check commands found it. */
-interface FinishLog { path: string; id: string; bytes: Buffer | null; mode: number }
-function finishLogSnapshot(root: string, path: string, id: string): FinishLog {
+/** `direct`: main 직접 마감 — the base is the working copy at finish start, not HEAD. */
+interface FinishLog { path: string; id: string; bytes: Buffer | null; mode: number; direct: boolean }
+function finishLogSnapshot(root: string, path: string, id: string, direct: boolean): FinishLog {
   const absolute = join(root, path);
   let stat: ReturnType<typeof lstatSync>;
   try { stat = lstatSync(absolute); }
-  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return { path, id, bytes: null, mode: 0 }; throw error; }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return { path, id, bytes: null, mode: 0, direct }; throw error; }
   if (!stat.isFile()) throw new HarnessError("사건 로그는 일반 파일이어야 한다");
-  return { path, id, bytes: readFileSync(absolute), mode: stat.mode };
+  return { path, id, bytes: readFileSync(absolute), mode: stat.mode, direct };
 }
 
 /** Only check records of this project, as strict as the history read and the finish secret scan. */
@@ -212,16 +213,8 @@ function checkRecordRow(root: string, log: string, id: string) {
 }
 
 interface FinishInputs { fingerprint: string; log: FinishLog }
-function finishInputs(root: string, log: string, id: string): FinishInputs {
-  return { fingerprint: finishInputFingerprint(root, log), log: finishLogSnapshot(root, log, id) };
-}
-
-/** A command left a torn last line: no gate row may be glued onto it, so the failure is then kept out of the log. */
-function finishLogTorn(root: string, before: FinishLog): boolean {
-  try {
-    const bytes = readFileSync(join(root, before.path));
-    return !(before.bytes?.equals(bytes) ?? false) && bytes.length > 0 && bytes[bytes.length - 1] !== 0x0a;
-  } catch { return false; }
+function finishInputs(root: string, log: string, id: string, direct: boolean): FinishInputs {
+  return { fingerprint: finishInputFingerprint(root, log), log: finishLogSnapshot(root, log, id, direct) };
 }
 
 /** Why an appended line is not a check record of this project. Never quotes the line: it may hold a secret. */
@@ -243,30 +236,38 @@ function rejectedLineReason(root: string, log: string, id: string, line: string,
  * Any other change is reported with its reason (and the first rejected line's number) and keeps the failure row out of the log.
  */
 function finishLogChange(root: string, before: FinishLog, phase: string): string | undefined {
-  // Never "commit as is": that would seal a truncated, deleted or glued log. Every rejection asks for a restore.
-  const restore = "로그를 HEAD(마감 시작 때 내용)로 되돌리고 이 프로젝트의 검사 기록 줄만 끝에 다시 더해 커밋한 뒤 finish를 다시 실행한다";
-  if (finishLogTorn(root, before)) return `${phase} 뒤 사건 로그의 끝 줄이 끊겼다: 끊긴 끝 줄을 지우거나 고쳐 커밋한 뒤 finish를 다시 실행한다 (${before.path})`;
+  const base = before.bytes ?? Buffer.alloc(0);
+  let lines = 0;
+  for (const byte of base) if (byte === 0x0a) lines++;
+  // Never "commit as is": that would seal a truncated, deleted, glued or unjudged log. Every rejection asks for the same restore.
+  // main 직접 마감 keeps uncommitted records in the working copy, so HEAD is not the base there.
+  const kept = before.direct
+    ? "마감 시작 때 작업본 내용과 앞 단계에서 받아들인 검사 기록 — HEAD로 되돌리면 커밋하지 않은 기록을 잃는다"
+    : "HEAD 내용과 앞 단계에서 받아들인 검사 기록";
+  const restore = `로그의 앞 ${lines}줄(이 단계 시작 때 내용: ${kept})은 그대로 두고, 그 뒤에는 판정을 통과한 이 프로젝트의 검사 기록 줄만 남긴 뒤 ${before.direct ? "" : "커밋하고 "}finish를 다시 실행한다`;
   let after: FinishLog;
-  try { after = finishLogSnapshot(root, before.path, before.id); }
+  try { after = finishLogSnapshot(root, before.path, before.id, before.direct); }
   catch { return `${phase} 뒤 사건 로그가 일반 파일이 아니다: ${restore} (${before.path})`; }
   if (after.bytes === null) return before.bytes === null ? undefined : `${phase} 뒤 사건 로그가 사라졌다: ${restore} (${before.path})`;
   if (before.bytes !== null && after.mode !== before.mode) return `${phase} 뒤 사건 로그의 파일 모드가 바뀌었다: ${restore} (${before.path})`;
-  const base = before.bytes ?? Buffer.alloc(0);
   if (after.bytes.equals(base)) return undefined;
   if (after.bytes.length > LEDGER_LIMIT) return `${phase} 뒤 사건 로그가 전체 크기 상한(${LEDGER_LIMIT}바이트)을 넘었다: ${restore} (${before.path})`;
-  const edited = `${phase} 뒤 사건 로그의 기존 줄이 바뀌었다 — 검사 기록은 끝에 더하기만 한다: ${restore} (${before.path})`;
-  if (after.bytes.length < base.length || !after.bytes.subarray(0, base.length).equals(base)) return edited;
-  let appended: string;
-  try { appended = utf8(after.bytes.subarray(base.length)); }
-  catch { return `${phase} 뒤 사건 로그에 UTF-8이 아닌 내용이 더해졌다: ${restore} (${before.path})`; }
+  // Earlier bytes and every completed appended line are judged before a torn tail is reported, so fixing only the tail never seals an unjudged line.
+  if (after.bytes.length < base.length || !after.bytes.subarray(0, base.length).equals(base)) return `${phase} 뒤 사건 로그의 기존 줄이 바뀌었다 — 검사 기록은 끝에 더하기만 한다: ${restore} (${before.path})`;
   if (base.length > 0 && base[base.length - 1] !== 0x0a) return `${phase} 전 사건 로그의 끝 줄에 줄바꿈이 없어 더한 줄이 붙었다: ${restore} (${before.path})`;
+  const added = after.bytes.subarray(base.length);
+  const complete = added.subarray(0, added.lastIndexOf(0x0a) + 1);
+  let appended: string;
+  try { appended = utf8(complete); }
+  catch { return `${phase} 뒤 사건 로그에 UTF-8이 아닌 내용이 더해졌다: ${restore} (${before.path})`; }
   const result = appendedRows("", appended, before.id, checkRecordRow(root, before.path, before.id));
-  if ("rows" in result) return undefined;
-  if (result.error !== "row") return `${phase} 뒤 사건 로그의 끝 줄이 끊겼다: 끊긴 끝 줄을 지우거나 고쳐 커밋한 뒤 finish를 다시 실행한다 (${before.path})`;
-  let lineNumber = result.index + 1;
-  for (const byte of base) if (byte === 0x0a) lineNumber++;
-  const reason = rejectedLineReason(root, before.path, before.id, result.line, result.reason);
-  return `${phase} 뒤 사건 로그에 검사 기록이 아닌 줄이 더해졌다 — ${lineNumber}번째 줄: ${reason}. 이 프로젝트 번호의 유효한 type check 행만 더할 수 있다: ${restore} (${before.path})`;
+  if (!("rows" in result)) {
+    if (result.error !== "row") return `${phase} 뒤 사건 로그의 더한 줄을 판정하지 못했다: ${restore} (${before.path})`;
+    const reason = rejectedLineReason(root, before.path, before.id, result.line, result.reason);
+    return `${phase} 뒤 사건 로그에 검사 기록이 아닌 줄이 더해졌다 — ${lines + result.index + 1}번째 줄: ${reason}. 이 프로젝트 번호의 유효한 type check 행만 더할 수 있다: ${restore} (${before.path})`;
+  }
+  if (complete.length < added.length) return `${phase} 뒤 사건 로그의 끝 줄이 끊겼다 — ${lines + result.rows.length + 1}번째 줄: 끊긴 조각을 지운다. ${restore} (${before.path})`;
+  return undefined;
 }
 
 /**
@@ -1899,7 +1900,7 @@ function commandFailure(repo: Repo, log: FinishLog, attempt: { preserveLog?: boo
 
 function finishSecurityChecks(repo: Repo, mainDirect: boolean, notes: string[], candidateBase: string, log: { path: string; id: string }, attempt: { preserveLog?: boolean }): string | undefined {
   const phase = "보안 검사/의존성 감사";
-  const beforeCommands = finishInputs(repo.root, log.path, log.id);
+  const beforeCommands = finishInputs(repo.root, log.path, log.id, mainDirect);
   const security = executionCommand(repo, repo.root, "보안 검사", candidateBase);
   if (security === null) notes.push("경고: 보안 검사 명령이 선언되지 않았다 (docs/README.md 환경)");
   else {
@@ -2140,7 +2141,7 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
     if (baseAdvanced) notes.push("기계 검사 생략: 선언이 없다");
     else notices.push("전체 검사를 돌리지 않았다: 검사 명령이 선언되지 않았다 (docs/README.md 환경)");
   } else {
-    const inputs = finishInputs(repo.root, finishLog, ref.id);
+    const inputs = finishInputs(repo.root, finishLog, ref.id, mainDirect);
     const result = run(repo.root, check, CHECK_TIMEOUT_MS);
     if (!result.ok) return { ok: false, issues: [commandFailure(repo, inputs.log, attempt, checkLabel, `${checkLabel} 실패: ${check}\n${result.output.slice(-2000)}`)], notes, notices };
     if (git(repo.root, ["rev-parse", "HEAD"]) !== candidateHead) return { ok: false, issues: [commandFailure(repo, inputs.log, attempt, checkLabel, "검사 중 HEAD가 바뀌었다: 생성된 커밋을 보존하고 확인 뒤 finish를 다시 실행한다")], notes, notices };
