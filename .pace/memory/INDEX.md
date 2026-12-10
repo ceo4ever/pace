@@ -66,6 +66,7 @@
 - [Windows PC에서 확인 목록 돌리기](windows-pc에서-확인-목록-돌리기.md) — Windows PC를 쓸 때 Windows PC 실측 묶음 백로그의 확인 목록을 한 번에 돌리고 결과 칸을 채운다 — Windows에서만 보이는 새 문제도 그 목록에 더한다
 - [P020 병합 뒤 실사용 관측](p020-병합-뒤-실사용-관측.md) — 다음 실제 프로젝트에서 Codex 자동 훅 호출 기록·병렬 작업 귀속, 역할 메모리 전달, 역할 회고·메모리 승격을 확인하고 P020 PROJECT-CLOSE 남은 일에 결과를 남긴다
 - [pace-intent 스킬 끊긴 참조 정리](pace-intent-스킬-끊긴-참조-정리.md) — skills/pace-intent/SKILL.md가 없어진 BP-07·required-roles 백로그 기획자 요건 앵커·결정 권한 A·B1을 가리킨다 — 현재 decision-rights·required-roles에 맞춰 고친다
+- [브레인 stale-source 11쪽 주장 대조](브레인-stale-source-11쪽-주장-대조.md) — pace brain lint가 stale-source로 표시한 11쪽(P029의 harness·event-log·team-input·cli·SECURITY 변경과 2026-12-04 이전 변경)의 주장을 근거와 대조해 고치고 updated를 맞춘다 — 대조 없이 날짜만 올리지 않는다
 
 ## 메모 (사실·결정)
 
