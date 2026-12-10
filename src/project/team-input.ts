@@ -24,7 +24,8 @@ export function teamEventLine(line: string, project: string): ProjectEvent {
   return event;
 }
 
-export type AppendedRows = { rows: ProjectEvent[] } | { error: "edited" | "torn" | "row" };
+/** For "row", `index` is the 0-based appended line and `reason` the parser's message (never the line's text). */
+export type AppendedRows = { rows: ProjectEvent[] } | { error: "edited" | "torn" } | { error: "row"; index: number; line: string; reason?: string };
 /**
  * `data` must be `base` followed only by whole rows that `accept` admits. The appended part may use CRLF;
  * callers decide whether `base` and `data` were normalized before (exact bytes or Git's line endings).
@@ -35,12 +36,12 @@ export function appendedRows(base: string, data: string, project: string, accept
   if (appended === "") return { rows: [] };
   if (base !== "" && !base.endsWith("\n") || !appended.endsWith("\n")) return { error: "torn" };
   const rows: ProjectEvent[] = [];
-  for (const line of appended.slice(0, -1).split("\n")) {
-    try {
-      const row = teamEventLine(line, project);
-      if (!accept(row, line)) return { error: "row" };
-      rows.push(row);
-    } catch { return { error: "row" }; }
+  for (const [index, line] of appended.slice(0, -1).split("\n").entries()) {
+    let row: ProjectEvent;
+    try { row = teamEventLine(line, project); }
+    catch (error) { return { error: "row", index, line, reason: error instanceof Error ? error.message : undefined }; }
+    if (!accept(row, line)) return { error: "row", index, line };
+    rows.push(row);
   }
   return { rows };
 }

@@ -170,16 +170,16 @@ const PATHSPEC_ENV = { GIT_LITERAL_PATHSPECS: "0", GIT_GLOB_PATHSPECS: "0", GIT_
 
 /**
  * Hash only: never persist source contents while checking command side effects.
- * With `log`, that file's worktree bytes are left out here and compared by `finishLogChange`; its index entry and flags stay in the hash.
+ * The finishing log's worktree bytes are left out here and compared by `finishLogChange`; its index entry and flags stay in the hash.
  */
-function finishInputFingerprint(root: string, log?: string): string {
+function finishInputFingerprint(root: string, log: string): string {
   const hash = createHash("sha256");
-  const worktreeOnly = log === undefined ? [] : ["--", `:(exclude,literal)${log}`];
+  const worktreeOnly = ["--", `:(exclude,literal)${log}`];
   withVisibleIndex(root, (flags, env) => {
     const pinned = { ...env, ...PATHSPEC_ENV };
     hash.update(flags);
     for (const args of [["rev-parse", "HEAD"], ["status", "--porcelain", "-z", "--untracked-files=all", ...worktreeOnly], ["diff", "--binary", "HEAD", ...worktreeOnly], ["diff", "--cached", "--binary"]]) hash.update(gitPath(root, args, pinned)).update("\0");
-    if (log !== undefined) hash.update(gitPath(root, ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", log], env));
+    hash.update(gitPath(root, ["--literal-pathspecs", "ls-files", "--stage", "-z", "--", log], pinned));
   });
   const untracked = gitSpawn(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
   if (untracked.status !== 0) throw new HarnessError("검사 전후 미추적 자료를 확인하지 못했다");
@@ -224,12 +224,27 @@ function finishLogTorn(root: string, before: FinishLog): boolean {
   } catch { return false; }
 }
 
+/** Why an appended line is not a check record of this project. Never quotes the line: it may hold a secret. */
+function rejectedLineReason(root: string, log: string, id: string, line: string, parserReason?: string): string {
+  if (fileHasSecret(join(root, log), line)) return "비밀·원문 보호 후보 (값까지 포함한 줄 전체를 검사한다)";
+  if (Buffer.byteLength(line) + 1 > CHECK_LINE_LIMIT) return `한 줄 크기 초과 (줄바꿈 포함 ${CHECK_LINE_LIMIT}바이트 이하)`;
+  if (parserReason) return `형식 위반: ${parserReason}`;
+  try {
+    const row = JSON.parse(line) as ProjectEvent;
+    if (row.p !== id) return `다른 프로젝트 번호 (${id}만 허용)`;
+    if (row.type !== "check") return "check가 아닌 사건 종류";
+  } catch { /* the parser already accepted it */ }
+  return "형식 위반";
+}
+
 /**
  * Commands may append check records to the finishing project's log.jsonl and nothing else.
  * Earlier bytes, the file mode and its index entry must stay; the appended part must be whole check rows.
+ * Any other change is reported with its reason (and the first rejected line's number) and keeps the failure row out of the log.
  */
 function finishLogChange(root: string, before: FinishLog, phase: string): string | undefined {
   const retry = "확인·커밋하고 finish를 다시 실행한다";
+  const remove = "더한 줄을 지우거나(또는 로그를 HEAD로 되돌리고 이 프로젝트의 검사 기록만 남겨) 커밋한 뒤 finish를 다시 실행한다";
   if (finishLogTorn(root, before)) return `${phase} 뒤 사건 로그의 끝 줄이 끊겼다: 끊긴 끝 줄을 지우거나 고쳐 커밋한 뒤 finish를 다시 실행한다 (${before.path})`;
   let after: FinishLog;
   try { after = finishLogSnapshot(root, before.path, before.id); }
@@ -238,22 +253,37 @@ function finishLogChange(root: string, before: FinishLog, phase: string): string
   if (before.bytes !== null && after.mode !== before.mode) return `${phase} 뒤 사건 로그의 파일 모드가 바뀌었다: ${retry} (${before.path})`;
   const base = before.bytes ?? Buffer.alloc(0);
   if (after.bytes.equals(base)) return undefined;
+  if (after.bytes.length > LEDGER_LIMIT) return `${phase} 뒤 사건 로그가 전체 크기 상한(${LEDGER_LIMIT}바이트)을 넘었다: ${remove} (${before.path})`;
   const edited = `${phase} 뒤 사건 로그의 기존 줄이 바뀌었다 — 검사 기록은 끝에 더하기만 한다: ${retry} (${before.path})`;
   if (after.bytes.length < base.length || !after.bytes.subarray(0, base.length).equals(base)) return edited;
   let appended: string;
   try { appended = utf8(after.bytes.subarray(base.length)); }
-  catch { return `${phase} 뒤 사건 로그에 UTF-8이 아닌 내용이 더해졌다: ${retry} (${before.path})`; }
+  catch { return `${phase} 뒤 사건 로그에 UTF-8이 아닌 내용이 더해졌다: ${remove} (${before.path})`; }
   if (base.length > 0 && base[base.length - 1] !== 0x0a) return `${phase} 전 사건 로그의 끝 줄에 줄바꿈이 없어 더한 줄이 붙었다: ${retry} (${before.path})`;
   const result = appendedRows("", appended, before.id, checkRecordRow(root, before.path, before.id));
   if ("rows" in result) return undefined;
-  if (result.error === "torn") return `${phase} 뒤 사건 로그의 끝 줄이 끊겼다: 끊긴 끝 줄을 지우거나 고쳐 커밋한 뒤 finish를 다시 실행한다 (${before.path})`;
-  return `${phase} 뒤 사건 로그에 검사 기록이 아닌 줄이 더해졌다 — 이 프로젝트 번호의 유효한 type check 행만 더할 수 있다: ${retry} (${before.path})`;
+  if (result.error !== "row") return `${phase} 뒤 사건 로그의 끝 줄이 끊겼다: 끊긴 끝 줄을 지우거나 고쳐 커밋한 뒤 finish를 다시 실행한다 (${before.path})`;
+  let lineNumber = result.index + 1;
+  for (const byte of base) if (byte === 0x0a) lineNumber++;
+  const reason = rejectedLineReason(root, before.path, before.id, result.line, result.reason);
+  return `${phase} 뒤 사건 로그에 검사 기록이 아닌 줄이 더해졌다 — ${lineNumber}번째 줄: ${reason}. 이 프로젝트 번호의 유효한 type check 행만 더할 수 있다: ${remove} (${before.path})`;
+}
+
+/**
+ * Judges the finishing log on every exit of a command phase. A rejected change keeps the failure row out of the log,
+ * so a worker committing the log for the retry never seals a foreign or broken line.
+ */
+function judgeFinishLog(root: string, before: FinishLog, attempt: { preserveLog?: boolean }, phase: string): string | undefined {
+  const issue = finishLogChange(root, before, phase);
+  if (issue) attempt.preserveLog = true;
+  return issue;
 }
 
 /** Same comparison as before a command, with the finishing log judged separately. */
-function finishInputsChanged(root: string, before: FinishInputs, phase: string, changed: string): string | undefined {
-  if (finishInputFingerprint(root, before.log.path) !== before.fingerprint) return changed;
-  return finishLogChange(root, before.log, phase);
+function finishInputsChanged(root: string, before: FinishInputs, attempt: { preserveLog?: boolean }, phase: string, changed: string): string | undefined {
+  const log = judgeFinishLog(root, before.log, attempt, phase);
+  if (finishInputFingerprint(root, before.log.path) !== before.fingerprint) return log ? `${changed}\n${log}` : changed;
+  return log;
 }
 
 function gitOk(cwd: string, args: string[]): boolean {
@@ -1756,8 +1786,9 @@ function statusEntries(status: string): string[] {
 /** The unstaged log is the committed log followed only by check records (Git's line endings may differ). */
 function checkRecordsOnHead(root: string, log: { path: string; id: string }, env?: Record<string, string>): boolean {
   try {
-    if (gitPath(root, ["--literal-pathspecs", "diff", "--summary", "--", log.path], env) !== "") return false;
-    const committed = gitSpawn(root, ["show", `HEAD:${log.path}`], env);
+    const pinned = { ...env, ...PATHSPEC_ENV };
+    if (gitPath(root, ["--literal-pathspecs", "diff", "--summary", "--", log.path], pinned) !== "") return false;
+    const committed = gitSpawn(root, ["show", `HEAD:${log.path}`], pinned);
     if (committed.status !== 0) return false;
     const original = committed.stdout.replaceAll("\r\n", "\n");
     const data = utf8(regularBytes(safeTeamPath(root, log.path), LEDGER_LIMIT)).replaceAll("\r\n", "\n");
@@ -1860,11 +1891,10 @@ function integrateAfterFinish(root: string, base: string, notes: string[]): stri
   return [];
 }
 
-/** A failing command may still have torn the log; then the failure row is kept out of it. */
+/** A failing command's appended lines are judged like a passing one's; rejected lines keep the failure row out of the log. */
 function commandFailure(repo: Repo, log: FinishLog, attempt: { preserveLog?: boolean }, phase: string, failure: string): string {
-  if (!finishLogTorn(repo.root, log)) return failure;
-  attempt.preserveLog = true;
-  return `${failure}\n${finishLogChange(repo.root, log, phase)}`;
+  const issue = judgeFinishLog(repo.root, log, attempt, phase);
+  return issue ? `${failure}\n${issue}` : failure;
 }
 
 function finishSecurityChecks(repo: Repo, mainDirect: boolean, notes: string[], candidateBase: string, log: { path: string; id: string }, attempt: { preserveLog?: boolean }): string | undefined {
@@ -1891,9 +1921,7 @@ function finishSecurityChecks(repo: Repo, mainDirect: boolean, notes: string[], 
       }
     }
   }
-  const changed = finishInputsChanged(repo.root, beforeCommands, phase, "보안 검사/의존성 감사 뒤 자료 또는 인덱스가 바뀌었다: 확인·커밋하고 finish를 다시 실행한다");
-  if (changed && finishLogTorn(repo.root, beforeCommands.log)) attempt.preserveLog = true;
-  return changed;
+  return finishInputsChanged(repo.root, beforeCommands, attempt, phase, "보안 검사/의존성 감사 뒤 자료 또는 인덱스가 바뀌었다: 확인·커밋하고 finish를 다시 실행한다");
 }
 
 function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; preserveLog?: boolean }): Report {
@@ -2116,11 +2144,8 @@ function finishProjectRaw(repo: Repo, id: string, attempt: { source?: string; pr
     const result = run(repo.root, check, CHECK_TIMEOUT_MS);
     if (!result.ok) return { ok: false, issues: [commandFailure(repo, inputs.log, attempt, checkLabel, `${checkLabel} 실패: ${check}\n${result.output.slice(-2000)}`)], notes, notices };
     if (git(repo.root, ["rev-parse", "HEAD"]) !== candidateHead) return { ok: false, issues: [commandFailure(repo, inputs.log, attempt, checkLabel, "검사 중 HEAD가 바뀌었다: 생성된 커밋을 보존하고 확인 뒤 finish를 다시 실행한다")], notes, notices };
-    const changed = finishInputsChanged(repo.root, inputs, checkLabel, "검사 뒤 staged/unstaged 자료가 바뀌었다: 확인·커밋하고 finish를 다시 실행한다");
-    if (changed) {
-      if (finishLogTorn(repo.root, inputs.log)) attempt.preserveLog = true;
-      return { ok: false, issues: [changed], notes, notices };
-    }
+    const changed = finishInputsChanged(repo.root, inputs, attempt, checkLabel, "검사 뒤 staged/unstaged 자료가 바뀌었다: 확인·커밋하고 finish를 다시 실행한다");
+    if (changed) return { ok: false, issues: [changed], notes, notices };
     checkStatus = "passed";
     notes.push(`${checkLabel} 통과: ${check}`);
   }

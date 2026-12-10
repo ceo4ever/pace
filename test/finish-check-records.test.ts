@@ -30,13 +30,13 @@ function checkRow(p = "P001", extra: Partial<ProjectEvent> = {}): ProjectEvent {
   return { ts: new Date().toISOString(), p, type: "check", by: "cli", msg: "test/project-harness.test.ts 통과", ok: true, data: { tests: 12, ms: 3456 }, check: realisticCheck(), ...extra };
 }
 
-function fixture(check = "true", security = "true") {
+function fixture(check = "true", security = "true", extra = "") {
   const root = tempDir("pace-check-records-"), home = tempDir("pace-check-records-home-"), scratch = tempDir("pace-check-records-scratch-");
   const git = (...args: string[]) => spawnSync("git", ["-C", root, ...args], { encoding: "utf8", env: sessionFreeEnv() });
   assert.equal(git("init", "-q", "-b", "main").status, 0);
   assert.equal(git("config", "user.name", "SyntheticFixture").status, 0); assert.equal(git("config", "user.email", "fixture@example.invalid").status, 0);
   assert.equal(git("config", "core.autocrlf", "false").status, 0);
-  mkdirSync(join(root, "docs")); writeFileSync(join(root, "docs/README.md"), `# Fixture\n\n## 환경\n\n- 검사: \`${check}\`\n- 보안 검사: \`${security}\`\n`);
+  mkdirSync(join(root, "docs")); writeFileSync(join(root, "docs/README.md"), `# Fixture\n\n## 환경\n\n- 검사: \`${check}\`\n- 보안 검사: \`${security}\`\n${extra}`);
   assert.equal(git("add", "-A").status, 0); assert.equal(git("commit", "-qm", "fixture").status, 0);
   const run = (args: string[], env: NodeJS.ProcessEnv = {}) => runPace(args, { cwd: root, home, env, timeout: 60_000 });
   assert.equal(run(["project", "new", "검사 기록 [합성]"]).status, 0);
@@ -48,8 +48,10 @@ function fixture(check = "true", security = "true") {
 const close = "# 합성 마감\n\n## 기준 대조\n\n| # | 결과 | 증거 |\n|---|---|---|\n| P-1 | 통과 | 합성 검증 |\n\n## 보안\n\ntrue 실행\n\n## 정본 반영\n\n| 정본 | 반영 | 비고 |\n|---|---|---|\n| `docs/README.md` | 해당 없음 | 합성 |\n\n## 지표\n\n[지표](METRICS.md)\n\n합성 구간의 집계를 확인한다.\n";
 
 /** A worktree project whose declared command is `node <script>`; the script is committed before finish. */
-function worktreeFixture(phase: "check" | "security", script: (log: string, scratch: string) => string) {
-  const f = fixture(phase === "check" ? "node check-fixture.mjs" : "true", phase === "security" ? "node check-fixture.mjs" : "true");
+function worktreeFixture(phase: "check" | "security" | "machine" | "audit", script: (log: string, scratch: string) => string) {
+  const command = "node check-fixture.mjs";
+  const f = fixture(phase === "check" ? command : "true", phase === "security" ? command : "true",
+    phase === "machine" ? `- 기계 검사: \`${command}\`\n` : phase === "audit" ? `- 의존성 감사: \`${command}\`\n` : "");
   const started = f.run(["project", "start", "P001", "--agent", "codex", "--no-launch"]); assert.equal(started.status, 0, started.stderr);
   const worktree = f.git("worktree", "list", "--porcelain").stdout.split(/\r?\n/)
     .filter((line) => line.startsWith("worktree ")).map((line) => line.slice(9))
@@ -166,6 +168,67 @@ test("P-2 줄바꿈 없는 완전한 행도 끊긴 줄로 본다", () => {
   assert.notEqual(finish.status, 0, finish.stdout + finish.stderr);
   assert.match(finish.stdout + finish.stderr, /끝 줄이 끊겼다/);
   assert.ok(readFileSync(join(h.worktree, h.log), "utf8").endsWith("}"));
+});
+
+test("P-2 직접 덧붙인 줄이 64 KiB를 넘으면 크기 이유로 실패한다", () => {
+  const padded = JSON.stringify(checkRow()).replace('{"ts"', `{${" ".repeat(70_000)}"ts"`);
+  const h = worktreeFixture("check", appendScript(JSON.stringify(padded + "\n")));
+  const finish = h.run(["project", "finish", "P001"]);
+  assert.notEqual(finish.status, 0, finish.stdout + finish.stderr);
+  assert.match(finish.stdout + finish.stderr, /번째 줄: 한 줄 크기 초과/);
+});
+
+test("P-1 main이 앞선 뒤 기계 검사가 더한 검사 기록도 마감 커밋에 담긴다", () => {
+  const h = worktreeFixture("machine", (log, scratch) => {
+    const marker = join(scratch, "machine-ran");
+    // The first finish runs the full 검사 (`true`); only the 기계 검사 run appends.
+    return `import {appendFileSync, writeFileSync} from "node:fs"; appendFileSync(${JSON.stringify(log)}, ${rowText(checkRow("P001", { msg: "기계 검사 기록" }))}); writeFileSync(${JSON.stringify(marker)}, "x");\n`;
+  });
+  const first = h.run(["project", "finish", "P001"]);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  writeFileSync(join(h.f.root, "next.txt"), "main 변경\n");
+  assert.equal(h.f.git("add", "next.txt").status, 0); assert.equal(h.f.git("commit", "-qm", "main 추가").status, 0);
+  const second = h.run(["project", "finish", "P001"]);
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.match(second.stdout, /기계 검사 통과/);
+  assert.match(h.git("show", `HEAD:${h.log}`).stdout, /"msg":"기계 검사 기록"/);
+  const preview = h.f.run(["project", "merge", "P001"]);
+  assert.equal(preview.status, 0, preview.stdout + preview.stderr);
+});
+
+test("P-1 잠금 파일을 바꾼 브랜치의 의존성 감사가 더한 검사 기록도 마감 커밋에 담긴다", () => {
+  const h = worktreeFixture("audit", appendScript(rowText(checkRow("P001", { msg: "의존성 감사 기록" }))));
+  writeFileSync(join(h.worktree, "package-lock.json"), "{}\n");
+  assert.equal(h.git("add", "package-lock.json").status, 0); assert.equal(h.git("commit", "-qm", "lock").status, 0);
+  const finish = h.run(["project", "finish", "P001"]);
+  assert.equal(finish.status, 0, finish.stdout + finish.stderr);
+  assert.match(finish.stdout, /의존성 감사 통과/);
+  assert.match(h.git("show", `HEAD:${h.log}`).stdout, /"msg":"의존성 감사 기록"/);
+});
+
+for (const [name, line, reason] of [
+  ["다른 gate 행", JSON.stringify({ ts: "2099-01-01T00:00:00.000Z", p: "P001", type: "gate", by: "cli", msg: "finish: checks", ok: false, data: { finish: 1 } }), /번째 줄: check가 아닌 사건 종류/],
+  ["JSON 아닌 줄", "not json at all", /번째 줄: 형식 위반/],
+  ["비밀이 든 기록", JSON.stringify(checkRow("P001", { check: { failed: ["auth > " + keyName + ": validates expiry"] } })), /번째 줄: 비밀·원문 보호 후보/],
+] as const) for (const phase of ["check", "security"] as const) test(`P-2 실패한 ${phase} 명령이 더한 ${name}은 이름을 대어 거부하고 실패 행을 붙이지 않는다`, () => {
+  const h = worktreeFixture(phase, (log) => `import {appendFileSync} from "node:fs"; appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(line + "\n")}); process.exit(1);\n`);
+  const committedLines = h.git("show", `HEAD:${h.log}`).stdout.split("\n").filter(Boolean).length;
+  const finish = h.run(["project", "finish", "P001"]);
+  assert.notEqual(finish.status, 0, finish.stdout + finish.stderr);
+  assert.match(finish.stdout + finish.stderr, new RegExp(`${committedLines + 1}번째 줄`));
+  assert.match(finish.stdout + finish.stderr, reason);
+  assert.ok(readFileSync(join(h.worktree, h.log), "utf8").endsWith(line + "\n"), "no gate row after the rejected line");
+});
+
+test("P-2 전체 로그 크기 상한(32 MiB)을 넘기는 덧붙이기는 실패한다", () => {
+  // ~60 KB valid check rows until the whole log passes the ledger limit.
+  const h = worktreeFixture("check", (log) => `import {appendFileSync} from "node:fs";
+const row = JSON.stringify({ ts: new Date().toISOString(), p: "P001", type: "check", by: "cli", msg: "big", ok: true, check: { files: Array.from({ length: 14 }, (_, i) => String(i).padEnd(4000, "x")) } }) + "\\n";
+appendFileSync(${JSON.stringify(log)}, row.repeat(Math.ceil((32 * 1024 * 1024) / row.length) + 1));
+`);
+  const finish = h.run(["project", "finish", "P001"]);
+  assert.notEqual(finish.status, 0, finish.stdout + finish.stderr);
+  assert.match(finish.stdout + finish.stderr, /전체 크기 상한/);
 });
 
 test("P-4 기록을 더하고 실패한 검사는 로그 커밋 뒤 다시 마감하면 기록이 마감 커밋에 담긴다", () => {
