@@ -1,0 +1,6 @@
+{"ts":"2026-12-11T23:24:15.680Z","p":"P030","type":"decision","by":"agent","msg":"codex/p 호출에서 --ephemeral을 뺀다 — ephemeral 세션은 이어지지 않는다(실측). 모든 codex/p 호출의 대화 기록이 CODEX_HOME sessions에 남는다(claude -p와 같음)","src":"main 판단","ref":"evidence/codex-resume-실측.md"}
+{"ts":"2026-12-11T23:24:15.869Z","p":"P030","type":"decision","by":"agent","msg":"체인(--chain) 이어가기는 범위 밖 — 세션 ID가 에이전트별이라 단계별 ID 설계가 필요, 메모리 idea로 발의. Windows 이어가기 읽기 전용은 실측 전이라 실행 전 거부, BL261129_04 확인 목록에 추가","src":"main 판단"}
+{"ts":"2026-12-11T23:24:32.631Z","p":"P030","type":"gate","by":"cli","msg":"finish: command","ok":false,"data":{"finish":1}}
+{"ts":"2026-12-11T23:31:05.929Z","p":"P030","type":"gate","by":"cli","msg":"finish: rebase","ok":false,"data":{"finish":1,"notices":3,"notice_command":3}}
+{"ts":"2026-12-11T23:38:22.879Z","p":"P030","type":"finish","by":"cli","msg":"finish","ok":true}
+{"ts":"2026-12-11T23:38:22.879Z","p":"P030","type":"gate","by":"cli","msg":"finish","ok":true,"src":"finish:939e948b9888c712bb662585","data":{"finish":1,"notices":3,"notice_command":3}}
