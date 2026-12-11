@@ -8,7 +8,7 @@ Orca에서 `pace project start`가 워크트리 PM을 띄우면 시작 세션이
 
 | 찾는 것 | 위치 |
 |---|---|
-| 작업자 질문·장애와 답 | Orca의 `orchestration ask`·`reply`, [사건 작성](commands.md#결정리뷰-기록-pace-project-log) |
+| 작업자 질문·장애와 답 | Orca의 `orchestration ask`·`reply`, [사건 작성](workflow.md#결정리뷰-기록-pace-project-log) |
 | 허브 판단·owner 결정 | [결정 주체](decision-rights.md#a-결정-주체) |
 | 전달 근거·로컬 원문 | [사건과 요청 연결](../../../docs/WORK-PROCESS.md#소통-기록과-요청-연결) |
 | 검토·병합 대상 | [검증 근거](verification.md#역할과-검증-책임), [병합 미리보기](finish.md#merge-요약) |

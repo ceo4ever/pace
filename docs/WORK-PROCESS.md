@@ -4,7 +4,7 @@
 
 이 문서가 다루는 경로 중 `src/project/backlog.ts`·`harness.ts`는 민감 경로다 — 고치기 전에 [SECURITY](SECURITY.md)의 민감 경로 표와 체크리스트를 본다.
 
-문서 템플릿은 개발 업무의 예시다. 업무별 형식·추적과 명령용 최소 구조는 [문서 형식과 추적](../skills/pace-project-dev/references/document-shape.md)을 따른다.
+문서 템플릿은 개발 업무의 예시다. 업무별 형식·추적과 명령용 최소 구조는 [문서 형식과 추적](../skills/pace-project-dev/references/workflow.md#명령이-읽는-구조와-자유-영역)을 따른다.
 
 검토·실행 근거를 대조할 때 쓰는 자료는 [검증 근거](../skills/pace-project-dev/references/verification.md)에 있다. 마감 검사와 병합 대상 승인·고정은 [마감 명령](../skills/pace-project-dev/references/finish.md#merge-요약)에서 확인한다.
 
@@ -16,7 +16,7 @@
 
 프로젝트 작업자 역할은 `start --role <팀 구성원 이름>` > PROJECT 머리의 `작업자 역할` > 없음으로 고른다. 기존 worktree에 명시 역할을 적용하려면 `--launch`가 필요하다. 원본 적재와 tier 인자·시작 기록의 요청/관측 구별·재개/복구 경계는 [TEAM의 프로젝트 작업자 역할](TEAM.md#프로젝트-작업자-역할)을 따른다. `pace project new`는 커밋된 팀 원본에 role `lead`가 정확히 하나면 새 PROJECT의 `작업자 역할` 칸을 그 이름으로 채운다(그 밖과 `--no-lazy-fetch`를 모르는 구형 Git은 빈칸). 역할 미지정은 기존 경로이고 start가 숨겨 고르는 자동 lead는 없다.
 
-- 지표: `pace project stats P### [--json]` — 프로젝트·태스크 시간, 도구별 토큰, 게이트 실패, 리뷰 지적 수·개선 후보. main에서도 소유 worktree를 조회한다. `projects/P###_…/log.jsonl`은 커밋하는 사건 기록(`{ts,p,t?,type,by,msg,ok?,src?,ref?,data?,to?,requestId?,check?}` — 시간대 포함 ISO·작성자 cli/agent/coordinator/user·짧은 메시지·수치 data)이며 기록 오류는 명령을 막지 않는다. `type` check 행은 검사 도구의 기록이다 — 다른 사건처럼 커밋되면 이력에 남는다. 마감 검사 명령이 로그를 바꿔도 되는 것은 마감 중인 프로젝트의 로그 끝에 더한 이 행뿐이며 마감 커밋에 담긴다. 지표·대시보드·마감 판정은 이 행을 읽지 않는다([검사 기록](../skills/pace-project-dev/references/commands.md#검사-기록-type-check)). finish·merge는 프로젝트의 `METRICS.md`(프로젝트 기준·태스크 기준·태스크 밖 집계)와 `projects/METRICS.md`(비교표)를 자동 생성한다. PROJECT-CLOSE `## 지표`는 METRICS.md 링크와 에이전트 해석 1~3줄이며 누락은 finish 알림이다. 개선 후보를 메모리·브레인으로 올릴지는 사람이 고른다
+- 지표: `pace project stats P### [--json]` — 프로젝트·태스크 시간, 도구별 토큰, 게이트 실패, 리뷰 지적 수·개선 후보. main에서도 소유 worktree를 조회한다. `projects/P###_…/log.jsonl`은 커밋하는 사건 기록(`{ts,p,t?,type,by,msg,ok?,src?,ref?,data?,to?,requestId?,check?}` — 시간대 포함 ISO·작성자 cli/agent/coordinator/user·짧은 메시지·수치 data)이며 기록 오류는 명령을 막지 않는다. `type` check 행은 검사 도구의 기록이다 — 다른 사건처럼 커밋되면 이력에 남는다. 마감 검사 명령이 로그를 바꿔도 되는 것은 마감 중인 프로젝트의 로그 끝에 더한 이 행뿐이며 마감 커밋에 담긴다. 지표·대시보드·마감 판정은 이 행을 읽지 않는다([검사 기록](../skills/pace-project-dev/references/workflow.md#검사-기록-type-check)). finish·merge는 프로젝트의 `METRICS.md`(프로젝트 기준·태스크 기준·태스크 밖 집계)와 `projects/METRICS.md`(비교표)를 자동 생성한다. PROJECT-CLOSE `## 지표`는 METRICS.md 링크와 에이전트 해석 1~3줄이며 누락은 finish 알림이다. 개선 후보를 메모리·브레인으로 올릴지는 사람이 고른다
 - 기록에 `TASK 형식: v2`가 있으면 증명 범위와 판정 주체, `구현 후 reviewer` 줄을 도구가 읽는다.
 - 검토 도구는 호출과 판정을 검토 원장에 남긴다. PM의 조치와 owner의 결정은 프로젝트 사건에 남긴다. 도구 계약은 [AGENT-CALL](AGENT-CALL.md), 영향 분류·허브의 장애 대응·승인 원문 확인은 [결정 권한 정본](../skills/pace-project-dev/references/decision-rights.md)을 따른다.
 - 사건 작성: `pace project log P### [T##] --type decision|change|review|question|answer|escalation|note --msg "한 줄" [--src "사용자 결정|main 판단|자체 판단"] [--ref 프로젝트의_상대파일] [--by agent|coordinator|user] [--to owner|coordinator]`. decision/change는 PROJECT 결정 표도 자동 반영하므로 손으로 두 번 쓰지 않는다. review 메시지는 `tester pass blocking 0 should_fix 0` 또는 `reviewer fail blocking 1 should_fix 2`처럼 판정·지적 수를 적는다. start는 도구·선택 출처·launch 결과 및 PROJECT 출처 기반 착수 결정을, 성공한 병합은 `type: "merge"`, `msg: "merge"`, `ok: true`와 `data.approved`·`data.commits`를 남긴다. main에서 실제 병합할 때 기존 `--by`에 실행 주체를 전달한다. owner는 `--by user`, 허브는 `--by coordinator`로 실행해 사건 `by`에 남긴다. 병합은 미리보기에서 승인한 전체 SHA를 `--yes --commit <SHA>`로 전달한다. 승인 표시는 실행자와 별도다. 출력 원문·세션 내용·코드 diff·비밀은 남기지 않는다
@@ -66,7 +66,7 @@
 ## 선언 명령과 커밋 게이트
 
 - 선언 명령: `검사`·`보안 검사`·`worktree 준비`·`의존성 감사`는 실행 전에 명령을 출력한다. `의존성 감사`(선택)는 finish가 보안 검사 뒤, 잠금 파일(`package-lock.json`·`pnpm-lock.yaml`·`yarn.lock`·`poetry.lock`·`uv.lock`·`Cargo.lock`·`go.sum` 등)이 base 대비 바뀐 브랜치에서만 실행하고 실패하면 멈춘다 — 같은 잠금을 다시 조회하지 않는다. 기존 패키지의 새 취약점은 main 주기 점검이 맡는다(하네스 밖). worktree 선언이 main과 다르면 main 선언을 쓰며 차이를 알린다. main에 선언이 없으면 worktree 선언을 사용한다. 명령이 부르는 작업본 스크립트까지 격리하는 기능은 아니다.
-- 커밋 게이트: start가 저장소 git 내부에 PACE commit-msg 훅(`# PACE commit gate v1`)을 멱등 설치한다. 사용자 훅·링크·외부 또는 상대 hooksPath는 덮어쓰지 않고 경고한다. project/P### 브랜치의 `(P###/T##)` 태그마다 check를 돌려 절차·형식 지적은 알림으로 보이고 커밋을 허용하며, 경로 안전 거부만 커밋을 거부한다. pace 부재는 경고 후 허용한다. 훅 알림의 사건 로그 기록은 [명령 동작](../skills/pace-project-dev/references/commands.md#태스크-마감-명령의-동작)에 있다. finish는 완료 태스크의 태그 커밋 존재를 확인하므로 무태그 우회 이력도 마감에서 드러난다.
+- 커밋 게이트: start가 저장소 git 내부에 PACE commit-msg 훅(`# PACE commit gate v1`)을 멱등 설치한다. 사용자 훅·링크·외부 또는 상대 hooksPath는 덮어쓰지 않고 경고한다. project/P### 브랜치의 `(P###/T##)` 태그마다 check를 돌려 절차·형식 지적은 알림으로 보이고 커밋을 허용하며, 경로 안전 거부만 커밋을 거부한다. pace 부재는 경고 후 허용한다. 훅 알림의 사건 로그 기록은 [명령 동작](../skills/pace-project-dev/references/workflow.md#태스크-마감-명령의-동작)에 있다. finish는 완료 태스크의 태그 커밋 존재를 확인하므로 무태그 우회 이력도 마감에서 드러난다.
 
 ## 작업자 모델 설정
 

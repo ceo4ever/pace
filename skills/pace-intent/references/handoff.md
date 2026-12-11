@@ -4,7 +4,7 @@ Hand the result off by size (D5) so that writing or implementation starts right 
 
 ## Form and reasoning trace
 
-Follow the canonical [document-shape.md](../../pace-project-dev/references/document-shape.md) for job-specific forms and trace. The mapping below tells where lens reasoning can land, not which fields every output must copy. Keep the contract's purpose/criteria summary when linking a deliverable. `intent check` accepts BACKLOG/BR/PROJECT; TASK/CLOSE use `project check`.
+Follow the canonical [workflow.md](../../pace-project-dev/references/workflow.md#명령이-읽는-구조와-자유-영역) for job-specific forms and trace. The mapping below tells where lens reasoning can land, not which fields every output must copy. Keep the contract's purpose/criteria summary when linking a deliverable. `intent check` accepts BACKLOG/BR/PROJECT; TASK/CLOSE use `project check`.
 
 ## Order
 

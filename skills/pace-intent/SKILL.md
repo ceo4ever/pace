@@ -12,7 +12,7 @@ description: Find the real purpose behind a one-line request or a decided idea, 
 Turn a request ("만들어 줘", an idea card, a draft) into a plan with no hidden gaps, sized to the request, and hand it off so implementation or writing can start immediately.
 Frameworks are used twice: first as **reasoning lenses** that expose gaps and produce sharp questions, then — only when useful — as **output forms** that the lens results are copied into.
 
-Development templates are examples. For job-specific forms, minimal reasoning trace and the boundary between command structure and goal judgment, follow [document-shape.md](../pace-project-dev/references/document-shape.md); placement and lens mapping remain in [handoff.md](references/handoff.md).
+Development templates are examples. For job-specific forms, minimal reasoning trace and the boundary between command structure and goal judgment, follow [workflow.md](../pace-project-dev/references/workflow.md#명령이-읽는-구조와-자유-영역); placement and lens mapping remain in [handoff.md](references/handoff.md).
 
 The skill has three layers:
 
@@ -71,7 +71,7 @@ Depth is not fixed. Move up when a lens reveals more scale (e.g. "we will sell i
 
 ① **Purpose and context collection**. Use every method that fits; they can mix.
 
-Check the proposed goal against the higher purpose before accepting it. Treat that purpose as the reference; revise a misaligned goal or ask about an agreed change rather than rewriting the purpose to justify the result. Follow [goal-review.md](../pace-project-dev/references/goal-review.md).
+Check the proposed goal against the higher purpose before accepting it. Treat that purpose as the reference; revise a misaligned goal or ask about an agreed change rather than rewriting the purpose to justify the result. Follow [verification.md](../pace-project-dev/references/verification.md#독립-목표-대조).
 
 - **Prompt** (always): read the request and attachments; list what they already answer.
 - **Project** (always inside a project) — the collection ladder, stop as soon as the gaps are answered:
@@ -132,7 +132,7 @@ For route C, review the planner's draft after the route and its write are confir
 
 For other large documents, raise goal or strategy disagreements with the user. If no other-provider agent is available, record "cross-check not run" and ask the user. An authorized same-provider fresh-context review is labelled "not cross".
 
-Use the two-stage handoff in [goal-review.md](../pace-project-dev/references/goal-review.md): first only higher purpose/goal and result, collect an independent judgment, then disclose working documents for comparison. Keep goal achievement separate from criteria/format checks. `agent verify` supplies the first-stage review; the caller supplies the later host review rather than assuming both happened in one call.
+Use the two-stage handoff in [verification.md](../pace-project-dev/references/verification.md#독립-목표-대조): first only higher purpose/goal and result, collect an independent judgment, then disclose working documents for comparison. Keep goal achievement separate from criteria/format checks. `agent verify` supplies the first-stage review; the caller supplies the later host review rather than assuming both happened in one call.
 
 ⑨ **Handoff** — propose a route with a one-line reason, wait for confirmation, then create. Nothing is written before the user confirms. Details, mapping table, and placement rules: [references/handoff.md](references/handoff.md).
 

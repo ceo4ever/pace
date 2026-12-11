@@ -11,7 +11,7 @@
 
 ### 독립 검토
 
-`pace agent verify`는 다른 제공자의 새 읽기 전용 맥락으로 검토한다. `REVIEW-LOG.jsonl`과 `review-records/`에는 판정·원문·대상 스냅숏이 남는다. 기록은 대상과 같은 범위에 공유되므로 비밀을 넣지 않는다. 종료 10은 교차 실행 미실행이며 [교차 검증의 미실행 안내](../skills/pace-project-dev/references/cross-verify.md)로 복구한다. Claude 교차 검토는 제공자를 확인할 수 있는 `-p`를 쓴다.
+`pace agent verify`는 다른 제공자의 새 읽기 전용 맥락으로 검토한다. `REVIEW-LOG.jsonl`과 `review-records/`에는 판정·원문·대상 스냅숏이 남는다. 기록은 대상과 같은 범위에 공유되므로 비밀을 넣지 않는다. 종료 10은 교차 실행 미실행이며 [교차 검증의 미실행 안내](../skills/pace-project-dev/references/verification.md#교차-검증)로 복구한다. Claude 교차 검토는 제공자를 확인할 수 있는 `-p`를 쓴다.
 
 | 확인할 동작 | 구현 |
 |---|---|
@@ -26,11 +26,11 @@
 
 사후 대상은 첫 비공백 줄이 `diff --git `이고 헝크 머리가 있는 구현 diff여야 한다. 형식이 맞지 않으면 실행 전에 종료 2로 거부한다. 대상·출력 경로와 원장 무결성 검사는 실행 전에 적용한다.
 
-재검증은 기존 기준으로 진행한다. 반복 실패의 진단은 [독립 검토 도구](../skills/pace-project-dev/references/reviewer.md#반복-실패-진단과-사용자-결정)를 따른다. owner에게 올릴 결정과 승인 확인은 [결정 권한](../skills/pace-project-dev/references/decision-rights.md#실행-전-승인-확인)에 있다.
+재검증은 기존 기준으로 진행한다. 반복 실패의 진단은 [독립 검토 도구](../skills/pace-project-dev/references/verification.md#반복-실패-진단과-사용자-결정)를 따른다. owner에게 올릴 결정과 승인 확인은 [결정 권한](../skills/pace-project-dev/references/decision-rights.md#실행-전-승인-확인)에 있다.
 
 ### 독립 테스터
 
-테스터는 별도 요청으로 TASK 기준과 필수 기능을 대상 버전에서 실행해 판정한다. 워크트리 PM이 대상 버전, 계약·산출물 위치와 검증 범위를 요청 파일에 담아 `pace agent run --agent <도구> --mode p --prompt-file <요청> --call-agent <tester> --call-scope <P###> --call-task <T##>`에 전달하거나 호스트의 별도 세션으로 부른다. 문서·결과물의 기준 충족과 시험이 계약 위반·회귀를 잡는지도 이 경로에서 확인한다. 격리 환경·임시 `PACE_HOME`, 명령·종료 코드, 관측과 미실행 항목을 결과로 받는다. [테스터 호출](../skills/pace-project-dev/references/tester.md)
+테스터는 별도 요청으로 TASK 기준과 필수 기능을 대상 버전에서 실행해 판정한다. 워크트리 PM이 대상 버전, 계약·산출물 위치와 검증 범위를 요청 파일에 담아 `pace agent run --agent <도구> --mode p --prompt-file <요청> --call-agent <tester> --call-scope <P###> --call-task <T##>`에 전달하거나 호스트의 별도 세션으로 부른다. 문서·결과물의 기준 충족과 시험이 계약 위반·회귀를 잡는지도 이 경로에서 확인한다. 격리 환경·임시 `PACE_HOME`, 명령·종료 코드, 관측과 미실행 항목을 결과로 받는다. [테스터 호출](../skills/pace-project-dev/references/verification.md#테스터-호출)
 
 ### 호출 기록의 귀속
 

@@ -1,6 +1,6 @@
 # 백로그 형식
 
-아래는 개발 업무의 예시다. 업무별 형식·추적과 명령용 최소 구조는 [문서 형식과 추적](../../pace-project-dev/references/document-shape.md)을 따른다.
+아래는 개발 업무의 예시다. 업무별 형식·추적과 명령용 최소 구조는 [문서 형식과 추적](../../pace-project-dev/references/workflow.md#명령이-읽는-구조와-자유-영역)을 따른다.
 
 ## 이름과 연결
 

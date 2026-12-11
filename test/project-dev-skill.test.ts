@@ -25,8 +25,8 @@ test("다른 스킬·테스트가 번호로 가리키는 절이 있다 (§1 규�
   assert.match(skill, /작은 일은 버그·문구·단발 수정.*저장소 규칙의 직접 작업/);
   assert.match(skill, /태스크 없는 프로젝트는 한 번에 끝낼 수 있지만 기준과 검증.*main에서 바로 작업하면.*finish.*병합 없이.*완료/);
   assert.match(skill, /L 프로젝트는 여러 단계나 여러 세션.*태스크로 나눈다/);
-  for (const owner of ["finish", "standards", "decision-rights"]) {
-    assert.ok(skill.includes(`](references/${owner}.md)`), `${owner}.md 링크 없음`);
+  for (const owner of ["finish", "workflow", "decision-rights"]) {
+    assert.ok(skill.includes(`](references/${owner}.md`), `${owner}.md 링크 없음`);
   }
   assert.match(readFileSync(join(root, "skills/pace-intent/SKILL.md"), "utf8"), /`pace-project-dev` §1/);
 });
@@ -35,7 +35,7 @@ test("SKILL.md가 가리키는 references 파일이 모두 있고, references의
   const linked = new Set<string>();
   for (const m of skill.matchAll(/`references\/([\w-]+\.md)`/g)) linked.add(m[1]!);
   for (const m of skill.matchAll(/\]\(references\/([\w-]+\.md)\)/g)) linked.add(m[1]!);
-  assert.ok(linked.size >= 8, `참조 ${linked.size}개`);
+  assert.ok(linked.size >= 7, `참조 ${linked.size}개`);
   for (const name of linked) assert.ok(existsSync(join(skillDir, "references", name)), `references/${name} 없음`);
   for (const file of readdirSync(join(skillDir, "references"))) assert.ok(linked.has(file), `references/${file}를 SKILL.md가 가리키지 않음`);
   for (const m of skill.matchAll(/\]\((\.\.\/[\w./-]+\.md)\)/g)) assert.ok(existsSync(join(skillDir, m[1]!)), `${m[1]} 없음`);
@@ -63,7 +63,7 @@ test("마감 안내에 main 반영 순서와 병합 승인 및 작업자 판단 
   assert.match(finish, /병합할 때는 `--yes --commit <SHA>`에 미리보기의 전체 대상 SHA/);
   assert.match(finish, /허브가 실행하면 `--by coordinator`, owner가 실행하면 `--by user`.*실제 병합에서 main 테스트는 돌지 않는다/);
   assert.match(finish, /숨긴 상태가 있거나 확인에 실패하면 병합한 뒤에도 워크트리를 남긴다/);
-  assert.match(finish, /병합 뒤 main에서 프로젝트 보고에 회고.*역할 메모리/);
+  assert.match(finish, /병합 뒤 main에서 .*회고.*역할 메모리/s);
   const worker = read("src/project/harness.ts");
   assert.match(worker, /pace project finish .* 성공 후.*worker_done/);
   assert.match(worker, /보고하기 전에 로그의 자체 판단을 합의된 목적·기준·범위와 대조.*합의 변경이 있으면 허브에 올린다/);
@@ -82,7 +82,7 @@ test("시나리오 문서에 필수 시나리오 S1~S9가 있다", () => {
 
 test("축소한 검토 안내는 독립 맥락과 실제 승인 정본을 연결한다", () => {
   const refs = join(skillDir, "references");
-  const cross = readFileSync(join(refs, "cross-verify.md"), "utf8");
+  const cross = readFileSync(join(refs, "verification.md"), "utf8");
   assert.match(cross, /작성자와 다른 제공자의 새 맥락/);
   assert.match(cross, /요청한 제공자와 실제 제공자.*같은 제공자의 별도 세션은 `cross: false`/);
   const coordinator = readFileSync(join(refs, "coordinator.md"), "utf8");
@@ -95,7 +95,7 @@ test("축소한 검토 안내는 독립 맥락과 실제 승인 정본을 연결
   assert.match(finish, /미리보기가 가리키는 전체 변경을 작성자와 다른 제공자의 AI로 한 번 독립 검토/);
   assert.match(finish, /보안·데이터 손실 지적은 처리.*모든 지적의 반영 여부와 이유를 기록/);
   assert.match(finish, /알려진 보안·데이터 손실 위험을 안고 병합하거나 보안 검사를 생략.*decision-rights\.md#a-결정-주체/);
-  assert.match(cross, /다른 제공자가 미실행일 때만.*cross: false.*교차 검토의 fail은 같은 제공자 폴백으로 대체할 수 없다/);
+  assert.match(cross, /다른 제공자가 미실행일 때만.*cross: false.*교차 검토의 fail은 같은 제공자 폴백으로 대체할 수 없다/s);
   const calls = readFileSync(join(root, "docs", "AGENT-CALL.md"), "utf8");
   assert.match(calls, /다른 제공자의 새 읽기 전용 맥락/);
   assert.match(calls, /owner에게 올릴 결정과 승인 확인.*decision-rights\.md#실행-전-승인-확인/);
@@ -114,18 +114,18 @@ test("SKILL.md와 references 문서의 상대 링크가 모두 실제 파일을 
       }
     }
   }
-  assert.ok(count >= 20, `링크 ${count}개`);
+  assert.ok(count >= 12, `링크 ${count}개`);
 });
 
 test('반복 실패 대응과 결정 권한 정본을 연결한다', () => {
-  const reviewer = read("skills/pace-project-dev/references/reviewer.md");
+  const reviewer = read("skills/pace-project-dev/references/verification.md");
   assert.match(reviewer, /^## 반복 실패: 진단과 사용자 결정$/m);
   assert.match(reviewer, /REVIEW-LOG\.jsonl.*호출·판정과 재검토 근거.*같은 부류의 지적.*PM이 원인과 대응/s);
   assert.match(reviewer, /조치의 판단과 owner 승인 확인.*\]\(decision-rights\.md#a-결정-주체\)/);
   const rights = read("skills/pace-project-dev/references/decision-rights.md");
   assert.match(rights, /### 실행 전 승인 확인\r?\n\r?\nowner 결정으로 실행하는 조치의 근거는 원문·출처와 실제 대상·범위를 연결/);
-  assert.match(rights, /## B\. 허브의 장애 대응.*실행 위치·명령·결과·대상 버전.*reviewer\.md#반복-실패-진단과-사용자-결정/s);
-  assert.match(read("docs/AGENT-CALL.md"), /reviewer\.md#반복-실패-진단과-사용자-결정/);
+  assert.match(rights, /## B\. 허브의 장애 대응.*실행 위치·명령·결과·대상 버전.*verification\.md#반복-실패-진단과-사용자-결정/s);
+  assert.match(read("docs/AGENT-CALL.md"), /verification\.md#반복-실패-진단과-사용자-결정/);
   for (const id of ["E", "E′", "H", "J"]) assert.ok(scenarios.includes(`| ${id} |`));
   assert.match(rights, /실제 owner 승인 원문을 현재 대상·해시·선택지·조건과 대조해 일치할 때만 기록/);
 });
@@ -159,7 +159,7 @@ test("검토 계약은 근거가 빠진 판정과 질문 밖 지적을 구분한
   for (const { id } of criteria) {
     assert.equal(assessment.evidence?.criteria.find((item) => item.id === id)?.state, "unverified", id);
   }
-  const reviewer = read("skills/pace-project-dev/references/reviewer.md");
+  const reviewer = read("skills/pace-project-dev/references/verification.md");
   assert.doesNotMatch(reviewer, /^\| `handoff` \|/m);
   const security = read("skills/pace-project-dev/references/security.md");
   assert.match(security, /blocking·should_fix·note/u);
@@ -170,15 +170,14 @@ test("검토 계약은 근거가 빠진 판정과 질문 밖 지적을 구분한
   const preAnswer = `\`\`\`pace-review\n${JSON.stringify({ version: 1, findings: [finding] })}\n\`\`\``;
   const [handoff] = assessStructuredReview("pre", preAnswer).findings ?? [];
   assert.deepEqual([handoff?.effective, handoff?.reason, handoff?.handoff], ["note", "outside_question", "implementation_review"]);
-  const tester = read("skills/pace-project-dev/references/tester.md");
-  assert.match(tester, /기준마다 증거로 통과하는가\?.*대상 버전·명령·종료 코드/u);
-  const commands = read("skills/pace-project-dev/references/commands.md");
+  assert.match(reviewer, /기준마다 증거로 통과하는가\?.*대상 버전·명령·종료 코드/u);
+  const commands = read("skills/pace-project-dev/references/workflow.md");
   assert.match(commands, /--type question\|escalation --by agent --to coordinator.*--type answer --by agent/u);
   assert.match(commands, /--type note --by agent.*원문 출력·세션·diff·비밀은 프로젝트 사건에 복제하지 않는다/u);
 });
 
 test("T01 변경 대상에서 기존 올림 기준을 제거하고 결정 권한 정본을 연결한다", () => {
-  const refs = ["coordinator", "verification", "reviewer", "goal-review", "cross-verify", "e2e"];
+  const refs = ["coordinator", "verification", "testing"];
   const targets = [
     "skills/pace-project-dev/SKILL.md",
     ...refs.map((name) => `skills/pace-project-dev/references/${name}.md`),
@@ -186,7 +185,7 @@ test("T01 변경 대상에서 기존 올림 기준을 제거하고 결정 권한
   ];
   const old = /크게 갈리는|판단이 서지 않는|비용이 드는|미승인 영향이 큰 선택|심각한 오류|보안·비밀·사용자 데이터·비용|검토\(교차 아님 기록\)로 대체할지|기록하고 사용자에게 묻는다|조치 전 사용자 결정|고치기 전 사용자 결정|정본: skills\/pace-project-dev\/references\/reviewer\.md/;
   // 세부 참조는 SKILL.md의 목차로 연결하고, 권한을 안내하는 곳은 정본을 직접 가리킨다.
-  const indexed = new Set(["verification", "cross-verify", "e2e"].map((name) => `skills/pace-project-dev/references/${name}.md`));
+  const indexed = new Set(["testing"].map((name) => `skills/pace-project-dev/references/${name}.md`));
   for (const file of targets) {
     const text = read(file);
     if (indexed.has(file)) assert.ok(skill.includes(`](references/${file.split("/").at(-1)})`), file);
@@ -197,7 +196,7 @@ test("T01 변경 대상에서 기존 올림 기준을 제거하고 결정 권한
   assert.match(coordinator, /verification\.md#역할과-검증-책임/);
   const rules = readFileSync(join(root, "templates/RULES.md"), "utf8");
   assert.match(rules, /프로필 `rule`이 우선한다\.\r?\nPACE 프로젝트는 허브가 판단과 이유를 기록한다.*references\/decision-rights\.md/);
-  for (const file of ["SKILL.md", ...["coordinator", "decision-rights", "task-steps", "finish", "reviewer", "tools"]
+  for (const file of ["SKILL.md", ...["coordinator", "decision-rights", "workflow", "finish", "verification"]
     .map((name) => `references/${name}.md`)]) {
     assert.doesNotMatch(readFileSync(join(skillDir, file), "utf8"),
       /대기.*맨 앞|사전 검토 통과 뒤|blocking 0.*구현|검토 예산.*상한|상위 근본 검토/, file);
