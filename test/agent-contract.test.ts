@@ -71,7 +71,7 @@ test("오류 코드는 서로 다른 종료 코드를 가진다", () => {
 
 test("pace agent run: 미지원 옵션은 JSON 오류와 종료 코드 3(프로세스 실행 전), 프롬프트 없으면 2", () => {
   const home = tempDir();
-  const r = runPace(["agent", "run", "--agent", "codex", "--mode", "p", "--resume", "x"], { home, input: "hi" });
+  const r = runPace(["agent", "run", "--agent", "codex", "--mode", "acp", "--resume", "x"], { home, input: "hi" });
   assert.equal(r.status, errorCodes.unsupported_option);
   assert.equal(JSON.parse(r.stdout).error.code, "unsupported_option");
   const empty = runPace(["agent", "run", "--agent", "claude", "--mode", "p"], { home, input: "" });
