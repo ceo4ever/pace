@@ -64,6 +64,16 @@ test("tokens: Codex final cumulative subtraction, decreases never restart billin
   assert.equal(tool(stats, "Codex", 1).usage.output, 0);
   assert.equal(tool(stats, "Codex", 0).usage.cachedInput, 50);
 });
+test("tokens: Codex lead excludes rollouts of calls saved by pace agent", () => {
+  const f = fixture(); const paceHome = join(f.home, "test-pace-home");
+  const rollout = (id: string, input: number) => write(join(f.home, ".codex", "sessions", `${id}.jsonl`), jsonl([{ type: "session_meta", payload: { cwd: f.root, id } }, { timestamp: at(20), type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: input, output_tokens: 1 } } } }]));
+  rollout("lead", 3); rollout("pace-call", 100); rollout("other-cwd", 10);
+  write(join(paceHome, "agent-sessions", "codex-pace-call.json"), JSON.stringify({ agent: "codex", cwd: f.root, access: "read-only" }));
+  write(join(paceHome, "agent-sessions", "codex-other-cwd.json"), JSON.stringify({ agent: "codex", cwd: f.home, access: "read-only" }));
+  assert.equal(tool(f.collect(), "Codex", 0).usage.input, 113);
+  const lead = collectProjectStats(f.repo, f.ref, { home: f.home, env: { PACE_HOME: paceHome }, now: at(70), leadOnly: true });
+  assert.equal(tool(lead, "Codex", 0).usage.input, 13);
+});
 test("tokens: Orca Codex home and explicit CODEX_HOME are discovered once", () => {
   const f = fixture(); const runtime = join(f.home, "Library", "Application Support", "orca", "codex-runtime-home", "home");
   write(join(runtime, "sessions", "one.jsonl"), jsonl([{ type: "session_meta", payload: { cwd: f.root, id: "orca" } }, { timestamp: at(20), type: "event_msg", payload: { type: "token_count", info: { total_token_usage: { input_tokens: 100, output_tokens: 5 } } } }]));

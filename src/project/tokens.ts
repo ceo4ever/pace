@@ -87,11 +87,11 @@ export function homeRoots(home: string, env: NodeJS.ProcessEnv, prefix: string, 
   if (env[setting]) roots.push(env[setting]!);
   return [...new Set(roots.filter(plain).map(normalPath))];
 }
-function isSavedClaudeCall(sessions: string, id: string, cwd: string): boolean {
+function isSavedCall(sessions: string, agent: "claude" | "codex", id: string, cwd: string): boolean {
   if (!callIdentifier(id) || !/^[A-Za-z0-9_-]+$/.test(id) || !plain(sessions)) return false;
-  // The Claude p executor records completed calls for resume under agent-sessions/claude-<id>.json.
-  for (const metadata of jsonLines(join(sessions, `claude-${id}.json`))) {
-    return metadata.agent === "claude" && matches(metadata.cwd, cwd) &&
+  // The p executors record completed calls for resume under agent-sessions/<agent>-<id>.json.
+  for (const metadata of jsonLines(join(sessions, `${agent}-${id}.json`))) {
+    return metadata.agent === agent && matches(metadata.cwd, cwd) &&
       (metadata.access === "read-only" || metadata.access === "write");
   }
   return false;
@@ -112,7 +112,7 @@ function claudeSamples(roots: string[], cwd: string, leadOnly: boolean, sessions
         if (!Object.keys(usage).length || !Number.isFinite(Date.parse(entry.timestamp))) continue;
         if (leadOnly && typeof entry.sessionId === "string") {
           const id = entry.sessionId;
-          if (!savedCalls.has(id)) savedCalls.set(id, isSavedClaudeCall(sessions, id, cwd));
+          if (!savedCalls.has(id)) savedCalls.set(id, isSavedCall(sessions, "claude", id, cwd));
           if (savedCalls.get(id)) continue;
         }
         const sample: Sample = { tool: "Claude Code", ts: Date.parse(entry.timestamp), usage: { ...zero(), input: count(usage.input_tokens), cachedInput: count(usage.cache_read_input_tokens), cacheCreationInput: count(usage.cache_creation_input_tokens), output: count(usage.output_tokens) } };
@@ -316,10 +316,12 @@ export function codexChildTurns(roots: string[], cwd: string, filter: CodexChild
     turn.status === "unknown" ? { ...turn, tokens: unknownCodexUsage } : turn);
 }
 
-function codexSessions(roots: string[], cwd: string, leadOnly: boolean): CodexSession[] {
+function codexSessions(roots: string[], cwd: string, leadOnly: boolean, saved: string): CodexSession[] {
   const sessions = new Map<string, Map<number, TokenUsage>>();
   for (const { file, meta, lines } of codexRollouts(roots, cwd, ["sessions"])) {
     if (leadOnly && object(meta.source).subagent !== undefined) continue;
+    // codex -p calls made through pace agent keep a rollout (no --ephemeral); they are separate calls, not the lead.
+    if (leadOnly && typeof meta.id === "string" && isSavedCall(saved, "codex", meta.id, cwd)) continue;
     const id = typeof meta.id === "string" ? meta.id : file;
     const session = sessions.get(id) ?? new Map<number, TokenUsage>(); sessions.set(id, session);
     for (const entry of lines) {
@@ -401,8 +403,8 @@ export function collectProjectStats(repo: Repo, ref: ProjectRef, options: TokenO
     ...geminiSamples(homeRoots(home, env, "gemini", "GEMINI_CLI_HOME"), cwd),
   ];
   const samples = samplesAt(workerPath);
-  const cumulative = codexSessions(codex, workerPath, leadOnly);
-  const coordinatorTokens = normalPath(workerPath) === normalPath(repo.mainRoot) ? [] : aggregate(samplesAt(repo.mainRoot), codexSessions(codex, repo.mainRoot, leadOnly), { ...stats.project, finish: stats.project.merge ?? now }, now);
+  const cumulative = codexSessions(codex, workerPath, leadOnly, savedSessions);
+  const coordinatorTokens = normalPath(workerPath) === normalPath(repo.mainRoot) ? [] : aggregate(samplesAt(repo.mainRoot), codexSessions(codex, repo.mainRoot, leadOnly, savedSessions), { ...stats.project, finish: stats.project.merge ?? now }, now);
   return { ...stats, coordinatorTokens, tokens: aggregate(samples, cumulative, stats.project, now), taskTokens: stats.tasks.map((task) => ({ id: task.id, tokens: aggregate(samples, cumulative, task, now) })) };
 }
 export function formatProjectStats(stats: FullStats): string {

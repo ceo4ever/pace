@@ -26,4 +26,6 @@
 | `--resume <그 ID> --write` | 종료 9 `session_mismatch`(접근 권한 전환) |
 | `--resume <등록되지 않은 UUID>` | `session_mismatch`(pace agent가 만든 세션이 아님) |
 
-확인하지 않은 것: Windows, `-m`을 함께 준 실제 이어가기(인자 위치는 시험으로만 확인), 다른 codex-cli 버전.
+| `--resume <그 ID> --model gpt-6.2-sol --effort low` (마감 뒤 추가 확인) | 종료 0, `text` "PLUM-9", 같은 `session_id`, 보고된 모델 일치 |
+
+확인하지 않은 것: Windows, 다른 codex-cli 버전.
