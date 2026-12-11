@@ -3,10 +3,10 @@ type: synthesis
 title: pace-intent 의도 파악 기획 구조와 함정
 summary: "프로세스·렌즈/템플릿·pace intent 증명 3레이어, B는 지금 착수 신호일 때만, 렌더 보안(JSON 블록·텍스트 노드·CSP·블록 schema), 근거 경로 realpath, 에이전트 기록의 한계는 두 사람 방식으로"
 tags: [pace-intent, intent, planning, pitfalls]
-sources: [code:src/intent/, doc:skills/pace-intent/SKILL.md, doc:skills/pace-intent/references/handoff.md, doc:skills/pace-canvas-skills/canvas-wireframe/SKILL.md, doc:skills/pace-project-dev/references/document-shape.md, doc:skills/pace-intent/references/preview.md, code:src/intent/preview.ts, doc:skills/pace-project-dev/references/decision-rights.md, doc:skills/pace-team/references/required-roles.md]
+sources: [code:src/intent/, doc:skills/pace-intent/SKILL.md, doc:skills/pace-intent/references/handoff.md, doc:skills/pace-canvas-skills/canvas-wireframe/SKILL.md, doc:skills/pace-project-dev/references/workflow.md, doc:skills/pace-intent/references/preview.md, code:src/intent/preview.ts, doc:skills/pace-project-dev/references/decision-rights.md, doc:skills/pace-team/references/required-roles.md]
 related: [pace-scout-기회-탐색-구조와-함정, 작업-하네스-실측-함정]
 created: 2026-10-29
-updated: 2026-11-30
+updated: 2026-12-11
 status: active
 ---
 
@@ -74,3 +74,8 @@ skills/pace-intent/SKILL.md는 중복된 ⑨ 가운데 Feedback and memory를 �
 ## 0.1.7 근거 대조 (2026-11-30)
 
 P020 T01·T03의 세 근거 변경을 대조했다. document-shape.md는 명령이 읽는 구조와 자유 영역 표만 남기고 최소 연결 안내·구조 비교표·파서 한계 문단을 지워 업무별 형식 절을 현재 정본에 맞게 고쳤다. decision-rights.md는 owner 결정 범위를 다섯 가지 목록으로 바꾸고 A-1·A-3을 도구 상태 표지로, B를 허브 장애 대응으로 다시 정의했다. 인계 절의 A-1·A-3·B1 문구는 pace-intent SKILL.md가 아직 쓰는 표현이므로 남기되 현재 결정 권한과의 차이를 덧붙였다. required-roles.md에서 BP-07(검토 반영안)이 사라지고 BP-09는 허브 PM에게 초안·현재 근거·결정과 선택지를 반환하는 요건으로 줄었다. 허브가 경로 C에서 BP-09로 백로그 기획자에게 위임하는 서술은 그대로 맞다. SKILL.md가 링크하는 BP-07과 `#백로그-기획자-요건` 절은 현재 required-roles.md에 없다. 2026-11-28 대조 절은 그 시점의 기록이다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.
+
+
+## 0.2.0 릴리즈 근거 대조 (2026-12-11)
+
+0.2.0 릴리즈에서 `skills/pace-project-dev/references/document-shape.md`·`goal-review.md`가 각각 `workflow.md`·`verification.md`로 통합되어 `pace-intent` 링크를 갱신했다. 3레이어 구조와 검증 계약은 유지된다.

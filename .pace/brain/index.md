@@ -37,7 +37,7 @@
 
 - [에이전트 설정과 daemon 자동 실행 함정](pages/synthesis/agent-설정과-daemon-자동-실행-함정.md) — schtasks ONLOGON은 일반 권한에서 액세스 거부 → HKCU Run + 숨김 VBS 런처, 외부 명령 출력은 콘솔 코드 페이지(949)로 해독, 로그인 확인은 claude auth status(JSON)·codex login status(종료 코드), 감지·계획·적용 분리 #daemon #install #windows #macos #agent-setup
 - [ACP 어댑터 실측 (스파이크)](pages/synthesis/pace-agent-acp-실측.md) — claude-agent-acp 0.81.1 실측 — 읽기 전용·권한 거부, resume, effort, mcpServers, 훅, 이벤트. codex-acp·한도 문구·약관은 미확인 #agent #acp #claude #codex #security #daemon
-- [pace agent 호출 함정 (실측)](pages/synthesis/pace-agent-호출-함정-실측.md) — codex exec·codex-acp 읽기 전용 미강제, codex-acp 기본 모델 오류 text, ACP 빈 응답, 설치본이 낡으면 자식에 부트가 실림 #agent #codex #claude #acp #security
+- [pace agent 호출 함정 (실측)](pages/synthesis/pace-agent-호출-함정-실측.md) — codex exec·codex-acp 읽기 전용 미강제, codex-acp 기본 모델 오류 text, ACP 빈 응답, 설치본이 낡으면 자식에 부트가 실림, Windows codex 쓰기 unelevated 거부가 성공처럼 끝남 #agent #codex #claude #acp #security
 - [pace-intent 의도 파악 기획 구조와 함정](pages/synthesis/pace-intent-의도-파악-기획-구조와-함정.md) — 프로세스·렌즈/템플릿·pace intent 증명 3레이어, B는 지금 착수 신호일 때만, 렌더 보안(JSON 블록·텍스트 노드·CSP·블록 schema), 근거 경로 realpath, 에이전트 기록의 한계는 두 사람 방식으로 #pace-intent #intent #planning #pitfalls
 - [pace-scout 기회 탐색 구조와 함정](pages/synthesis/pace-scout-기회-탐색-구조와-함정.md) — 명령(기계)·스킬(생각)·증명(외부 증거) 3레이어, 유튜브 자막은 봇 차단이라 붙여넣기, 수치 대조의 시간·날짜·번역 함정, 루프 수정은 실패 단언으로 범위를 고정 #pace-scout #scout #pitfalls
 - [도구별 세션 시작 훅 동작 (실측)](pages/synthesis/platform-hook-behavior.md) — 호스트별 부트 훅 실측과 최신 공식 문서: Codex 약 2,500토큰, Cursor 비차단, Antigravity 시작 훅 지원 #hooks #platform #claude #codex #cursor #antigravity #gemini

@@ -6,7 +6,7 @@ tags: []
 sources: [code:src/project/adopt-opal.ts, test:test/adopt-opal.test.ts, test:test/adopt-opal-e2e.test.ts, test:test/adopt-opal-recover.test.ts, doc:README.md, code:src/project/dashboard-assets.ts]
 related: [작업-하네스-흐름]
 created: 2026-11-16
-updated: 2026-12-04
+updated: 2026-12-11
 status: active
 ---
 
@@ -64,3 +64,8 @@ README의 릴리즈 버전 표기와 설치 안내 변경을 대조했다. OPAL 
 ## 0.1.7 근거 대조 (2026-11-30)
 
 src/project/adopt-opal.ts와 두 e2e·회수 시험의 변경은 P020 T06이다. 가져오기가 이슈·아이디어 원문을 `backlogs/memory/`로 함께 옮기게 되어 결정 절에 한 항목을 더했다(비밀·이름 충돌·미추적 원문은 적용 전 멈춤, 지문 포함, 실패 시 복원). `.opal` → `.pace` git mv, AGENT 표지 변환, 훅 원문 일치 교체, 대시보드 진입점 판별, `.pace/memory` 회수 규칙은 그대로다. README.md diff는 버전 표기 0.1.7, 작업 하네스·저장소 팀 소개 간소화, 사용 예의 merge를 허브의 미리보기로 바꾼 것, 제거된 `team lock`·`team handoff` 안내를 `pace project log` 안내로 바꾼 것이며 OPAL 가져오기 안내에는 변화가 없다. 현재 본문과 diff를 대조했으며 과거 실측을 다시 수행한 것으로 해석하지 않는다.
+
+
+## 0.2.0 릴리즈 근거 대조 (2026-12-11)
+
+0.2.0 릴리즈에서 `README.md` 버전 표기와 변경 기반 빠른 검사 절 제거가 반영됐으나 `pace adopt opal` 전환 절차·복구·표지 계약에는 변화가 없다.

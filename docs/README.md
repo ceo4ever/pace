@@ -6,13 +6,14 @@
 |---|---|
 | 목적 | Claude Code·Codex·Gemini CLI·Cursor·Antigravity 어디서 세션을 열어도 올라오는 **개인 비서 에이전트**. 정체성·메모리·브레인만 두고, 실행은 각 LLM 도구의 기능을 그대로 쓴다 |
 | 유형 | 개발 |
-| 단계 | 진행 중 — PACE (`0.1.8`) |
+| 단계 | 진행 중 — PACE (`0.2.0`) |
 | 사용자 | 개발자 본인, 이후 PACE 사용자 |
 
 이 문서는 지도다. 각 절은 요약과 상세 문서 링크만 담고, 상세는 아래 [문서](#문서) 표의 서브 문서에 있다.
 
 ## 변경 기록
 
+- 0.2.0 (2026-12-11) — 테스트 하네스 리셋(커스텀 선택 실행기 `pace test`·`.pace/test-map.json` 제거, 표준 도구 직접 실행 + `finish` 문지기 1회 확인 구조 및 `pace-test-harness-reset` 스킬 내재화), `pace-project-dev` 참조 문서 20→7개 통폐합(자체 E2E YAML DSL 제거, 반복 실패 탈출구 4가지·마감 뒤 학습 체크 보강), 마감 검사 중 `log.jsonl` 끝 `type: check` 줄 허용(P029), 본 실험 뒤 미사용 장치 제거(P024), 대시보드 간트 작업·호버·`projects/dashboard/` 게시·화면 자산 저장소 복사(P022·P023·P027), 비밀 검사 diff·코드 표현식 오탐 축소 및 Windows Codex 쓰기 샌드박스 거부 판정 수정(P025·P026·P028).
 - 0.1.8 (2026-11-30) — Windows에서 실행 권한 비교 때문에 건드리지 않은 파일이 허가 범위 밖으로 잡혀 check·done·finish가 실패하던 문제 수정, Python 파일에서 따옴표 없는 코드 표현식의 비밀 검사 오탐을 수정했다.
 - 0.1.7 (2026-11-30) — 프로젝트 대시보드와 규칙 기반 자비스 제안(`pace backlog refresh --project-dashboard`로 프로젝트별 진행·막힘·검증 상태를 한 화면에 보고, 제안마다 근거를 연결), 최소 하네스로 정비(한 장 시작 지시와 목표 중심 역할 정의, worktree 안 check·done은 지적을 알리기만 하고 전체 검사는 main을 반영한 마감에서, 역할별 메모리를 네 호출 경로에 전달), 검토·검사 호출에 팀 역할 정의와 등급 effort 적용·사전 검토는 위험 크기로 판정, 호출 기록에 Codex 자체 호출과 병합 실행자 추가(`pace project merge --yes`에 `--by coordinator|user` 필수), 메모리 이슈·아이디어 원문을 `backlogs/memory/`로 옮기고 진행 상황 파일 분리(다른 저장소는 재설치 뒤 `pace memory index --project`로 이전), 쓰이지 않는 명령 7개 제거(`team handoff`·`team lock`·`team unlock`·`team status`·`agent review-hand`·`agent review-record`·`project compare-team`), 화면 기획자 역할과 Canvas 디자인 키트 결정 절차.
 - 0.1.6 (2026-11-29) — 공식 릴리즈의 Git 독립 설치(최신 정식 릴리즈 아카이브를 임시로 받아 설치, 예전 설치 캐시 미사용), xhigh 팀 원본과 등급 설정을 `.pace/team/agents/`·`worker-tiers.json` 하나로 통합, 구현 후 검증의 tester·reviewer 역할 분리(tester가 TASK 기준 충족 판정, reviewer는 구현 diff 세 묶음 12항목, TASK `구현 후 reviewer` 줄과 사전 판정), 프롬프트 감사 반영(pace-intent 단계 번호, 부트의 정의서 안내, 팀 정의의 허브 PM 표기).
