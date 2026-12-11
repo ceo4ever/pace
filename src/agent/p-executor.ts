@@ -49,6 +49,7 @@ function claudeResult(stdout: string): Record<string, unknown> {
 /**
  * 읽기 전용 차단을 실측 증거로 확인한 -p 조합 (P035 T02 S-24, 2026-11-12, claude 2.1.322·codex-cli 0.167.1).
  * claude: 원본 init의 tools가 Glob·Grep·Read뿐(쓰기·셸 도구 미노출). codex: 쓰기 시도가 `blocked by policy`, sandbox read-only.
+ * codex 이어가기(`exec … resume`)의 읽기 전용은 codex-cli 0.171.0 macOS 실측(2026-12-12) — codexP.build 주석.
  * 증거가 없는 조합은 true로 두지 않는다 — 버전이 바뀌면 재시험.
  */
 const READ_ONLY_PROVEN: Partial<Record<AgentName, boolean>> = { claude: true, codex: true };
@@ -138,20 +139,36 @@ export function codexSandboxRefusal(stdout: string, stderr: string, run?: RunWin
   return null;
 }
 
+/** codex 세션 ID(UUID) — argv에 싣기 전에 모양을 확인해 옵션으로 읽힐 값을 막는다 */
+const CODEX_SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 export const codexP: PAdapter = {
   agent: "codex",
   command: "codex",
-  // codex exec는 시스템 프롬프트 플래그가 없고 resume가 별도 서브커맨드 — 이번 범위에서는 미지원(오류)
-  capabilities: { models: true, effort: true, systemPrompt: false, resume: false, writeAccess: true },
+  // codex exec는 시스템 프롬프트 플래그가 없다(미지원 — 오류)
+  capabilities: { models: true, effort: true, systemPrompt: false, resume: true, writeAccess: true },
+  /**
+   * 이어가기는 `codex exec <옵션> resume <세션 ID> -`. resume 서브커맨드에는 --sandbox·-C가 없어 옵션을 exec 자리에 둔다.
+   * 실측(codex-cli 0.171.0 macOS, 2026-12-12): 이 형식으로 이어 받은 턴의 머리글이 sandbox read-only이고 `touch`가 막혔다
+   * (읽기 전용으로 만든 세션·쓰기로 만든 세션 모두). 샌드박스는 세션에서 물려받지 않는다 — 지정이 없으면 read-only,
+   * workspace-write를 주면 쓰기가 된다. 세션 ID는 이어 가도 같다. --ephemeral로 만든 세션은 기록이 없어 이어지지 않으므로
+   * 쓰지 않는다(대화 기록이 CODEX_HOME의 sessions에 남는다). Windows의 이어가기 읽기 전용은 실측 전이라 거부한다.
+   */
   build(request) {
-    const args = ["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-c", 'approval_policy="never"', "-C", request.cwd, "--sandbox", request.access === "write" ? "workspace-write" : "read-only", ...codexWindowsSandbox(request.access)];
+    if (request.resume && !CODEX_SESSION_ID.test(request.resume)) throw new AgentError("invalid_request", "codex 이어가기 ID는 세션 UUID여야 한다", { started: false });
+    const args = ["exec", "--skip-git-repo-check", "--ignore-user-config", "-c", 'approval_policy="never"', "-C", request.cwd, "--sandbox", request.access === "write" ? "workspace-write" : "read-only", ...codexWindowsSandbox(request.access)];
     if (request.model) args.push("-m", request.model);
     if (request.effort) args.push("-c", `model_reasoning_effort=${JSON.stringify(request.effort)}`);
+    if (request.resume) args.push("resume", request.resume);
     args.push("-");
-    return { args, enforcement: request.access === "read-only" ? `codex exec --sandbox read-only${codexWindowsSandbox(request.access).length ? " (Windows unelevated sandbox)" : ""} + --ignore-user-config + approval never (사용자 auto_review가 쓰기를 승인하는 것 차단), 실행 뒤 머리글의 sandbox 값으로 재확인` : "write 요청" };
+    if (request.access !== "read-only") return { args, enforcement: "write 요청" };
+    if (request.resume && process.platform === "win32") return { args, enforcement: null };
+    return { args, enforcement: `codex exec --sandbox read-only${codexWindowsSandbox(request.access).length ? " (Windows unelevated sandbox)" : ""} + --ignore-user-config + approval never (사용자 auto_review가 쓰기를 승인하는 것 차단), 실행 뒤 머리글의 sandbox 값으로 재확인` };
   },
-  parse(stdout, stderr, _request, run) {
+  parse(stdout, stderr, request, run) {
     const h = header(stderr);
+    // 이어 받은 턴은 머리글의 sandbox 값이 유일한 재확인 근거다 — 값이 없으면 읽기 전용을 보장하지 못한다
+    if (request.resume && request.access === "read-only" && h.sandbox === undefined) throw new AgentError("read_only_unenforceable", "이어 받은 codex 세션이 sandbox 값을 보고하지 않아 읽기 전용을 확인할 수 없다");
     // 턴 완료 판정: 종료 코드 0 위에 최종 메시지와 "tokens used" 줄이 모두 있어야 한다 — 잘린 출력은 성공이 아니다
     // 완료 표지는 stderr의 맨 끝(프롬프트 영역이 아니라 대화 끝)에서 최종 메시지와 함께 나와야 한다
     const final = stdout.trim();

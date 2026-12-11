@@ -111,3 +111,4 @@
 - [백로그 brief 명령 worktree 실행 제한](../../backlogs/memory/백로그-brief-명령-worktree-실행-제한.md) — pace backlog brief는 main 체크아웃에서만 돌아 프로젝트 worktree에서 BR을 추가하려면 임시 main 사본 우회가 필요하다 — worktree 실행 허용 또는 안내를 검토한다
 - [병합 대기 중 memory 쓰기가 merge 차단](../../backlogs/memory/병합-대기-중-memory-쓰기가-merge-차단.md) — 병합 대기 중 pace memory가 main에 파일을 써서 merge가 커밋 안 한 변경으로 막힌다 — merge 전 메모리 변경 처리 절차·게이트를 검토한다
 - [의도적 대기 작업자 경보 억제](../../backlogs/memory/의도적-대기-작업자-경보-억제.md) — owner 응답을 일부러 기다리는 작업자를 '보고 없이 멈춤'으로 escalation하지 않게 workerSpec에 대기 신호를 둔다
+- [체인에서 세션 이어 가기](../../backlogs/memory/체인에서-세션-이어-가기.md) — pace agent run --chain에 이어가기를 더한다 — 세션 ID가 에이전트별이라 단계마다 ID를 받고, 폴백으로 에이전트가 바뀌면 새 세션+요약 인계로 간다

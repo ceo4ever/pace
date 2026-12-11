@@ -62,8 +62,34 @@ test("codex exec: 텍스트 모드 머리글에서 모델·제공자·sandbox를
   assert.equal(argv[argv.indexOf("--sandbox") + 1], "read-only");
   assert.ok(!argv.includes("--json"));
   assert.equal(argv.at(-1), "-");
-  await assert.rejects(runAgent(exec, req({ agent: "codex", resume: "x" })), (e: AgentError) => e.code === "unsupported_option");
+  assert.ok(!argv.includes("--ephemeral"), "기록이 남아야 이어 갈 수 있다");
   await assert.rejects(runAgent(exec, req({ agent: "codex", systemPrompt: "x" })), (e: AgentError) => e.code === "unsupported_option");
+});
+
+test("codex exec 이어가기: exec 옵션 뒤 resume <ID>, 등록된 세션만, 읽기 전용 재확인", { skip: process.platform === "win32" }, async () => {
+  const dir = tempDir();
+  const cwd = realpathSync(tempDir());
+  const sessionDir = join(dir, "s");
+  const id = "01a26768-77bf-7900-af80-74457f2f42c9";
+  const ok = (sandbox = "read-only") => CODEX_OK(sandbox).replace("session id: t1", `session id: ${id}`);
+  const exec = createPExecutor(codexP, { command: fakeCli(dir, "codex", ok()), sessionDir });
+  await assert.rejects(runAgent(exec, req({ agent: "codex", cwd, resume: id })), (e: AgentError) => e.code === "session_mismatch", "미등록 ID 거부");
+  assert.equal((await runAgent(exec, req({ agent: "codex", cwd }))).session_id, id);
+  const r = await runAgent(exec, req({ agent: "codex", cwd, resume: id, model: "gpt-6" }));
+  assert.equal(r.session_id, id, "다음 호출에 쓸 세션 ID");
+  const { argv, stdin } = dumpOf(dir);
+  assert.deepEqual(argv.slice(-3), ["resume", id, "-"]);
+  assert.ok(argv.indexOf("--sandbox") < argv.indexOf("resume") && argv[argv.indexOf("--sandbox") + 1] === "read-only", "샌드박스는 exec 자리에");
+  assert.ok(argv.indexOf("-C") < argv.indexOf("resume") && argv.indexOf("-m") < argv.indexOf("resume"));
+  assert.equal(stdin, "비밀 프롬프트 본문");
+  await assert.rejects(runAgent(exec, req({ agent: "codex", cwd, resume: id, access: "write" })), (e: AgentError) => e.code === "session_mismatch", "접근 권한 전환 거부");
+  await assert.rejects(runAgent(exec, req({ agent: "codex", cwd, resume: "--last" })), (e: AgentError) => e.code === "session_mismatch" || e.code === "invalid_request");
+  assert.throws(() => codexP.build({ ...req({ agent: "codex", cwd, resume: "--last" }), access: "read-only" } as never), (e: AgentError) => e.code === "invalid_request");
+  // 이어 받은 턴이 read-only가 아니거나 sandbox 값을 내지 않으면 읽기 전용을 보장하지 못한다
+  const wide = createPExecutor(codexP, { command: fakeCli(dir, "c-wide", ok("workspace-write [workdir]")), sessionDir });
+  await assert.rejects(runAgent(wide, req({ agent: "codex", cwd, resume: id })), (e: AgentError) => e.code === "read_only_unenforceable");
+  const silent = createPExecutor(codexP, { command: fakeCli(dir, "c-silent", ok().replace("sandbox: read-only\\n", "")), sessionDir });
+  await assert.rejects(runAgent(silent, req({ agent: "codex", cwd, resume: id })), (e: AgentError) => e.code === "read_only_unenforceable");
 });
 
 test("codex: 머리글 sandbox가 read-only가 아니거나 완료 표지가 없으면 실패", async () => {
