@@ -47,6 +47,16 @@ export function classifyFailure(error: AgentError, extraLimitPatterns: RegExp[] 
   }
 }
 
+/**
+ * 단일 호출(`pace agent run --agent …`)의 실패도 체인과 같은 기준으로 한도·인증을 가려 호출자가 종료 코드로 폴백을 정하게 한다.
+ * 한도·인증이 아니면 받은 오류를 그대로 돌려준다.
+ */
+export function classifiedError(error: AgentError): AgentError {
+  const kind = classifyFailure(error);
+  if (error.code !== "agent_failed" || (kind !== "rate_limited" && kind !== "auth_failed")) return error;
+  return new AgentError(kind, error.message, { cleanupUnconfirmed: error.cleanupUnconfirmed, started: error.started });
+}
+
 /** 원문에서 한도 해제 시각(epoch ms)을 읽는다 — epoch 초·밀리초, ISO, Retry-After 초. 못 읽거나 과거면 null */
 export function parseResetAt(text: string, now: number): number | null {
   const candidates: number[] = [];

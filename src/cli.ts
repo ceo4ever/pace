@@ -20,6 +20,7 @@ import { checkHandoffFile } from "./intent/handoff.ts";
 import { renderDocs, verifyDocs, writeExamples, type Check } from "./intent/plan.ts";
 import { createPreview, verifyPreview } from "./intent/preview.ts";
 import { AgentError, errorPayload, runAgent, validateRequest } from "./agent/contract.ts";
+import { classifiedError, excerpt } from "./agent/limits.ts";
 import { automaticCallTarget, callCancellation, memberRequest, namedCallTarget, observedAgentCall, resolveCallAgent, tryRecordCall } from "./agent/call-context.ts";
 import { agentCallHookCommand, rememberNativeCallScope } from "./agent/call-hook.ts";
 import { allExecutors, findExecutor } from "./agent/registry.ts";
@@ -1056,11 +1057,17 @@ async function agentCommand(args: string[]): Promise<number> {
       const result = await runAgent(executor, request, cancellation && { signal: cancellation.signal }, target && ((attempt) => {
         tryRecordCall(target, observedAgentCall(target, attempt, request.mode, values["call-agent"], null, member?.hash));
       }));
+      // 에이전트가 오류 결과로 한도·인증을 알린 경우도 체인처럼 오류 코드로 돌려준다
+      if (result.is_error) {
+        const failure = classifiedError(new AgentError("agent_failed", `에이전트가 오류 결과를 반환했다: ${excerpt(result.text)}`));
+        if (failure.code !== "agent_failed") throw failure;
+      }
       process.stdout.write(JSON.stringify(result, null, 2) + "\n");
     } finally { cancellation?.release(); }
     return 0;
-  } catch (error) {
-    if (!(error instanceof AgentError)) throw error;
+  } catch (raw) {
+    if (!(raw instanceof AgentError)) throw raw;
+    const error = classifiedError(raw);
     process.stdout.write(JSON.stringify(errorPayload(error), null, 2) + "\n");
     process.stderr.write(`${error.code}: ${error.message}\n`);
     return error.exitCode;

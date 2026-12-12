@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AgentError, checkResume, errorCodes, runAgent, validateRequest, normalizeResult, type AgentName, type AgentRequest, type Capabilities, type Executor, type Mode } from "../src/agent/contract.ts";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { runPace, tempDir } from "./helpers.ts";
 
 const full: Capabilities = { models: true, effort: true, systemPrompt: true, resume: true, writeAccess: true };
@@ -76,4 +78,26 @@ test("pace agent run: 미지원 옵션은 JSON 오류와 종료 코드 3(프로�
   assert.equal(JSON.parse(r.stdout).error.code, "unsupported_option");
   const empty = runPace(["agent", "run", "--agent", "claude", "--mode", "p"], { home, input: "" });
   assert.equal(empty.status, errorCodes.invalid_request);
+});
+
+test("pace agent run 단일 호출: 한도·인증 실패는 rate_limited·auth_failed 종료 코드, 그 밖은 agent_failed", { skip: process.platform === "win32" }, () => {
+  const home = tempDir();
+  const bin = join(home, "bin");
+  mkdirSync(bin);
+  const run = (body: string) => {
+    writeFileSync(join(bin, "claude"), `#!/usr/bin/env node\n${body}\n`);
+    chmodSync(join(bin, "claude"), 0o755);
+    return runPace(["agent", "run", "--agent", "claude", "--mode", "p"], { home, input: "hi", env: { PATH: `${bin}:${process.env.PATH}` } });
+  };
+  const limited = run(`console.error("You've hit your usage limit");process.exit(1)`);
+  assert.equal(limited.status, errorCodes.rate_limited);
+  assert.equal(JSON.parse(limited.stdout).error.code, "rate_limited");
+  assert.equal(run(`console.error("Please run /login");process.exit(1)`).status, errorCodes.auth_failed);
+  assert.equal(run(`console.error("boom");process.exit(1)`).status, errorCodes.agent_failed);
+  // 종료 0인 오류 결과도 한도면 오류 코드로, 그 밖의 오류 결과는 그대로 결과로 낸다
+  const result = (text: string) => run(`console.log(JSON.stringify({type:"result",result:${JSON.stringify(text)},is_error:true,session_id:"s",modelUsage:{"claude-x":{}}}))`);
+  assert.equal(result("rate limit exceeded").status, errorCodes.rate_limited);
+  const plain = result("그냥 오류");
+  assert.equal(plain.status, 0);
+  assert.equal(JSON.parse(plain.stdout).is_error, true);
 });

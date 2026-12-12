@@ -22,6 +22,8 @@ export interface PAdapter {
   agent: AgentName;
   command: string;
   capabilities: Capabilities;
+  /** 이어갈 세션의 기록을 에이전트가 찾지 못했을 때 stderr에 나오는 문구(실측) — 맞으면 session_mismatch로 알린다 */
+  lostSession?: RegExp;
   build(request: AgentRequest): Invocation;
   /** stdout·stderr에서 사실을 모은다. 읽기 전용 확인이 필요하면 sandbox 값을 함께 낸다. run은 프로세스 실행 시각(ms) */
   parse(stdout: string, stderr: string, request: AgentRequest, run?: RunWindow): RawFacts & { sandbox?: string };
@@ -58,6 +60,8 @@ export const claudeP: PAdapter = {
   agent: "claude",
   command: "claude",
   capabilities: { models: true, effort: true, systemPrompt: true, resume: true, writeAccess: true },
+  // 실측(claude 2.x macOS, 2026-12-12): 없는 세션 ID로 --resume하면 종료 1과 이 줄
+  lostSession: /^No conversation found with session ID\b/m,
   build(request) {
     const args = ["-p", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--disable-slash-commands"];
     if (request.access === "read-only") args.push("--tools", CLAUDE_READ_TOOLS);
@@ -147,6 +151,8 @@ export const codexP: PAdapter = {
   command: "codex",
   // codex exec는 시스템 프롬프트 플래그가 없다(미지원 — 오류)
   capabilities: { models: true, effort: true, systemPrompt: false, resume: true, writeAccess: true },
+  // 실측(codex-cli 0.171.0 macOS, 2026-12-12): 기록 없는 세션(ephemeral·다른 CODEX_HOME·삭제)은 종료 1과 이 문구
+  lostSession: /thread\/resume failed: no rollout found for thread id\b/,
   /**
    * 이어가기는 `codex exec <옵션> resume <세션 ID> -`. resume 서브커맨드에는 --sandbox·-C가 없어 옵션을 exec 자리에 둔다.
    * 실측(codex-cli 0.171.0 macOS, 2026-12-12): 이 형식으로 이어 받은 턴의 머리글이 sandbox read-only이고 `touch`가 막혔다
@@ -267,6 +273,9 @@ export function createPExecutor(adapter: PAdapter, options: { command?: string; 
         });
         if (outcome.cancelled) throw new AgentError("cancelled", `취소 신호로 프로세스 그룹을 종료했다${outcome.reaped ? "" : " (종료 확인 실패)"}`, { cleanupUnconfirmed: !outcome.reaped });
         if (outcome.timedOut) throw new AgentError("timeout", `${outcome.idle ? "무출력 기한을 넘겨" : `${request.timeoutMs}ms 안에 끝나지 않아`} 프로세스 그룹을 종료했다${outcome.reaped ? "" : " (종료 확인 실패)"}`, { cleanupUnconfirmed: !outcome.reaped });
+        if (outcome.code !== 0 && request.resume && outcome.reaped && adapter.lostSession?.test(outcome.stderr)) {
+          throw new AgentError("session_mismatch", `${adapter.agent}가 이어갈 세션 기록을 찾지 못했다(계정 전환·기록 삭제) — 새 세션에 맥락을 다시 넣는다`, { started: false });
+        }
         if (outcome.code !== 0) throw new AgentError("agent_failed", `${adapter.command} 종료 코드 ${outcome.code ?? outcome.signal}: ${outcome.stderr.trim().slice(0, 300)}${outcome.stdout.trim() ? ` | stdout: ${outcome.stdout.trim().slice(0, 300)}` : ""}`, { cleanupUnconfirmed: !outcome.reaped });
         if (!outcome.reaped) throw new AgentError("agent_failed", "정상 종료 뒤 남은 자손 프로세스를 회수하지 못했다", { cleanupUnconfirmed: true });
         const facts = adapter.parse(outcome.stdout, outcome.stderr, request, { startedAt, endedAt: Date.now() });

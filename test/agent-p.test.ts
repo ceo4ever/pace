@@ -92,6 +92,24 @@ test("codex exec 이어가기: exec 옵션 뒤 resume <ID>, 등록된 세션만,
   await assert.rejects(runAgent(silent, req({ agent: "codex", cwd, resume: id })), (e: AgentError) => e.code === "read_only_unenforceable");
 });
 
+test("이어갈 세션 기록을 에이전트가 찾지 못하면 session_mismatch(맥락 재주입 신호), 다른 실패는 agent_failed", { skip: process.platform === "win32" }, async () => {
+  const dir = tempDir();
+  const cwd = realpathSync(tempDir());
+  const id = "01a26768-77bf-7900-af80-74457f2f42c9";
+  const cases: [PAdapter, string, string][] = [
+    [codexP, CODEX_OK().replace("session id: t1", `session id: ${id}`), `Error: thread/resume: thread/resume failed: no rollout found for thread id ${id} (code -32600)`],
+    [claudeP, `console.log(JSON.stringify({type:"result",result:"r",session_id:"${id}",modelUsage:{"claude-x":{}}}));`, `No conversation found with session ID: ${id}`],
+  ];
+  for (const [adapter, ok, lost] of cases) {
+    const sessionDir = join(dir, `s-${adapter.agent}`);
+    const fail = (name: string, line: string) => createPExecutor(adapter, { command: fakeCli(dir, `${adapter.agent}-${name}`, `console.error(${JSON.stringify(line)});process.exit(1)`), sessionDir });
+    await runAgent(createPExecutor(adapter, { command: fakeCli(dir, `${adapter.agent}-ok`, ok), sessionDir }), req({ agent: adapter.agent, cwd }));
+    await assert.rejects(runAgent(fail("lost", lost), req({ agent: adapter.agent, cwd, resume: id })), (e: AgentError) => e.code === "session_mismatch" && e.started === false);
+    await assert.rejects(runAgent(fail("boom", "boom"), req({ agent: adapter.agent, cwd, resume: id })), (e: AgentError) => e.code === "agent_failed");
+    await assert.rejects(runAgent(fail("fresh", lost), req({ agent: adapter.agent, cwd })), (e: AgentError) => e.code === "agent_failed", "이어가기가 아닌 호출은 문구만으로 바꾸지 않는다");
+  }
+});
+
 test("codex: 머리글 sandbox가 read-only가 아니거나 완료 표지가 없으면 실패", async () => {
   const dir = tempDir();
   const wrong = createPExecutor(codexP, { command: fakeCli(dir, "c1", CODEX_OK("danger-full-access")), sessionDir: join(dir, "s") });
