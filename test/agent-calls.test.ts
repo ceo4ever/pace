@@ -1,4 +1,5 @@
 import test from "node:test";
+import { saveRecord } from "../src/agent/acp-readonly-check.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -297,6 +298,8 @@ test("T03 S-3: p·ACP·chain 정상 진입, 건너뜀·쓰기 스냅샷과 구�
   f.cli("codex", codexOK());
   const acp = new URL("./fake-acp-agent.mjs", import.meta.url).href;
   f.cli("claude-agent-acp", `process.argv = [process.argv[0], process.argv[1], 'ok', '', '', '0.81.1']; import(${JSON.stringify(acp)});`);
+  // 이 어댑터 버전은 읽기 전용 자동 확인을 이미 통과한 것으로 둔다(확인 자체는 agent-acp-readonly-check 시험)
+  saveRecord(join(f.home, "agent-adapters"), { agent: "claude", version: "0.81.1", modes: ["default"], command: join(f.bin, "claude-agent-acp"), args: [] }, { fresh: "blocked", resume: "blocked", at: new Date().toISOString(), detail: "시험" });
   const p = f.run(["agent", "run", "--agent", "claude", "--mode", "p", "--call-scope", "P001", "--call-task", "T01", "--call-agent", "pace-reviewer",
     "--model", "claude-request", "--effort", "high"], "synthetic user input");
   assert.equal(p.status, 0, p.stderr);
@@ -325,11 +328,14 @@ test("T03 S-3: p·ACP·chain 정상 진입, 건너뜀·쓰기 스냅샷과 구�
   f.cli("codex", `const rows = require("fs").readFileSync(${JSON.stringify(f.file)}, "utf8").trimEnd().split("\\n").map(JSON.parse);
 if (rows.at(-1).replacement_reason !== "rate_limited") process.exit(9);
 ${codexOK()}`);
+  // codex ACP 어댑터는 읽기 전용을 막지 못한다고 판정된 버전으로 둔다 — 프롬프트 없이 거부되고 다음 단계로 넘어간다
+  f.cli("codex-acp", `process.argv = [process.argv[0], process.argv[1], 'ok', '', '', '2.0.0']; import(${JSON.stringify(acp)});`);
+  saveRecord(join(f.home, "agent-adapters"), { agent: "codex", version: "2.0.0", modes: ["read-only"], command: join(f.bin, "codex-acp"), args: [] }, { fresh: "leaked", resume: null, at: new Date().toISOString(), detail: "시험" });
   const chain = join(f.home, "chain.json");
   writeFileSync(chain, JSON.stringify({ chains: { sample: { steps: [{ agent: "codex", mode: "acp" }, { agent: "claude", mode: "p" }, { agent: "codex", mode: "p", effort: "high" }] } } }));
   const c = f.run(["agent", "run", "--chain", "sample", "--chain-file", chain], "fixture");
   assert.equal(c.status, 0, c.stderr || c.stdout);
-  assert.deepEqual(JSON.parse(c.stdout).attempts.map((step: { outcome: string }) => step.outcome), ["skipped", "fallback", "success"]);
+  assert.deepEqual(JSON.parse(c.stdout).attempts.map((step: { outcome: string }) => step.outcome), ["fallback", "fallback", "success"]);
   assert.deepEqual(f.rows().slice(2).map(({ engine, status, route, replacement_reason }) => [engine, status, route, replacement_reason]),
     [["claude", "failed", "chain", "rate_limited"], ["codex", "completed", "chain", null]]);
   assert.deepEqual(f.rows()[3]?.effort, { requested: { value: "high", source: "requested" }, actual: { value: "medium", source: "host" } });
@@ -463,6 +469,8 @@ test("T03 S-3: 실행이 끝났으면 선택 raw 보관 오류에도 관측 행�
   f.cli("claude", claudeOK());
   const acp = new URL("./fake-acp-agent.mjs", import.meta.url).href;
   f.cli("claude-agent-acp", `process.argv = [process.argv[0], process.argv[1], 'ok', '', '', '0.81.1']; import(${JSON.stringify(acp)});`);
+  // 이 어댑터 버전은 읽기 전용 자동 확인을 이미 통과한 것으로 둔다(확인 자체는 agent-acp-readonly-check 시험)
+  saveRecord(join(f.home, "agent-adapters"), { agent: "claude", version: "0.81.1", modes: ["default"], command: join(f.bin, "claude-agent-acp"), args: [] }, { fresh: "blocked", resume: "blocked", at: new Date().toISOString(), detail: "시험" });
   for (const mode of ["p", "acp"]) {
     const r = f.run(["agent", "run", "--agent", "claude", "--mode", mode, "--call-scope", "P001", "--raw-dir", f.artifact], "fixture");
     assert.notEqual(r.status, 0);

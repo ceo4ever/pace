@@ -9,7 +9,7 @@ import { memoryCooldownStore, runChain, parseChainConfig, resolveChain } from ".
 import { tempDir } from "./helpers.ts";
 
 const FAKE = join(import.meta.dirname, "fake-acp-agent.mjs");
-const trusted = { ...claudeAcp, readOnlyVersions: ["9.9.9"] };
+const trusted = { ...claudeAcp, readOnlyVerdict: (v: string) => (v === "9.9.9" ? "blocked" as const : "inconclusive" as const) };
 const acp = () => createAcpExecutor(trusted, { command: process.execPath, args: [FAKE, "hang", "", "", ""], graceMs: 300 });
 const base = (extra = {}) => ({ agent: "claude", mode: "acp", prompt: "x", cwd: tempDir(), timeoutMs: 20_000, ...extra });
 

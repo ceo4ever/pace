@@ -109,7 +109,7 @@ test("--agents·--login·--install-adapters는 setup에 전달된다", async () 
   assert.equal(await s.run(["install", "--yes", "--agents", "claude", "--login", "--install-adapters"]), 0);
   assert.ok(s.sys.calls.some((c) => c.command === "claude" && c.args[1] === "login"));
   assert.ok(s.sys.calls.some((c) => c.command === "fake-npm"));
-  assert.deepEqual(JSON.parse(readFileSync(s.chainFile, "utf8")).chains.default.steps, [{ agent: "claude", mode: "acp" }]);
+  assert.deepEqual(JSON.parse(readFileSync(s.chainFile, "utf8")).chains.default.steps, [{ agent: "claude", mode: "acp" }, { agent: "claude", mode: "p" }]);
 });
 
 test("S-21 setup 직후 daemon runner가 default 체인을 해석·실행한다(체인 설정 파일이 없다 오류 없음)", async () => {
@@ -117,7 +117,7 @@ test("S-21 setup 직후 daemon runner가 default 체인을 해석·실행한다(
   s.sys.adapter = true;
   assert.equal(await s.run(["install", "--yes"]), 0);
   resolveChain(loadChainConfig(s.chainFile), "default");
-  const trusted = { ...claudeAcp, readOnlyVersions: ["9.9.9"], resumeMethod: "session/resume" as const };
+  const trusted = { ...claudeAcp, readOnlyVerdict: (v: string) => (v === "9.9.9" ? "blocked" as const : "inconclusive" as const), resumeMethod: "session/resume" as const };
   const exec = createAcpExecutor(trusted, { command: process.execPath, args: [join(import.meta.dirname, "fake-acp-agent.mjs"), "ok", "", "", ""], graceMs: 300 });
   const runner = createChainRunner({ home: s.home, chainFile: s.chainFile, find: (a, m) => (a === "claude" && m === "acp" ? exec : undefined), cooldowns: memoryCooldownStore(), identity: () => "[정체성]", timeoutMs: 10_000 });
   const cwd = tempDir();

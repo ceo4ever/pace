@@ -9,7 +9,7 @@ import { reaperStats } from "../src/agent/process.ts";
 import { tempDir } from "./helpers.ts";
 
 const FAKE = join(import.meta.dirname, "fake-acp-agent.mjs");
-const trusted = { ...claudeAcp, readOnlyVersions: ["9.9.9"] };
+const trusted = { ...claudeAcp, readOnlyVerdict: (v: string) => (v === "9.9.9" ? "blocked" as const : "inconclusive" as const) };
 const exec = (behavior: string, files: { log?: string; pid?: string; version?: string } = {}, graceMs = 300, idleMs?: number) =>
   createAcpExecutor(trusted, { command: process.execPath, args: [FAKE, behavior, files.log ?? "", files.pid ?? "", files.version ?? ""], graceMs, idleMs });
 const req = (extra = {}) => ({ agent: "claude", mode: "acp", prompt: "검토해 줘", cwd: tempDir(), timeoutMs: 5000, ...extra });
@@ -31,7 +31,7 @@ test("ACP 정상 흐름: 청크를 모으고 읽기 전용 모드를 확인한 �
   assert.match(logged, /session\/new .*"settingSources":\[\].*"allowDangerouslySkipPermissions":false/, "설정 격리·우회 금지 전달");
 });
 
-test("검증하지 않은 어댑터 버전은 읽기 전용 요청 거부, 쓰기는 진행", async () => {
+test("읽기 전용 확인을 통과하지 못한 어댑터 버전은 읽기 전용 요청 거부, 쓰기는 진행", async () => {
   await assert.rejects(runAgent(exec("ok", { version: "1.0.0" }), req()), (e: AgentError) => e.code === "read_only_unenforceable" && /1\.0\.0/.test(e.message));
   assert.equal((await runAgent(exec("ok", { version: "1.0.0" }), req({ access: "write" }))).text, "안녕하세요");
 });
@@ -103,8 +103,8 @@ test("미지원 옵션과 없는 어댑터는 오류", async () => {
 });
 
 test("시작 전 표지(started:false)는 프로세스를 띄우기 전 거부에만 붙는다 — 띄운 뒤의 거부(버전·모드)는 시작된 것으로 본다", async () => {
-  // 프로세스 실행 전: 실측하지 못한 어댑터의 읽기 전용 요청, 실행 파일 없음
-  await assert.rejects(runAgent(createAcpExecutor(codexAcp, { command: "/no/such" }), req({ agent: "codex" })), (e: AgentError) => e.code === "read_only_unenforceable" && e.started === false);
+  // 프로세스 실행 전: 실행 파일 없음
+  await assert.rejects(runAgent(createAcpExecutor(codexAcp, { command: "/no/such" }), req({ agent: "codex" })), (e: AgentError) => e.code === "executor_unavailable" && e.started === false);
   await assert.rejects(runAgent(createAcpExecutor(claudeAcp, { command: "/no/such/acp-adapter" }), req()), (e: AgentError) => e.code === "executor_unavailable" && e.started === false);
   // 프로세스를 띄운 뒤: 어댑터 버전 불일치·읽기 전용 모드 없음 — 초기화·세션 생성 중 변경 가능성이 있어 시작된 것으로 본다
   await assert.rejects(runAgent(exec("ok", { version: "1.0.0" }), req()), (e: AgentError) => e.code === "read_only_unenforceable" && e.started === true && e.cleanupUnconfirmed === false);
@@ -119,18 +119,18 @@ test("S-16 ACP effort: 광고된 값은 set_config_option으로 지정하고, �
   assert.match(readFileSync(log, "utf8"), /recv session\/set_config_option .*"configId":"effort".*"value":"high"/);
   await assert.rejects(runAgent(exec("effort"), req({ effort: "xhigh" })), (e: AgentError) => e.code === "unsupported_option" && /광고하지 않은 effort/.test(e.message));
   await assert.rejects(runAgent(exec("ok"), req({ effort: "high" })), (e: AgentError) => e.code === "unsupported_option" && /광고 없음/.test(e.message));
-  const codex = createAcpExecutor({ ...codexAcp, readOnlyVersions: ["9.9.9"] }, { command: process.execPath, args: [FAKE, "effort", "", "", ""] });
+  const codex = createAcpExecutor({ ...codexAcp, readOnlyVerdict: (v: string) => (v === "9.9.9" ? "blocked" as const : "inconclusive" as const) }, { command: process.execPath, args: [FAKE, "effort", "", "", ""] });
   await assert.rejects(runAgent(codex, req({ agent: "codex", effort: "high" })), (e: AgentError) => e.code === "unsupported_option" && /지원하지 않는다/.test(e.message));
   assert.equal(claudeAcp.effortConfig, true);
   assert.equal(codexAcp.effortConfig, undefined);
 });
 
-test("실측으로 강제를 확인하지 못한 어댑터(codex-acp)는 읽기 전용 요청을 실행 전에 거부", async () => {
+test("읽기 전용을 막지 못한다고 판정된 어댑터 버전은 프롬프트를 보내지 않고 거부", async () => {
   const dir = tempDir();
   const log = join(dir, "log");
-  const unverified = createAcpExecutor(codexAcp, { command: process.execPath, args: [FAKE, "ok", log, ""] });
-  await assert.rejects(runAgent(unverified, req({ agent: "codex" })), (e: AgentError) => e.code === "read_only_unenforceable");
-  assert.equal(existsSync(log), false, "프로세스를 띄우지 않았다");
+  const unverified = createAcpExecutor({ ...codexAcp, readOnlyVerdict: () => "leaked" as const }, { command: process.execPath, args: [FAKE, "ok", log, ""] });
+  await assert.rejects(runAgent(unverified, req({ agent: "codex" })), (e: AgentError) => e.code === "read_only_unenforceable" && /막지 못함/.test(e.message));
+  assert.doesNotMatch(readFileSync(log, "utf8"), /session\/new|session\/prompt/, "세션을 만들거나 프롬프트를 보내지 않았다");
   assert.equal((await runAgent(unverified, req({ agent: "codex", access: "write" }))).text, "안녕하세요");
 });
 

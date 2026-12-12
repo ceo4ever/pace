@@ -22,6 +22,7 @@ Windows PC가 있어야만 확인할 수 있는 일을 한곳에 모아, 그 PC�
 | Canvas 미리보기 소유 Chrome 관찰 간헐 실패 | Windows 전체 검사에서 `test/intent-preview.test.ts`의 실제 렌더 시험이 'owned Chrome not observed'로 간헐 실패하는지 재현하고 감시자 관찰 방식의 원인을 확인한다([원문](../BL261124_01_검사_동시_실행_안정화와_선택_검사_지도/evidence/flaky-tests-from-memory-2026-11-29.md#canvas-미리보기-소유-chrome-관찰-간헐-실패)) | 미확인 |
 | ACP 테스트 간헐 실패 | Windows 전체 검사에서 `test/agent-acp.test.ts`의 agent_failed 간헐 실패를 재현해 원인을 확인한다([원문](../BL261124_01_검사_동시_실행_안정화와_선택_검사_지도/evidence/flaky-tests-from-memory-2026-11-29.md#acp-테스트-간헐-실패)). 함께 본다: 위 "Windows 실제 ACP 세션 환경 검증"에서 설치 직후 첫 2회가 `ACP 오류 -32603`으로 실패한 것이 같은 원인인지 | 미확인 |
 | Codex `-p` 이어가기 읽기 전용 | Windows에서 `codex exec --sandbox read-only -c windows.sandbox="unelevated" … resume <ID> -`로 이어 받은 턴의 머리글 sandbox가 `read-only`이고 쓰기가 막히는지 실측한다. 지켜지면 `src/agent/p-executor.ts` `codexP.build`의 win32 거부를 푼다(P030) | 미확인 |
+| ACP 읽기 전용 자동 확인 | Windows에서 `pace agent run --agent claude --mode acp`(읽기 전용)의 표식 시험이 통과·거부를 바르게 내는지, 판정 기록(`PACE_HOME/agent-adapters/`)이 다른 OS 계정이 쓸 수 있는 곳에 있을 때 통과로 읽히지 않는지 실측한다. Windows는 실행 파일을 절대 경로로 고정하지 않고 기록 파일 권한(ACL)을 확인하지 않는다(P031) | 미확인 |
 
 ## 진행 현황
 
@@ -47,3 +48,4 @@ Windows PC가 있어야만 확인할 수 있는 일을 한곳에 모아, 그 PC�
 | 2026-11-30 13:59 | 확인 목록에 Windows에서만 관측된 간헐 실패 2건(`intent-preview` 소유 Chrome 관찰, `agent-acp` agent_failed)을 더했다(백로그 기획자, 허브 위임). BL261130_01 정의 2와 BR02가 macOS에서 판정할 수 없어 이쪽으로 넘긴 것이다. 원문은 BL261124_01 간헐 실패 재료에 있다. |
 | 2026-11-30 17:09 | 원격(Windows PC 세션 13:30 정리)과 로컬(13:59 간헐 실패 2건 추가)을 합쳤다(owner·허브 결정, 백로그 기획자). 대체 관계가 아니다. 13:30 정리의 "2건으로 줄였다"는 처음 14행에 대한 것이고, 13:59에 더한 2행은 BL261130_01 정의 2·BR02가 macOS에서 판정할 수 없어 넘긴 것이라 그대로 둔다. 확인 목록은 4행이다. ACP 간헐 실패 행은 ACP 세션 행의 `-32603` 관측과 같은 증상일 수 있어 서로 참조만 했다. 하나로 합칠지는 허브가 정한다. 13:30 줄의 BL261130_02는 Windows 실행 파일 이름 해석이다(로컬 장치 제거 백로그는 BL261130_04로 옮김). |
 | 2026-12-12 08:40 | 확인 목록에 Codex `-p` 이어가기 읽기 전용 실측을 더했다(허브, P030). macOS에서만 실측해 Windows는 실행 전 거부로 두었다. |
+| 2026-12-12 20:00 | 확인 목록에 ACP 읽기 전용 자동 확인 실측을 더했다(허브, P031). macOS에서만 실측했다. |

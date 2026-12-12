@@ -59,7 +59,7 @@ test("S-11 미로그인 claude: 대화형 yes면 공식 로그인을 상속 입�
   assert.deepEqual(no.chain().chains.default.steps, [{ agent: "codex", mode: "p" }]);
 });
 
-test("S-12 어댑터: claude CLI만 있고 어댑터 없음 — 동의 없으면 설치 0·p 단계, --install-adapters면 고정 버전을 설치하고 acp 단계", async () => {
+test("S-12 어댑터: claude CLI만 있고 어댑터 없음 — 동의 없으면 설치 0·p 단계, --install-adapters면 최신 버전(고정 없음)을 설치하고 acp 단계", async () => {
   const none = harness();
   none.sys.codex.installed = false;
   assert.equal((await none.run()).code, 0);
@@ -72,8 +72,8 @@ test("S-12 어댑터: claude CLI만 있고 어댑터 없음 — 동의 없으면
   const npm = yes.sys.calls.filter((c) => c.command === "fake-npm" && c.args.includes("install"));
   assert.equal(npm.length, 1);
   assert.deepEqual(npm[0]!.args, ["install", "-g", CLAUDE_ADAPTER_PACKAGE]);
-  assert.match(CLAUDE_ADAPTER_PACKAGE, /@0\.81\.1$/);
-  assert.deepEqual(yes.chain().chains.default.steps, [{ agent: "claude", mode: "acp" }]);
+  assert.doesNotMatch(CLAUDE_ADAPTER_PACKAGE, /.@\d/, "버전을 고정하지 않는다");
+  assert.deepEqual(yes.chain().chains.default.steps, [{ agent: "claude", mode: "acp" }, { agent: "claude", mode: "p" }]);
 
   const failed = harness();
   failed.sys.codex.installed = false; failed.sys.npmFails = true;
@@ -99,12 +99,12 @@ test("S-12b 로그인 명령이 성공 종료여도 재확인이 미로그인이
   assert.match(h.out.join("\n"), /claude: 로그인을 확인하지 못해 체인에서 뺀다/);
 });
 
-test("S-13 체인 파일이 없으면 default = [claude/acp, codex/p]를 만들고 parseChainConfig를 통과한다", async () => {
+test("S-13 체인 파일이 없으면 default = [claude/acp, claude/p, codex/p]를 만들고 parseChainConfig를 통과한다", async () => {
   const h = harness();
   h.sys.adapter = true;
   assert.equal((await h.run()).code, 0);
   const config = parseChainConfig(h.chain());
-  assert.deepEqual(config.chains.default!.steps.map((s) => `${s.agent}/${s.mode}`), ["claude/acp", "codex/p"]);
+  assert.deepEqual(config.chains.default!.steps.map((s) => `${s.agent}/${s.mode}`), ["claude/acp", "claude/p", "codex/p"]);
   assert.ok(!existsSync(`${h.file}.bak`));
 });
 
@@ -270,22 +270,19 @@ test("체인 파일이 질문·설치 중 바뀌었거나 새로 생기면 덮�
   }
 });
 
-test("설치된 어댑터 버전이 읽기 전용 강제를 확인한 버전이 아니면 ACP로 고르지 않고, 설치를 허락하면 고정 버전으로 바꾼다", async () => {
-  const old = harness();
-  old.sys.codex.installed = false; old.sys.adapter = true; old.sys.adapterVersion = "0.90.0";
-  assert.equal((await old.run()).code, 0);
-  assert.deepEqual(old.chain().chains.default.steps, [{ agent: "claude", mode: "p" }]);
-  assert.match(old.out.join("\n"), /0\.90\.0은 읽기 전용 강제를 확인하지 못한 버전/);
-  const fix = harness();
-  fix.sys.codex.installed = false; fix.sys.adapter = true; fix.sys.adapterVersion = "0.90.0";
-  assert.equal((await fix.run({ installAdapters: true })).code, 0);
-  assert.deepEqual(fix.chain().chains.default.steps, [{ agent: "claude", mode: "acp" }]);
-  // npm을 못 찾으면 버전을 알 수 없어 -p
+test("설치된 어댑터는 버전과 무관하게 ACP로 고른다 — 읽기 전용 동작은 실행기가 버전마다 자동 확인한다", async () => {
+  const any = harness();
+  any.sys.codex.installed = false; any.sys.adapter = true; any.sys.adapterVersion = "0.90.0";
+  assert.equal((await any.run()).code, 0);
+  assert.deepEqual(any.chain().chains.default.steps, [{ agent: "claude", mode: "acp" }, { agent: "claude", mode: "p" }]);
+  assert.match(any.out.join("\n"), /ACP 어댑터 0\.90\.0\(읽기 전용 동작은 첫 호출 때 버전마다 자동 확인\)/);
+  assert.equal(any.sys.calls.filter((c) => c.command === "fake-npm" && c.args.includes("install")).length, 0);
+  // npm을 못 찾아 버전을 몰라도 어댑터가 있으면 ACP
   const noNpm = harness();
   noNpm.sys.codex.installed = false; noNpm.sys.adapter = true; noNpm.sys.hasNpm = false;
   noNpm.deps.npm = null;
   assert.equal((await noNpm.run()).code, 0);
-  assert.deepEqual(noNpm.chain().chains.default.steps, [{ agent: "claude", mode: "p" }]);
+  assert.deepEqual(noNpm.chain().chains.default.steps, [{ agent: "claude", mode: "acp" }, { agent: "claude", mode: "p" }]);
 });
 
 test("UTF-8 BOM이 있는 기존 체인 파일은 원인을 알려 주며 거절하고, 두 번째 덮어쓰기는 첫 백업을 지우지 않는다", async () => {

@@ -1,7 +1,6 @@
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { writeFileAtomic } from "../core/fsutil.ts";
 import { type CommandRunner } from "../core/console-decode.ts";
-import { claudeAcp } from "./acp-executor.ts";
 import { ChainConfigError, parseChainConfig } from "./chain.ts";
 import { type AgentName, type Mode } from "./contract.ts";
 
@@ -10,8 +9,8 @@ import { type AgentName, type Mode } from "./contract.ts";
 // 로그인은 공식 CLI에 맡긴다 — 토큰·자격증명 파일을 읽거나 복사하지 않는다(D8).
 
 export const SETUP_AGENTS: readonly AgentName[] = ["claude", "codex"];
-/** 읽기 전용 강제를 실측한 버전만 acp-executor가 인정하므로 이 버전으로 고정해 설치한다 */
-export const CLAUDE_ADAPTER_PACKAGE = "@agentclientprotocol/claude-agent-acp@0.81.1";
+/** 최신 버전을 설치한다 — 읽기 전용 동작은 acp-executor가 버전마다 자동 확인한다(acp-readonly-check.ts) */
+export const CLAUDE_ADAPTER_PACKAGE = "@agentclientprotocol/claude-agent-acp";
 const ADAPTER_COMMAND: Partial<Record<AgentName, string>> = { claude: "claude-agent-acp" };
 const LOGIN_ARGS: Record<AgentName, string[]> = { claude: ["auth", "login"], codex: ["login"] };
 
@@ -79,7 +78,7 @@ function loggedIn(runner: CommandRunner, agent: AgentName): boolean {
 /** 전역 npm에 설치된 claude 어댑터 버전. npm이 없거나 조회가 실패하면 null — 확인하지 못한 버전은 ACP로 쓰지 않는다 */
 function installedAdapterVersion(deps: Pick<SetupDeps, "runner" | "npm">): string | null {
   if (!deps.npm) return null;
-  const pkg = CLAUDE_ADAPTER_PACKAGE.slice(0, CLAUDE_ADAPTER_PACKAGE.lastIndexOf("@"));
+  const pkg = CLAUDE_ADAPTER_PACKAGE;
   const r = deps.runner(deps.npm.command, [...deps.npm.args, "ls", "-g", "--depth=0", "--json", pkg], { timeoutMs: 30_000 });
   try { return (JSON.parse(r.stdout) as { dependencies?: Record<string, { version?: string }> }).dependencies?.[pkg]?.version ?? null; } catch { return null; }
 }
@@ -98,7 +97,7 @@ export function detectAgents(deps: Pick<SetupDeps, "runner" | "platform" | "npm"
       loggedIn: installed && loggedIn(deps.runner, agent),
       adapterInstalled,
       adapterVersion,
-      adapterUsable: adapterInstalled && adapterVersion !== null && claudeAcp.readOnlyVersions.includes(adapterVersion),
+      adapterUsable: adapterInstalled,
       version: installed ? version.stdout.trim().split(/\r?\n/)[0]?.slice(0, 60) ?? null : null,
     };
   });
@@ -107,7 +106,7 @@ export function detectAgents(deps: Pick<SetupDeps, "runner" | "platform" | "npm"
 export function describeStatuses(statuses: AgentStatus[]): string[] {
   return statuses.map((s) => {
     if (!s.installed) return `- ${s.agent}: CLI 없음`;
-    const adapter = ADAPTER_COMMAND[s.agent] ? (!s.adapterInstalled ? " · ACP 어댑터 없음" : s.adapterUsable ? ` · ACP 어댑터 ${s.adapterVersion}` : ` · ACP 어댑터 있음(버전 ${s.adapterVersion ?? "확인 못 함"}은 읽기 전용 강제를 확인하지 못한 버전)`) : "";
+    const adapter = ADAPTER_COMMAND[s.agent] ? (!s.adapterInstalled ? " · ACP 어댑터 없음" : ` · ACP 어댑터 ${s.adapterVersion ?? "있음"}(읽기 전용 동작은 첫 호출 때 버전마다 자동 확인)`) : "";
     return `- ${s.agent}: ${s.version ?? "설치됨"} · ${s.loggedIn ? "로그인됨" : "로그인 안 됨"}${adapter}`;
   });
 }
@@ -116,8 +115,8 @@ const stepsOf = (statuses: AgentStatus[], order: AgentName[]): { agent: AgentNam
   order.flatMap((agent) => {
     const s = statuses.find((x) => x.agent === agent);
     if (!s || !s.installed || !s.loggedIn) return [];
-    // claude는 읽기 전용 강제를 실측한 버전의 ACP 어댑터가 있으면 acp, 아니면 -p. codex는 ACP 읽기 전용 강제를 확인하지 못해 -p
-    return [{ agent, mode: (agent === "claude" && s.adapterUsable ? "acp" : "p") as Mode }];
+    // claude는 ACP 어댑터가 있으면 acp를 먼저 두고 -p를 뒤에 둔다 — 설치된 버전이 읽기 전용 자동 확인을 통과하지 못하면 -p로 넘어간다. codex는 -p
+    return agent === "claude" && s.adapterUsable ? [{ agent, mode: "acp" as Mode }, { agent, mode: "p" as Mode }] : [{ agent, mode: "p" as Mode }];
   });
 
 interface ExistingChain { raw: Record<string, unknown>; defaultSteps: string | null; text: string }
@@ -178,8 +177,8 @@ export async function runAgentSetup(deps: SetupDeps, options: SetupOptions = {})
   for (const a of order) {
     const s = statuses.find((x) => x.agent === a)!;
     if (!ADAPTER_COMMAND[a] || s.adapterUsable) continue;
-    const why = s.adapterInstalled ? "설치된 어댑터가 읽기 전용 강제를 확인한 버전이 아니다" : "ACP 어댑터가 없다";
-    if (options.installAdapters || (deps.interactive && await deps.ask(`${a}: ${why}. 고정 버전(${CLAUDE_ADAPTER_PACKAGE})을 npm으로 전역 설치할까요? (외부 패키지)`))) adapterTargets.push(a);
+    const why = "ACP 어댑터가 없다";
+    if (options.installAdapters || (deps.interactive && await deps.ask(`${a}: ${why}. 최신 버전(${CLAUDE_ADAPTER_PACKAGE})을 npm으로 전역 설치할까요? (외부 패키지)`))) adapterTargets.push(a);
     else out(`${a}: ACP 어댑터 없이 -p 방식으로 쓴다 (${why} — 어댑터 설치는 \`--install-adapters\`)`);
   }
 

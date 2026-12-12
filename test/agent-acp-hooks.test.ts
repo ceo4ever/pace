@@ -10,7 +10,7 @@ import { mcpToolName } from "../src/mcp/names.ts";
 import { tempDir } from "./helpers.ts";
 
 const FAKE = join(import.meta.dirname, "fake-acp-agent.mjs");
-const trusted = { ...claudeAcp, readOnlyVersions: ["9.9.9"] };
+const trusted = { ...claudeAcp, readOnlyVerdict: (v: string) => (v === "9.9.9" ? "blocked" as const : "inconclusive" as const) };
 const MCP_CMD = { command: process.execPath, args: ["/fake/pace.ts"] };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -225,7 +225,7 @@ test("S-12 resume 진입점: 저장 기록 없음·다른 세션 ID·불일치�
 });
 
 test("S-12 resume 미지원 어댑터(codex)와 -p 실행기는 unsupported_option", async () => {
-  const codex = createAcpExecutor({ ...codexAcp, readOnlyVersions: ["9.9.9"] }, { command: process.execPath, args: [FAKE, "ok", "", "", ""] });
+  const codex = createAcpExecutor({ ...codexAcp, readOnlyVerdict: (v: string) => (v === "9.9.9" ? "blocked" as const : "inconclusive" as const) }, { command: process.execPath, args: [FAKE, "ok", "", "", ""] });
   const r = req({ agent: "codex", resume: "sess-1" });
   await assert.rejects(runAgent(codex, r), (e: AgentError) => e.code === "unsupported_option");
   await assert.rejects(codex.run(validateRequest(r), { savedSession: { sessionId: "sess-1", agent: "codex", cwd: r.cwd, access: "read-only" } }), (e: AgentError) => e.code === "unsupported_option" && e.started === false, "executor.run을 직접 불러도 거부");

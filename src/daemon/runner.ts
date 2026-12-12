@@ -78,7 +78,8 @@ export function createChainRunner(options: ChainRunnerOptions): Runner {
             return { status: result.is_error ? "failed" : "done", text: result.text, cleanupUnconfirmed: false, session: result.session_id ? { sessionId: result.session_id, agent: result.agent, cwd, access } : null };
           } catch (error) {
             if (!(error instanceof AgentError)) throw error;
-            if (error.started) return fromError(error);
+            // 회수를 확인하지 못했으면 시작 전 실패여도 새 세션으로 넘어가지 않는다(남은 프로세스가 있을 수 있다)
+            if (error.started || error.cleanupUnconfirmed) return fromError(error);
             // 프롬프트 전송 전 실패(resume 거부 등) → 새 세션 + 요약으로 체인 실행
           }
         }

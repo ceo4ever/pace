@@ -391,7 +391,7 @@ test("시작 전 실패 표지(started:false)와 시작 후 read_only_unenforcea
 test("실제 ACP 실행기: 세션 생성 중 파일을 쓰고 읽기 전용 모드를 못 찾아 실패해도 시작된 것으로 보아 폴백하지 않는다", async () => {
   const dir = repo();
   const fakeAgent = join(import.meta.dirname, "fake-acp-agent.mjs");
-  const acp = createAcpExecutor({ ...claudeAcp, readOnlyVersions: ["9.9.9"] }, { command: process.execPath, args: [fakeAgent, "nomodes-write", "", join(dir, "made-in-session-new.txt"), ""], graceMs: 300 });
+  const acp = createAcpExecutor({ ...claudeAcp, readOnlyVerdict: (v: string) => (v === "9.9.9" ? "blocked" as const : "inconclusive" as const) }, { command: process.execPath, args: [fakeAgent, "nomodes-write", "", join(dir, "made-in-session-new.txt"), ""], graceMs: 300 });
   const second = codexP(ok());
   const out = handoffOf(await runChain(chain([{ agent: "claude", mode: "acp" }, ...steps2.slice(1)]), base(dir), deps([acp, second])));
   assert.equal(out.reason, "read_only_violation");
@@ -494,12 +494,13 @@ function readFileSyncSafe(path: string): string | null { try { return readFileSy
 // ---- S-17 CLI ----
 import { runPace } from "./helpers.ts";
 
-test("S-17 CLI: --chain 혼용·없는 체인·정의 오류는 사용법/정의 오류, 읽기 전용 미확인 단계만 있으면 소진(13)", () => {
+test("S-17 CLI: --chain 혼용·없는 체인·정의 오류는 사용법/정의 오류, 쓸 수 있는 단계가 없으면 소진(13)", () => {
   const home = tempDir();
   const file = join(home, "chains.json");
   writeFileSync(file, JSON.stringify({ chains: { only_acp: { steps: [{ agent: "codex", mode: "acp" }] } } }));
   writeFileSync(join(home, "bad.json"), JSON.stringify({ chains: { bad: { steps: [] } } }));
-  const run = (args: string[]) => runPace(["agent", "run", ...args], { home, input: "질문", timeout: 20_000 });
+  // PATH를 비워 실제 어댑터를 띄우지 않는다(읽기 전용 자동 확인은 실제 호출이다)
+  const run = (args: string[]) => runPace(["agent", "run", ...args], { home, input: "질문", timeout: 20_000, env: { PATH: home } });
   const mixed = run(["--chain", "only_acp", "--agent", "claude"]);
   assert.notEqual(mixed.status, 0);
   assert.match(mixed.stderr, /함께 쓸 수 없다/);
@@ -517,8 +518,7 @@ test("S-17 CLI: --chain 혼용·없는 체인·정의 오류는 사용법/정의
   assert.equal(exhausted.status, 13, exhausted.stderr);
   const body = JSON.parse(exhausted.stdout);
   assert.equal(body.status, "chain_exhausted");
-  assert.equal(body.attempts[0].reason, "read_only_unenforceable");
-  assert.ok(body.definition_warnings.some((w: string) => /읽기 전용 강제를 실측으로 확인하지 못했다/.test(w)));
+  assert.equal(body.attempts[0].reason, "executor_unavailable");
   // 단일 지정은 그대로 동작(없는 모드 오류 형식 유지)
   const single = run(["--agent", "claude", "--mode", "x"]);
   assert.equal(single.status, 2);

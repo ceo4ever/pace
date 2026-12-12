@@ -4,12 +4,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { claudeAcp, createAcpExecutor } from "../src/agent/acp-executor.ts";
 import { memoryCooldownStore } from "../src/agent/chain.ts";
+import { AgentError } from "../src/agent/contract.ts";
 import { createChainRunner } from "../src/daemon/runner.ts";
 import type { RunCtl, RunJob } from "../src/daemon/types.ts";
 import { tempDir } from "./helpers.ts";
 
 const FAKE = join(import.meta.dirname, "fake-acp-agent.mjs");
-const trusted = { ...claudeAcp, readOnlyVersions: ["9.9.9"], resumeMethod: "session/resume" as const };
+const trusted = { ...claudeAcp, readOnlyVerdict: (v: string) => (v === "9.9.9" ? "blocked" as const : "inconclusive" as const), resumeMethod: "session/resume" as const };
 
 function setup(behavior: string, log = "") {
   const home = tempDir();
@@ -71,6 +72,21 @@ test("S-28 보관 세션은 대화·워크트리·agent·cwd·access·체인이 
   assert.doesNotMatch(logged, /recv session\/resume/);
   assert.match(logged, /recv session\/new/);
   assert.match(logged, /이전 대화 요약.*직전 응답/s);
+});
+
+test("이어가기가 시작 전에 실패해도 회수를 확인하지 못했으면 새 세션으로 넘어가지 않는다", async () => {
+  const s = setup("ok");
+  const real = createAcpExecutor(trusted, { command: process.execPath, args: [FAKE, "ok", "", "", ""], graceMs: 300 });
+  let calls = 0;
+  const stuck = { ...real, run: async () => { calls++; throw new AgentError("agent_failed", "버전 확인 종료 확인 실패", { started: false, cleanupUnconfirmed: true }); } };
+  const home = tempDir(), chainFile = join(home, "chains.json");
+  writeFileSync(chainFile, JSON.stringify({ chains: { default: { steps: [{ agent: "claude", mode: "acp" }], write_fallback: "never" } } }));
+  const runner = createChainRunner({ home, chainFile, find: (a, m) => (a === "claude" && m === "acp" ? stuck : undefined), cooldowns: memoryCooldownStore(), identity: () => "[정체성]", timeoutMs: 10_000 });
+  const saved = { sessionId: "sess-1", agent: "claude" as const, cwd: s.cwd, access: "read-only" as const, conversation: "c1", worktree: s.cwd, chain: "default", lastText: "직전 응답" };
+  const result = await runner(s.job({ saved }), s.ctl());
+  assert.equal(result.status, "failed");
+  assert.equal(result.cleanupUnconfirmed, true);
+  assert.equal(calls, 1, "새 체인을 시작하지 않았다");
 });
 
 test("취소 신호: ACP 단계가 취소되면 cancelled로 끝난다", async () => {
